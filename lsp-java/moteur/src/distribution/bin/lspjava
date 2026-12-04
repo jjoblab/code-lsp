@@ -1,0 +1,26 @@
+#!/bin/sh
+# lspjava — script de lancement du serveur de langage Java de CodeIDE.
+#
+# Vivot dans bin/ du dossier de distribution ; les jars vivent dans le
+# répertoire lib/ voisin (le manifeste de lspjava.jar porte le Class-Path).
+#
+# Variables d'environnement :
+#   LSPJAVA_JAVA  exécutable java à utiliser (défaut : « java » du PATH) ;
+#   JAVA_OPTS     options JVM supplémentaires (ex. -Xmx1g), non citées
+#                 pour permettre plusieurs mots.
+#
+# Exemples :
+#   bin/lspjava --version
+#   bin/lspjava --port 2087 --journal /tmp/lspjava.log
+#   bin/lspjava --racine ~/projets/monapp --jar ~/projets/monapp/libs/app.jar
+set -eu
+
+REP="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+
+if [ -n "${LSPJAVA_JAVA:-}" ]; then
+    JAVA="$LSPJAVA_JAVA"
+else
+    JAVA="java"
+fi
+
+exec "$JAVA" ${JAVA_OPTS:-} -jar "$REP/lib/lspjava.jar" "$@"

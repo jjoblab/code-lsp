@@ -83,6 +83,115 @@ tasks.test {
 }
 
 // ---------------------------------------------------------------------------
+// Étape « autonomie des serveurs » (refonte/autonomie-serveurs) —
+// DISTRIBUTION AUTONOME du serveur lspjava : « java -jar lspjava.jar »
+// suffit, sans Gradle, sans jeton GitHub Packages, sans montage lsp4j à
+// écrire (USAGE.md §4 avant l'étape : le serveur « n'impose pas de binaire
+// autonome » — le fardeau d'intégration que cette distribution supprime).
+//
+//   build/distribution/lspjava/           dossier DÉPLOYÉ (fumée incluse)
+//   build/distributions/lspjava-<v>.zip   archive publiable (release)
+//     bin/lspjava[.cmd]     scripts de lancement (java -jar …)
+//     lib/lspjava.jar       jar LANCEUR : moteur + point d'entrée CLI — le
+//                           manifeste porte Main-Class et Class-Path vers
+//                           les jars FRÈRES de lib/
+//     lib/ecj-3.40.0-art.jar, lib/<tiers>   compagnon EPL-2.0 et dépendances
+//     LISEZMOI.md, LICENSE, NOTICE
+//
+// Séparation de licences PRÉSERVÉE (ADR 0017) : le jar lanceur n'embarque
+// NI ecj (compagnon à côté, comme l'artefact Maven compileOnly) NI les
+// tiers — le Class-Path du manifeste les résout par nom relatif (le JDK
+// les interprète par rapport au RÉPERTOIRE du jar : « java -jar » depuis
+// n'importe où).
+// ---------------------------------------------------------------------------
+val dossierDistribution = layout.buildDirectory.dir("distribution/lspjava")
+
+// Le compagnon ecj patché, résolu comme le fait la suite de tests (sortie
+// du patcheur :ecj-art — la résolution construit le jar, builtBy voyage).
+val ecjArtDistribution: Configuration = configurations.create("ecjArtDistribution") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    "ecjArtDistribution"(project(mapOf("path" to ":ecj-art", "configuration" to "sortieEcjArt")))
+}
+
+// Noms RELATIFS des jars frères de lib/ (le Class-Path du manifeste) :
+// fournisseur PARESSEUX — résolu uniquement à l'exécution (aucune résolution
+// réseau en phase de configuration, convention du dépôt), et consigné comme
+// ENTRÉE du jar lanceur : changer une dépendance invalide le jar.
+val nomsJarsLib = provider {
+    (ecjArtDistribution.resolve() + configurations.runtimeClasspath.get().filter { it.isFile })
+        .joinToString(" ") { it.name }
+}
+
+val jarLanceur = tasks.register<Jar>("jarLanceur") {
+    group = "distribution"
+    description = "Jar autonome du serveur lspjava : moteur + lanceur CLI (manifeste Main-Class + Class-Path vers lib/)."
+    archiveFileName.set("lspjava.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("jar-lanceur"))
+    // Sortie COMPILÉE du main : classes + version.properties générée
+    // (fiche 059 I7 — serverInfo.version jamais fantôme).
+    from(sourceSets.main.get().output)
+    manifest {
+        attributes(
+            "Main-Class" to "jo.codeide.lsp.java.lanceur.LanceurLspJavaKt",
+            "Implementation-Title" to "lspjava",
+            "Implementation-Version" to project.version.toString(),
+        )
+    }
+    // Le Class-Path du manifeste suit les jars de lib/ (voir fournisseur).
+    inputs.property("libClassPath", nomsJarsLib)
+    doFirst {
+        manifest.attributes(mapOf("Class-Path" to nomsJarsLib.get()))
+    }
+}
+
+val preparerDistribution = tasks.register<Sync>("preparerDistribution") {
+    group = "distribution"
+    description = "Assemble le dossier de distribution lspjava (bin/, lib/, LISEZMOI, licences) — fumée incluse."
+    into(dossierDistribution)
+    into("lib") {
+        from(jarLanceur)
+        from(ecjArtDistribution)
+        from(configurations.runtimeClasspath)
+    }
+    into("bin") {
+        from("src/distribution/bin")
+        // Exécutable pour tous (0755) : le .sh en a BESOIN, le .cmd s'en
+        // moque — la copie Gradle ne préserve PAS le bit du dépôt.
+        filePermissions { unix("rwxr-xr-x") }
+    }
+    from("src/distribution/LISEZMOI.md")
+    from(rootProject.file("LICENSE"))
+    from(rootProject.file("NOTICE"))
+}
+
+tasks.register<Zip>("distribuer") {
+    group = "distribution"
+    description = "Archive la distribution autonome lspjava (build/distributions/lspjava-<version>.zip, publiable en release)."
+    dependsOn(preparerDistribution)
+    archiveFileName.set("lspjava-${project.version}.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(dossierDistribution)
+}
+
+// La distribution est un LIVRABLE de premier rang : le cycle assemble la
+// produit (CI incluse — build = assemble + check).
+tasks.assemble {
+    dependsOn(tasks.named("distribuer"))
+}
+
+// La FUMÉE (LanceurFumeeTest) exige le dossier DÉPLOYÉ : les tests de la
+// suite standard construisent la distribution d'abord. L'auto-skip honnête
+// du test reste la porte de sortie d'une exécution sans build (IDE).
+tasks.test {
+    dependsOn(preparerDistribution)
+    systemProperty("lanceur.distribution", dossierDistribution.get().asFile.absolutePath)
+}
+
+// ---------------------------------------------------------------------------
 // Étage N8 — ressource de version du serveur (fiche 059, comportement I7 :
 // serverInfo.version EXACTEMENT égale à la clé `version` de la ressource
 // `.../protocole/version.properties` embarquée). La ressource est GÉNÉRÉE
