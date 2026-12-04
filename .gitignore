@@ -45,3 +45,7 @@ lsp-kotlin/moteur/META-INF/
 lsp-kotlin/bancs/corpus-android-kotlin/*
 # ... sauf la documentation du corpus (versionnée).
 !lsp-kotlin/bancs/corpus-android-kotlin/LISEZMOI.md
+
+# Session du démon compilateur Kotlin (Gradle 9 — dossier .kotlin/ du
+# projet, Q-AS3 : ignoré, jamais committé).
+.kotlin/

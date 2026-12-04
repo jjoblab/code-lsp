@@ -13,6 +13,12 @@
 | [`GOUVERNANCE.md`](GOUVERNANCE.md) | clean-room, provenance, licences, publication, CI — les règles de fond |
 | [`GABARIT-BASCULE-APPAREIL.md`](GABARIT-BASCULE-APPAREIL.md) | gabarit de passe bascule sur appareil (commun aux LSP — rempli et signé pour le Java le 30/10/2026) |
 
+## Refonte autonomie des serveurs (04/12/2026)
+
+| Document | Rôle |
+|---|---|
+| [`REFONTE-AUTONOMIE-SERVEURS.md`](REFONTE-AUTONOMIE-SERVEURS.md) | chantier « chaque serveur autonome et complet » (branche `refonte/autonomie-serveurs`) : constat, cible, demandes d'interface Q-AS1–Q-AS4, journal |
+
 ## Réorganisation du dépôt (03/11/2026)
 
 | Document | Rôle |
@@ -30,8 +36,8 @@
 
 ## Où trouver le reste
 
-- **ADR Java (0001–0032)** : [`lsp-java/docs/adr/`](../lsp-java/docs/adr/) — indexé dans [`lsp-java/docs/INDEX.md`](../lsp-java/docs/INDEX.md).
-- **ADR Kotlin (0100–0136)** : [`lsp-kotlin/docs/adr/`](../lsp-kotlin/docs/adr/) — indexé dans [`lsp-kotlin/docs/INDEX.md`](../lsp-kotlin/docs/INDEX.md).
+- **ADR Java (0001–0033)** : [`lsp-java/docs/adr/`](../lsp-java/docs/adr/) — indexé dans [`lsp-java/docs/INDEX.md`](../lsp-java/docs/INDEX.md).
+- **ADR Kotlin (0100–0137)** : [`lsp-kotlin/docs/adr/`](../lsp-kotlin/docs/adr/) — indexé dans [`lsp-kotlin/docs/INDEX.md`](../lsp-kotlin/docs/INDEX.md).
 - **Cahiers de spécifications** : [`lsp-java/docs/cahier-specifications/`](../lsp-java/docs/cahier-specifications/) (66 fiches, 449 comportements) · [`lsp-kotlin/docs/cahier-specifications-kotlin/`](../lsp-kotlin/docs/cahier-specifications-kotlin/) (53 fiches, 469 comportements).
 - **Journaux d'exécution Kotlin** (étages 0–6, transverse T, décisions post-clôture) : [`lsp-kotlin/docs/etudes/moteur-kotlin/`](../lsp-kotlin/docs/etudes/moteur-kotlin/).
 - **Historique de la mission Java** (ancien README racine conservé tel quel) : [`lsp-java/docs/HISTORIQUE-README-RACINE.md`](../lsp-java/docs/HISTORIQUE-README-RACINE.md).

@@ -43,6 +43,9 @@ télécharge sinon). Le wrapper Gradle 8.13 est inclus.
 
 ```bash
 ./gradlew build                                    # build + tests Java et socle (exclut :kotlin)
+./gradlew :java:distribuer                         # distribution AUTONOME lspjava (bin/ + lib/ + zip)
+                                                   #   → java -jar …/lspjava/lib/lspjava.jar --aide
+./gradlew :kotlin:distribuer                       # distribution AUTONOME lspkotlin (idem)
 ./gradlew :kotlin:test :spike-kotlin:test          # suite du module Kotlin (cahier complet)
 ./gradlew :java:bench                              # banc empreinte/latence du noyau N1
 ./gradlew :java:benchQualite                       # banc qualité complétion — ÉCHOUE sur régression vs baseline signée

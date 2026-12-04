@@ -88,7 +88,38 @@ bougé).
 
 ## 6. Intégration côté hôte
 
-Deux modes, miroir du serveur Java (N8) :
+Depuis l'étape « autonomie des serveurs » (refonte/autonomie-serveurs), le
+serveur est **autonome et complet** : une ligne de commande, un jar, des
+arguments — plus AUCUN montage lsp4j à écrire. Les autres modes suivent.
+
+Trois modes :
+
+0. **Serveur autonome (la voie par défaut)** : la distribution construite
+   par `./gradlew :kotlin:distribuer` se lance telle quelle (JDK 17+
+   suffit) —
+
+   ```sh
+   bin/lspkotlin --version                        # « lspkotlin <version> »
+   bin/lspkotlin                                  # serveur LSP sur stdio
+   bin/lspkotlin --racine /chemin/projet          # racine des sources
+   bin/lspkotlin --jar libs/app.aar               # classpath du projet
+   bin/lspkotlin --port 4444                      # TCP localhost (0 = libre)
+   bin/lspkotlin --journal /tmp/lspkotlin.log     # journalisation fichier
+   bin/lspkotlin --aide                           # usage complet
+   ```
+
+   Conventions : options `--option valeur` ou `--option=valeur` ; toute
+   valeur invalide est REFUSÉE (code de sortie 2, jamais corrigée
+   silencieusement) ; stdout porte le protocole, bannières et journal sur
+   stderr ; `exit` arrête le processus (code 0). PAS d'option `--jdk-home`
+   — la session Kotlin n'expose pas de home JDK (différence assumée avec
+   lspjava, documentée). La distribution contient `bin/lspkotlin[.cmd]`,
+   `lib/lspkotlin.jar` (moteur + grammaire vendorée + lanceur, manifeste
+   `Main-Class` + `Class-Path`), les tiers de `lib/` — jamais fusionnés
+   (ADR 0017) —, `LISEZMOI.md`, `LICENSE`, `NOTICE` (zip
+   `build/distributions/lspkotlin-<version>.zip`). La fumée CI
+   (`LanceurFumeeTest`) lance le jar DÉPLOYÉ en sous-processus et tient la
+   session complète initialize → didOpen → hover → shutdown → exit.
 
 1. **In-process (embarqué)** : construire le serveur et le brancher sur le
    câble lsp4j de l'hôte — c'est l'assemblage éprouvé par le harnais

@@ -7,6 +7,30 @@
 > (`lsp-kotlin/docs/etudes/moteur-kotlin/`) et l'en-tête de version du module.
 > Format : **Ajouté / Modifié / Corrigé**.
 
+## 1.16.0 — autonomie des serveurs (04/12/2026, branche refonte/autonomie-serveurs)
+
+- **Ajouté** : le serveur est **autonome et complet** — lanceur de ligne
+  de commande (`jo.codeide.lsp.kotlin.lanceur`, code neuf, miroir
+  lspjava) : `--version`, `--aide`/`--help`/`-h`, `--stdio` (défaut),
+  `--port <N>` (TCP localhost, `0` = port libre), `--racine`, `--jar`
+  (répétable, jar ou aar, empreinte de contenu sha-256 — le rôle d'hôte
+  attendu par le moteur), `--journal`. PAS d'option `--jdk-home` : la
+  session Kotlin n'expose pas de home JDK (différence assumée, documentée).
+- **Ajouté** : tâche `:kotlin:distribuer` — distribution prête à l'emploi
+  (`bin/lspkotlin[.cmd]`, `lib/lspkotlin.jar` = contenu EXACT de
+  l'artefact du module (grammaire vendorée + notices
+  `META-INF/vendor-kotlin` + descripteur D6), manifeste `Main-Class` +
+  `Class-Path` vers les tiers de `lib/` — jamais fusionnés, ADR 0017 —,
+  `LISEZMOI.md`, `LICENSE`, `NOTICE`, zip
+  `build/distributions/lspkotlin-<version>.zip`).
+- **Ajouté** : fumée CI `LanceurFumeeTest` — jar DÉPLOYÉ en
+  sous-processus, session complète initialize → didOpen → hover (grammaire
+  vendorée chargée) → shutdown → exit (code 0) + 12 tests unitaires
+  d'analyse des arguments.
+- **Modifié** : `CapacitesServeur.versionDuPack` devient PUBLIQUE — le
+  `--version` du lanceur rend la même version que `serverInfo`, de la même
+  source ; `USAGE.md` §6 : le mode autonome devient la voie par défaut.
+
 ## 1.15.0 — colorPresentation servi (V-I1) + accueil de la migration :host/:xml (13/11/2026, PUBLIÉE v1.15.0)
 
 - **Corrigé — V-I1 : l'annonce `colorProvider` n'est plus un stub** : la

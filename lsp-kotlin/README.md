@@ -65,10 +65,18 @@ n'est **pas** annoncée (pas de frontière RPC de classement côté Kotlin —
 ## Démarrage, tests et bancs
 
 ```bash
+./gradlew :kotlin:distribuer               # distribution AUTONOME : bin/lspkotlin + lib/ + zip
+                                             #   → java -jar …/lib/lspkotlin.jar --aide
 ./gradlew :kotlin:test :spike-kotlin:test   # suite du module (cahier complet)
 ./gradlew :kotlin:bench                     # banc empreinte/latence (nombres)
 ./gradlew :kotlin:benchQualite              # banc qualité complétion (baseline signée)
 ./gradlew :kotlin:jar                       # jar du moteur (scan ART + dexage d8 en CI)
+```
+
+Le serveur en UNE ligne (le point d'entrée et les arguments : USAGE §6.0) :
+
+```sh
+lsp-kotlin/moteur/build/distribution/lspkotlin/bin/lspkotlin --racine <projet> # serveur LSP sur stdio
 ```
 
 Chiffres de référence mesurés (journal étage 6 §9.3) : parse p50 1,8 ms /

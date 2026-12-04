@@ -441,8 +441,29 @@ plugins {
 // 0126, tolérance d'arrondi 5e-4). Validation locale : ./gradlew
 // clean build — 1 572 tests / 0 échec (793 java + 613 kotlin + 166
 // socle ; 80 ignorés = gates corpus/environnement, raison affichée).
+// 1.16.0 : AUTONOMIE DES SERVEURS (mission propriétaire du 04/12/2026,
+// branche refonte/autonomie-serveurs — docs/REFONTE-AUTONOMIE-SERVEURS.md,
+// ADR 0033 Java / 0137 Kotlin) : chaque serveur se lance SEUL — « java -jar
+// lspjava.jar » suffit. Lanceurs de ligne de commande (paquets lanceur,
+// code neuf : --version, --aide, --stdio par défaut, --port N, --racine,
+// --jar répétable, --jdk-home Java seul, --journal — refus explicite des
+// entrées incorrectes, code de sortie 2) ; le montage lsp4j (mode autonome
+// fiche 055 + sérialiseur des capabilities maison côté Java) vit UNE fois
+// dans le lanceur au lieu d'être réécrit par chaque intégrateur. Tâches
+// :java:distribuer / :kotlin:distribuer : dossier déployé + zip (bin/,
+// lib/ à manifeste Main-Class + Class-Path, compagnon ecj-art et tiers
+// JAMAIS fusionnés — ADR 0017 —, LISEZMOI, LICENSE, NOTICE), joints à la
+// release GitHub du tag v* par publish.yml (Q-AS2 — téléchargement public
+// sans jeton). FUMÉE CI : LanceurFumeeTest lance le jar DÉPLOYÉ en
+// sous-processus et tient initialize → didOpen → requête réelle →
+// shutdown → exit (code 0) sur les DEUX serveurs (+ 24 tests unitaires
+// d'analyse des arguments). Kotlin : CapacitesServeur.versionDuPack
+// devient PUBLIC (même source que serverInfo). Aucun changement des
+// artefacts Maven ni des surfaces LSP (matrices verrouillées intactes).
+// Validation locale : :java:test :kotlin:test :index:test :model:test
+// :ecj-art:test :testing:test :xml:test verts + fumées 6/6.
 allprojects {
-    version = "1.15.0"
+    version = "1.16.0"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES

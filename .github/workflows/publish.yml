@@ -33,6 +33,14 @@
 # packages:write ci-dessous (le jeton de workflow par défaut suffit, AUCUN
 # secret personnel à créer). La SONDE d'existence (garde 409) authentifie
 # en lecture par le même jeton.
+#
+# EXTENSION « autonomie des serveurs » (04/12/2026, refonte/autonomie-
+# serveurs, Q-AS2) : sur push de TAG, les DISTRIBUTIONS AUTONOMES
+# (lspjava-<version>.zip, lspkotlin-<version>.zip — bin/, lib/, licences,
+# LISEZMOI) sont ATTACHÉES à la release GitHub du tag — téléchargement
+# PUBLIC sans jeton (contrairement à GitHub Packages Maven) : un curl
+# suffit pour consommer le serveur. L'étape court APRÈS la vérification
+# complète et la publication Maven (jamais avant — même exigence R5).
 name: Publication
 
 on:
@@ -41,7 +49,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -144,3 +152,24 @@ jobs:
       - name: Tout était déjà publié (idempotence)
         if: steps.existant.outputs.modules == ''
         run: echo "Tous les artefacts ${{ steps.existant.outputs.version }} existent déjà — rien à publier."
+
+      # EXTENSION autonomie-serveurs (Q-AS2) : distributions autonomes
+      # attachées à la release du TAG (uniquement sur push de tag — en
+      # workflow_dispatch il n'y a pas de tag à porter). Idempotent :
+      # --clobber remplace un zip déjà joint (re-run partiel).
+      - name: Distributions autonomes (release GitHub)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.existant.outputs.version }}
+        run: |
+          ./gradlew :java:distribuer :kotlin:distribuer --no-daemon --stacktrace
+          TAG="v${VERSION}"
+          gh release view "${TAG}" --json name >/dev/null 2>&1 \
+            || gh release create "${TAG}" --title "${TAG}" \
+                 --notes "Serveurs de langage autonomes — voir USAGE.md de chaque LSP (lsp-java/lsp-kotlin). Artefacts Maven : maven.pkg.github.com/jjoblab/code-lsp."
+          gh release upload "${TAG}" \
+            "lsp-java/moteur/build/distributions/lspjava-${VERSION}.zip" \
+            "lsp-kotlin/moteur/build/distributions/lspkotlin-${VERSION}.zip" \
+            --clobber
+          echo "Release ${TAG} : distributions jointes (téléchargeables sans jeton)."

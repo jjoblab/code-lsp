@@ -62,12 +62,20 @@ sont listées dans [`USAGE.md`](USAGE.md) et
 ## Démarrage, tests et bancs
 
 ```bash
+./gradlew :java:distribuer         # distribution AUTONOME : bin/lspjava + lib/ + zip
+                                    #   → java -jar …/lib/lspjava.jar --aide
 ./gradlew build                     # build + tests (Java et socle)
 ./gradlew :java:bench               # empreinte/latence noyau N1
 ./gradlew :java:benchQualite        # qualité complétion — ÉCHOUE sur régression vs baseline
 ./gradlew :java:benchUsages         # usages (rappel = oracle, CI-bloquant)
 ./gradlew :java:benchParite         # parité croisée vs oracle vendored épinglé
 ANDROID_JAR=… ./gradlew :java:test  # ouvre les gates Android
+```
+
+Le serveur en UNE ligne (le point d'entrée et les arguments : USAGE §4.1) :
+
+```sh
+lsp-java/moteur/build/distribution/lspjava/bin/lspjava --racine <projet> # serveur LSP sur stdio
 ```
 
 Chiffres de référence mesurés (v1.12.0, en-tête de version du

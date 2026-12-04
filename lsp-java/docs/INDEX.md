@@ -41,6 +41,7 @@
 | [0030](adr/0030-qualite-mesuree-niveau-android-studio.md) | Qualité mesurée « niveau Android Studio » | Accepté (GO — D5 arbitrée) |
 | [0031](adr/0031-surface-protocole.md) | Surface protocole (semanticTokens, kinds, progression…) | Accepté (livrée — v1.11.0) |
 | [0032](adr/0032-complement-de-catalogue-familles-unitaires.md) | Complément de catalogue : familles unitaires | Accepté (livrée — v1.12.0) |
+| [0033](adr/0033-serveur-autonome-et-distribution.md) | Serveur autonome : ligne de commande et distribution | Accepté (2026-12-04 — branche refonte/autonomie-serveurs) |
 
 ## Cahier de spécifications (le contrat)
 

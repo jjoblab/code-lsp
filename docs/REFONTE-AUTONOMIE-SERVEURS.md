@@ -1,0 +1,139 @@
+# REFONTE-AUTONOMIE-SERVEURS — chaque serveur autonome et complet
+
+> Chantier ouvert le 04/12/2026 (mission du propriétaire : « il faut faire
+> en sorte que chaque serveur soit autonome et complet, même s'il faut
+> faire une refonte » — le serveur Java d'abord). Branche dédiée :
+> `refonte/autonomie-serveurs` (créée depuis `main` le 04/12/2026 —
+> d'autres applications dépendent de la version en service, la refonte
+> vit donc sur sa branche jusqu'à arbitrage de fusion).
+> Décisions de conception consignées au format ADR côté Java
+> ([`lsp-java/docs/adr/0033-serveur-autonome-et-distribution.md`](../lsp-java/docs/adr/0033-serveur-autonome-et-distribution.md))
+> et côté Kotlin
+> ([`lsp-kotlin/docs/adr/0137-serveur-autonome-et-distribution.md`](../lsp-kotlin/docs/adr/0137-serveur-autonome-et-distribution.md)).
+
+## 1. Le problème (constat)
+
+Avant le chantier, utiliser un serveur du dépôt exigeait une chaîne de
+démarches dont chacune pouvait perdre l'utilisateur :
+
+1. **obtenir le jar** : cloner le dépôt et construire avec Gradle (JDK 21,
+   réseau Maven Central, ~10 min), OU consommer GitHub Packages (jeton
+   d'authentification Maven, coordonnées multiples — moteur + compagnon
+   ecj + transitifs) ;
+2. **assembler le classpath runtime soi-même** : moteur + lsp4j + gson +
+   kotlin-stdlib + jar ecj patché (compagnon EPL-2.0, publié séparément) ;
+3. **écrire son propre lanceur lsp4j** (USAGE.md §4 d'alors : « le serveur
+   n'impose pas de binaire autonome ») — avec les subtilités mesurées :
+   `setStandaloneMode(true)` (sinon `exit` ne tue pas le processus),
+   enregistrement du sérialiseur `CapacitesServeur.serialisateurCapacites()`
+   (sinon la capability maison `x-codeide.completionRanking` disparaît du
+   fil), branchement du client, boucle d'écoute.
+
+Le comportement de l'exemple retenu par le propriétaire (un serveur tiers
+autonome : un point d'entrée, des arguments, une installation simple —
+projet hors liste blanche : il est nommé ICI et nulle part ailleurs, ses
+comportements seuls ont inspiré la conception) guide la cible :
+« un binaire, une ligne de commande, des arguments ».
+
+## 2. La cible (livrée)
+
+| Serveur | Distribution | Ligne de commande | Statut |
+|---|---|---|---|
+| **lspjava** | `bin/lspjava[.cmd]` + `lib/lspjava.jar` + `lib/ecj-3.40.0-art.jar` + tiers + `LISEZMOI.md`/`LICENSE`/`NOTICE` | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--jar`, `--jdk-home`, `--journal` | **LIVRÉ** (commits `9c73141`, `d53cd99`) |
+| **lspkotlin** | `bin/lspkotlin[.cmd]` + `lib/lspkotlin.jar` (grammaire vendorée + notices incluses) + tiers | idem, SANS `--jdk-home` (la session Kotlin n'expose pas de home JDK — une option fantôme serait un mensonge d'interface) | **LIVRÉ** (commit `d53cd99`) |
+| **lspxml** | — | — | **À ÉTUDIER** (§5) |
+
+Principes directeurs (détaillés dans les ADR 0033/0137) :
+
+- **un point d'entrée unique** : `Main-Class` du jar ; le montage lsp4j
+  complet vit dans le lanceur, écrit UNE fois (mode autonome + sérialiseur
+  maison Java + branchement client + boucle) ;
+- **des arguments pour paramétrer** : deux formes (`--option valeur`,
+  `--option=valeur`), refus explicite de toute entrée incorrecte (code de
+  sortie 2), stdout réservé au protocole, bannières/journal sur stderr ;
+- **transports** : stdio par défaut, TCP localhost sur `--port` (`0` =
+  port libre affiché sur stderr — lisible par un éditeur qui a demandé un
+  port dynamique) ;
+- **séparation de licences préservée** (ADR 0017) : le jar serveur ne
+  fusionne NI ecj (EPL-2.0) NI les tiers — le manifeste `Class-Path`
+  pointe les jars frères de `lib/` (résolus par le JDK relativement au
+  répertoire du jar : `java -jar` fonctionne depuis n'importe où) ;
+- **vérifié comme consommé** : la fumée CI lance le jar DÉPLOYÉ en
+  sous-processus et tient une session LSP complète (initialize → didOpen →
+  requête réelle → shutdown → exit, code 0) — auto-skip honnête si la
+  distribution n'est pas construite (porte de sortie IDE).
+
+## 3. Tâches et artefacts
+
+| Tâche Gradle | Effet |
+|---|---|
+| `:java:distribuer` | `lsp-java/moteur/build/distribution/lspjava/` (déployé) + `build/distributions/lspjava-<version>.zip` |
+| `:kotlin:distribuer` | `lsp-kotlin/moteur/build/distribution/lspkotlin/` + `build/distributions/lspkotlin-<version>.zip` |
+| `:java:jarLanceur` / `:kotlin:jarLanceur` | le jar serveur seul (manifeste Main-Class + Class-Path) |
+
+Le cycle `assemble` produit les distributions (CI incluse) ; les suites
+`:test` construisent la distribution d'abord (la fumée en dépend).
+
+## 4. Publication (GitHub Releases)
+
+`publish.yml` (tag `v*`) joint désormais les zips à la **release GitHub**
+du tag : téléchargement PUBLIC sans jeton (contrairement à GitHub Packages
+Maven), un `curl` suffit :
+
+```sh
+curl -L -O https://github.com/jjoblab/code-lsp/releases/download/v<version>/lspjava-<version>.zip
+```
+
+Les artefacts Maven (GitHub Packages) restent inchangés — les
+consommateurs en place (CodeIDE, `:host`) ne sont pas touchés.
+
+## 5. Le serveur XML — l'étape suivante (non livrée)
+
+Le pack XML (`:xml`) est déjà AUTONOME comme pack : zéro dépendance,
+SPI `jo.lspxml.api.MoteurLangageXml` + descripteur de pack. Mais il
+n'embarque **pas de couche LSP** : le protocole vit dans l'hôte (AAR
+`:host` via cel-lsp). Rendre le serveur XML utilisable en ligne de
+commande exige donc un étage NEUF — `ServeurLangageXml` (lsp4j) au-dessus
+de `SessionLangageXml` — avec sa matrice de capacités honnête (les
+méthodes servies : diagnostics, complétion, survol, définitions,
+correctifs, symboles, pliage, renommage, formatage, couleurs…), ses cas
+dorés et son cahier. Ce chantier est **consigné, pas commencé** : décision
+d'étape au propriétaire (l'ADR 0033 §« conséquences » l'anticipe).
+
+## 6. Demandes d'interface (fichiers racine touchés)
+
+Conformément à AGENTS.md (« modifier un fichier racine exige une demande
+d'interface consignée au format Q-… — le propriétaire arbitre »), les
+présentes demandes sont ARBITRÉES D'AVANCE par la mission du propriétaire
+du 04/12/2026 (« même s'il faut faire une refonte » — instruction directe,
+cette conversation en fait foi) :
+
+| # | Demande | Fichier(s) racine | Statut |
+|---|---|---|---|
+| Q-AS1 | version du dépôt 1.15.0 → **1.16.0** avec en-tête de version décrivant le chantier (serverInfo.version suit par construction, fiche 059 I7) | `build.gradle.kts` | arbitrée (mission du 04/12) |
+| Q-AS2 | attacher les distributions `lspjava-<v>.zip` / `lspkotlin-<v>.zip` à la release GitHub du tag `v*` (permissions `contents: write`, étape après publication Maven — jamais avant la vérification) | `.github/workflows/publish.yml` | arbitrée (mission du 04/12) |
+| Q-AS3 | ignorer `.kotlin/` (dossier de session du démon compilateur Kotlin, apparition Gradle 9) | `.gitignore` | arbitrée (mission du 04/12) |
+| Q-AS4 | démarrage rapide racine : tâches `:java:distribuer` / `:kotlin:distribuer` documentées | `README.md` | arbitrée (mission du 04/12) |
+
+## 7. Journal du chantier
+
+- **04/12/2026** — exploration (USAGE/ADR/build des trois serveurs + hôte ;
+  constat §1) ; branche `refonte/autonomie-serveurs` créée ; lspjava :
+  lanceur + distribution + 15 tests (12 analyse + 3 fumée, 0 échec) ;
+  lspkotlin : idem + `versionDuPack()` public (commit `d53cd99`) ;
+  `--version` vérifié sur les DEUX jars déployés (`lspjava 1.15.0`,
+  `lspkotlin 1.15.0` en tête de branche) ; suites locales :
+  `:java:test :index:test :model:test :ecj-art:test :testing:test :xml:test`
+  VERTES, `:kotlin:test` en cours au moment de l'écriture (constat
+  consigné au push) ; documentations USAGE/README/CHANGELOG des deux LSP
+  + ADR 0033/0137 + le présent chantier ; publication par release (§4).
+- **Piège constaté (bac à sable)** : le démon COMPILATEUR Kotlin ignore
+  `org.gradle.jvmargs` (JVM distincte) — en locale non UTF-8, le nom
+  `Fiche052PliageFaçadeTest.kt` part mordu (`\u00E7` litéral) et
+  `:java:compileTestKotlin` échoue ; contournement local
+  `JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF-8` (aucun changement de dépôt —
+  la CI est en UTF-8). Candidat Q-AS5 (kotlin.daemon.jvmargs) si le cas
+  se reproduit hors bac à sable.
+- **Doublon préexistant corrigé** : `lsp-java/USAGE.md` portait §4.4
+  « régime vivant » DEUX fois (contenu répété) — dédupliqué et renuméroté
+  4.1–4.5 (renvois internes et `BASCULE-CODEIDE.md` ajustés).

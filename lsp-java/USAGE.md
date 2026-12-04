@@ -72,6 +72,8 @@ Caractéristiques saillantes, verrouillées par le cahier :
 ```bash
 ./gradlew build                    # build + tests (625 tests : 38 modèle + 84 index
                                     #   + 36 ecj-art + 463 noyau :java + 4 intégration)
+./gradlew :java:distribuer         # distribution AUTONOME du serveur (§4.1) :
+                                    #   dossier déployé + zip lspjava-<version>.zip
 ./gradlew :ecj-art:patcherEcj      # produit ecj-art/build/ecj-patche/ecj-3.40.0-art.jar
 ./gradlew :java:bench              # banc empreinte/latence du noyau (JVM séparée)
 ./gradlew :java:benchQualite       # banc qualité complétion — ÉCHOUE sur régression
@@ -105,15 +107,66 @@ trois interfaces lsp4j `LanguageServer`, `TextDocumentService`,
 
 ## 4. Démarrer le serveur — intégration LSP
 
-Le serveur n'impose pas de binaire autonome : le branchement de
-substitution dans CodeIDE (dépôt tiers) est coordonné côté propriétaire
-(plan §4, note N8) — **procédure préparée : `lsp-java/docs/BASCULE-CODEIDE.md`**
-(décision de bascule §8.5 signée le 30/10/2026). L'intégrateur câble un
-lanceur lsp4j autour de
-`ServeurLangageJava` — sur stdio pour un processus séparé, sur tuyaux en
-mémoire pour un serveur embarqué.
+Depuis l'étape « autonomie des serveurs » (refonte/autonomie-serveurs),
+le serveur est **autonome et complet** : une ligne de commande, un jar,
+des arguments — plus AUCUN montage lsp4j à écrire. Le branchement de
+substitution dans CodeIDE (dépôt tiers) reste coordonné côté propriétaire
+(**procédure préparée : `lsp-java/docs/BASCULE-CODEIDE.md`**, décision de
+bascule §8.5 signée le 30/10/2026) ; l'intégration hôte vivante (§4.5) et
+l'intégration manuelle (§4.2) demeurent pour les cas embarqués.
 
-### 4.1 Serveur sur stdio (processus séparé)
+### 4.1 Le serveur autonome : `lspjava` (la voie par défaut)
+
+La distribution se construit depuis la racine du dépôt :
+
+```bash
+./gradlew :java:distribuer
+# → lsp-java/moteur/build/distribution/lspjava/   (dossier déployé)
+# → lsp-java/moteur/build/distributions/lspjava-<version>.zip
+```
+
+Puis elle s'utilise telle quelle (JDK 17+ suffit) :
+
+```bash
+bin/lspjava --version                       # « lspjava <version> »
+bin/lspjava                                 # serveur LSP sur stdio
+bin/lspjava --racine /chemin/projet         # racine imposée
+bin/lspjava --jar libs/app.jar              # classpath du projet
+bin/lspjava --port 4444                     # TCP localhost (0 = port libre)
+bin/lspjava --journal /tmp/lspjava.log      # journalisation fichier
+bin/lspjava --aide                          # usage complet
+```
+
+| Option | Formes | Effet |
+|---|---|---|
+| transport | `--stdio` (défaut) / `--port <N>` | stdio, ou TCP localhost (`0` = port libre, affiché sur stderr) |
+| `--racine` | `--racine <rép>` / `--racine=<rép>` | racine du projet analysé (défaut : `rootUri` de `initialize`) |
+| `--jar` | `--jar <f>` (répétable) | jar du classpath du projet, ordre conservé |
+| `--jdk-home` | `--jdk-home <rép>` | JDK de compilation du projet (défaut : JDK courant) |
+| `--journal` | `--journal <f>` | journalisation dans un fichier (défaut : stderr) |
+| `--version` | `--version` / `-V` | version du serveur puis sortie |
+| `--aide` | `--aide` / `--help` / `-h` | usage puis sortie |
+
+Conventions de la ligne de commande : toute valeur invalide est REFUSÉE
+avec message et code de sortie 2 (jamais corrigée silencieusement) ;
+stdout porte le protocole, les bannières et le journal vont sur stderr ;
+`exit` du protocole arrête le processus (code 0) — le mode autonome de la
+fiche 055 est armé par le lanceur.
+
+La distribution contient : `bin/lspjava[.cmd]` (scripts de lancement),
+`lib/lspjava.jar` (moteur + lanceur, manifeste `Main-Class` +
+`Class-Path`), `lib/ecj-3.40.0-art.jar` (compagnon EPL-2.0 — jamais
+fusionné dans le jar serveur, ADR 0017), les dépendances tierces,
+`LISEZMOI.md`, `LICENSE`, `NOTICE`. Le montage lsp4j de §4.2 (mode
+autonome, sérialiseur des capabilities maison) vit DÉSORMAIS dans le
+lanceur — le même code, écrit une fois (`jo.codeide.lsp.java.lanceur`).
+
+> La fumée CI (`LanceurFumeeTest`) lance le jar DÉPLOYÉ en sous-processus
+> et tient la session complète initialize → didOpen → hover → shutdown →
+> exit : la distribution est vérifiée comme un ÉDITEUR la consomme, pas
+> seulement comme le dépôt la construit.
+
+### 4.2 Serveur sur stdio — montage manuel (cas embarqué)
 
 ```kotlin
 import org.eclipse.lsp4j.ServerCapabilities
@@ -144,7 +197,7 @@ fun main() {
 }
 ```
 
-### 4.2 Serveur embarqué (tuyaux en mémoire)
+### 4.3 Serveur embarqué (tuyaux en mémoire)
 
 Le montage de référence est celui du harnais des fiches 054/056/058/059
 (`lsp-java/moteur/src/test/…/protocole/BoucleLocale.kt`) : deux `PipedInputStream` /
@@ -153,7 +206,7 @@ branché par `serveur.connect(lanceur.remoteProxy)`. Les requêtes et
 publications traversent la sérialisation Gson et les en-têtes
 `Content-Length` — exactement le chemin de production.
 
-### 4.3 Négociation
+### 4.4 Négociation
 
 - Le **client** qui connaît les extensions maison construit son proxy sur
   l'interface combinée `LangageServeurDistant`
@@ -244,7 +297,7 @@ Extrait de réponse (seule la capability maison est tronquée ici, voir §8) :
 > fil** — Gson sérialise les champs du type déclaré et la sous-classe
 > perdrait son champ propre (mesuré sur le fil — §8).
 
-### 4.4 Le régime vivant — intégration hôte (multi-modules à chaud)
+### 4.5 Le régime vivant — intégration hôte (multi-modules à chaud)
 
 Pour l'intégration CodeIDE (`:lsp:host`, docs/`INTEGRATION-CODEIDE.md`
 §3.3 option B), le serveur se construit sur un **environnement vivant**
@@ -269,7 +322,7 @@ val serveur = ServeurLangageJava(environnement) { /* rappel d'arrêt (registre d
 
 Deux régimes, deux constructeurs :
 
-| | régime FIGÉ (fabrique, §4.1) | régime VIVANT (environnement) |
+| | régime FIGÉ (fabrique, §4.2) | régime VIVANT (environnement) |
 |---|---|---|
 | moteur | naît de la racine à `initialize`, ne bouge plus | résolu **par requête** par le routeur fichier → module (fiche 047, relu à chaque requête) |
 | reconfiguration | — (reconnexion requise) | `remplacerContexteModule` **à chaud** (sémantiques replaceAll fiche 034 : effectif = moteur du module reconstruit, redondant = no-op) — jamais de re-initialize |
@@ -283,46 +336,6 @@ construction : l'hôte nourrit l'environnement, le serveur route — la
 garde d'acceptation est la fiche 066 du cahier (routage, reconfiguration
 à chaud, session unique à travers N syncs, diagnostics routés, sonde des
 moteurs vivants).
-
-### 4.4 Le régime vivant — intégration hôte (multi-modules à chaud)
-
-Pour l'intégration CodeIDE (`:lsp:host`, docs/`INTEGRATION-CODEIDE.md`
-§3.3 option B), le serveur se construit sur un **environnement vivant**
-possédé par l'HÔTE au lieu de la fabrique figée :
-
-```kotlin
-import jo.codeide.lsp.java.EnvironnementCompilation
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
-
-val environnement = EnvironnementCompilation(jdkHome = jdkDuProjet)
-environnement.routeurFichierModule = { chemin ->
-    // l'instantané COURANT du modèle (relu à CHAQUE requête, fiche 047)
-    modele?.associer(chemin)?.nom
-}
-environnement.remplacerContexteModule(":app", racinesDeApp, jarsDeApp)
-environnement.setIndexNoms(adaptateurIndex)
-
-// UNE session LSP Java par projet — le moteur naît PAR REQUÊTE
-// (routage fichier → module), les syncs remplacent les CONTEXTES à chaud.
-val serveur = ServeurLangageJava(environnement) { /* rappel d'arrêt */ }
-```
-
-Deux régimes, deux constructeurs :
-
-| | régime FIGÉ (fabrique, §4.1) | régime VIVANT (environnement) |
-|---|---|---|
-| moteur | naît de la racine à `initialize`, ne bouge plus | résolu **par requête** par le routeur fichier → module (fiche 047, relu à chaque requête) |
-| reconfiguration | — (reconnexion requise) | `remplacerContexteModule` **à chaud** (sémantiques replaceAll fiche 034 : effectif = moteur du module reconstruit, redondant = no-op) — jamais de re-initialize |
-| diagnostics | moteur figé | moteur du module résolu **au tir** (fenêtre du debounce) |
-| renommage | moteur figé | moteur du document renommé (résolution par requête) |
-| `decompiledSource` | moteur figé | sonde des moteurs **vivants** : défaut d'abord, puis modules (motif ADR 0215 du vendored) |
-| libération | — | le serveur **ne dispose jamais** l'environnement — l'hôte le possède et le libère à la fermeture de la session (miroir exact du vendored `JavaLanguageServer`) |
-
-L'invariant ADR 0211 (« nourrissage moteur unique par sync ») tient par
-construction : l'hôte nourrit l'environnement, le serveur route — la
-garde d'acceptation est la fiche 066 du cahier (routage par module,
-reconfiguration à chaud sans re-initialize, session unique à travers N
-syncs, diagnostics routés, sonde des moteurs vivants).
 
 ## 5. Cycle de vie et gardes protocolaires
 
@@ -1746,7 +1759,7 @@ chaque item de complétion transporte dans son champ `data` un payload de
 sans aller-retour serveur (la réponse structurelle au facteur ART
 3–5×).
 
-Annonce (voyage via le sérialiseur dédié — §4.3) :
+Annonce (voyage via le sérialiseur dédié — §4.4) :
 
 ```json
 "x-codeide.completionRanking": {
@@ -2000,7 +2013,7 @@ moteur.
 
 ### 11.1 Double-tampon, époques et surface hôte (vague V-F1)
 
-`EnvironnementCompilation` (§4.4 — régime vivant) expose depuis V-F1 la
+`EnvironnementCompilation` (§4.5 — régime vivant) expose depuis V-F1 la
 surface de concurrence suivante à l'hôte :
 
 | Membre | Rôle |
@@ -2090,7 +2103,7 @@ re-signature de `parite-completion.json` (les stubs de façade suivent).
   completionItem/resolve RÉEL G-021 — import différé négocié par
   resolveSupport, sans annonce la liste reste complète ; registre client
   K2 vivant `lsp-java/docs/REGISTRE-CLIENT-K2.md` G-023 partiel — §7.25/§7.26/§9.5)** ;
-  - **Version 1.9.0 = vague V-D tranche 2 (refactorings lourds — ADR 0027 Accepté-tranche 2 : extract variable/constante/méthode sur SÉLECTION avec heuristiques §A5 — une sortie au plus, paramètres par première lecture, locales écrites-d'abord déclarées dedans, refus honnête des positions paresseuses et du contrôle de flux non local ; inline variable — réaffectations et effets multi-usages fermés — et inline constante mono-fichier ; safe delete par usages multi-fichiers exhaustifs avec oracle « 0 manqué » — refus motivés override/paramètre ; socle usages étendu aux sites new X(…) et références X::m, constructeurs identifiés au caret, égalité d'étendue de la fenêtre +120 corrigée ; kinds refactor.extract.*/inline.*/rewrite.delete annoncés ; cas dorés compilables par capacité, latence liste p95 mesurée 3 881 µs < 30 ms — §7.23)** ; - **Version 1.8.0 = vague V-D tranche 1 + V-C2 complément de catalogue (ADR 0027 Accepté-tranche 1 + ADR 0024 : organizeImports exposé M3/G-020 avec kinds source.*/refactor.* et codeAction/resolve DIFFÉRÉ ; génération de code — getter/setter/constructeur/equals+hashCode/toString/stubs d'outrepassement ; intentions sans diagnostic — ternaire, constante, référence de méthode, var↔explicite ; familles ecj étendues +7 IDs avec P5 étendu 0 violation ; latence liste p95 mesurée 255 µs < 30 ms ; lint Range/ResourceType/CommitPrefEdits/Recycle — catalogue 15 contrôles ; segment compact CLBA de la base api-versions, re-compilable bit-à-bit — §7.22)** ; - **Version 1.7.0 = vague V-C3 (complétion niveau Android Studio — ADR 0026 Accepté-livré : smart par bindings avec filtrage gradué jamais caché, typedef @IntDef/@StringDef en tête avec import statique, littéraux R.* par @…Res + référentiel, second appel — inaccessibles marqués + imports statiques — et 3ᵉ appel projet par CIDX, chaîne à deux sauts, statement completion lexicale moteur + RPC textDocument/statementCompletion, stats locales opt-in à fenêtre glissante, mémoïsation des membres binaires, mots-clés de tête de déclaration D7/G-024 avec fusion stubs ; capability completionRanking **v2** ; corpus qualité **v2 24 positions split train/éval** — ÉVAL 1,000/1,000 ; fiches 066 et 007 amendées, ECARTS-SERVEUR M1 résolu — §7.21/§8/§9.4)** ; **version 1.0.0 = bascule §8.5 SIGNÉE (30/10/2026)** ; **version 1.1.0 = intégration CodeIDE (§4.4 : régime vivant, option B arbitrée ; superDefinition aligné contrat vendord ; fiche 066)** ; **version 1.3.0 = vague V-E (références multi-fichiers D1, surbrillances composées typées, RPC usagesGroupes ; le 1.2.0 est SAUTÉ : valeur fantôme du vendord proscrite par la fiche 059 I7)** ; **version 1.4.0 = vague V-B (projet Android : modèle v11 + dérivateur disque, référentiel de ressources, classes light R/BuildConfig/Binding/BR, navigation ressource, interop Kotlin — décisions D2/D3/D6 ; `declasserDatabinding` RETIRÉ, rupture d'API consignée)** ; **version 1.5.0 = vague V-F1 (double-tampon + époques de l'environnement : 0 figage / 0 réponse périmée, rejeu des requêtes coupées, annulation fine complétion + usages, republication au swap d'époque, repli `jo.codeide.lsp.java.doubletampon.disabled` — ADR 0029 phase 1, §7.19/§11.1)** ; **version 1.6.0 = vagues V-F2 + V-C1/V-C2 (verrous par périmètre + chaos tests + banc de charge ADR 0010, comptage synchronized 99 → 0 ; inspections — contrat, profil, suppressions, 8 pilotes, provenance "inspection" ; lint Android — base api-versions en tâche de fond, NewApi/InlinedApi/ObsoleteSdkInt/MissingSuperCall/SetTextI18n, @SuppressLint, provenance "lint" — §7.20)** : checklist 6/6 du
+  - **Version 1.9.0 = vague V-D tranche 2 (refactorings lourds — ADR 0027 Accepté-tranche 2 : extract variable/constante/méthode sur SÉLECTION avec heuristiques §A5 — une sortie au plus, paramètres par première lecture, locales écrites-d'abord déclarées dedans, refus honnête des positions paresseuses et du contrôle de flux non local ; inline variable — réaffectations et effets multi-usages fermés — et inline constante mono-fichier ; safe delete par usages multi-fichiers exhaustifs avec oracle « 0 manqué » — refus motivés override/paramètre ; socle usages étendu aux sites new X(…) et références X::m, constructeurs identifiés au caret, égalité d'étendue de la fenêtre +120 corrigée ; kinds refactor.extract.*/inline.*/rewrite.delete annoncés ; cas dorés compilables par capacité, latence liste p95 mesurée 3 881 µs < 30 ms — §7.23)** ; - **Version 1.8.0 = vague V-D tranche 1 + V-C2 complément de catalogue (ADR 0027 Accepté-tranche 1 + ADR 0024 : organizeImports exposé M3/G-020 avec kinds source.*/refactor.* et codeAction/resolve DIFFÉRÉ ; génération de code — getter/setter/constructeur/equals+hashCode/toString/stubs d'outrepassement ; intentions sans diagnostic — ternaire, constante, référence de méthode, var↔explicite ; familles ecj étendues +7 IDs avec P5 étendu 0 violation ; latence liste p95 mesurée 255 µs < 30 ms ; lint Range/ResourceType/CommitPrefEdits/Recycle — catalogue 15 contrôles ; segment compact CLBA de la base api-versions, re-compilable bit-à-bit — §7.22)** ; - **Version 1.7.0 = vague V-C3 (complétion niveau Android Studio — ADR 0026 Accepté-livré : smart par bindings avec filtrage gradué jamais caché, typedef @IntDef/@StringDef en tête avec import statique, littéraux R.* par @…Res + référentiel, second appel — inaccessibles marqués + imports statiques — et 3ᵉ appel projet par CIDX, chaîne à deux sauts, statement completion lexicale moteur + RPC textDocument/statementCompletion, stats locales opt-in à fenêtre glissante, mémoïsation des membres binaires, mots-clés de tête de déclaration D7/G-024 avec fusion stubs ; capability completionRanking **v2** ; corpus qualité **v2 24 positions split train/éval** — ÉVAL 1,000/1,000 ; fiches 066 et 007 amendées, ECARTS-SERVEUR M1 résolu — §7.21/§8/§9.4)** ; **version 1.0.0 = bascule §8.5 SIGNÉE (30/10/2026)** ; **version 1.1.0 = intégration CodeIDE (§4.5 : régime vivant, option B arbitrée ; superDefinition aligné contrat vendord ; fiche 066)** ; **version 1.3.0 = vague V-E (références multi-fichiers D1, surbrillances composées typées, RPC usagesGroupes ; le 1.2.0 est SAUTÉ : valeur fantôme du vendord proscrite par la fiche 059 I7)** ; **version 1.4.0 = vague V-B (projet Android : modèle v11 + dérivateur disque, référentiel de ressources, classes light R/BuildConfig/Binding/BR, navigation ressource, interop Kotlin — décisions D2/D3/D6 ; `declasserDatabinding` RETIRÉ, rupture d'API consignée)** ; **version 1.5.0 = vague V-F1 (double-tampon + époques de l'environnement : 0 figage / 0 réponse périmée, rejeu des requêtes coupées, annulation fine complétion + usages, republication au swap d'époque, repli `jo.codeide.lsp.java.doubletampon.disabled` — ADR 0029 phase 1, §7.19/§11.1)** ; **version 1.6.0 = vagues V-F2 + V-C1/V-C2 (verrous par périmètre + chaos tests + banc de charge ADR 0010, comptage synchronized 99 → 0 ; inspections — contrat, profil, suppressions, 8 pilotes, provenance "inspection" ; lint Android — base api-versions en tâche de fond, NewApi/InlinedApi/ObsoleteSdkInt/MissingSuperCall/SetTextI18n, @SuppressLint, provenance "lint" — §7.20)** : checklist 6/6 du
   gabarit `docs/GABARIT-BASCULE-APPAREIL.md` (passe appareil moto g06 —
   18/18, 0 saut, p50/p95 GLOBAL 42,93/73,01 ms ; deltas 165 arbitrés
   103/62/0 — `ANALYSE-DELTAS-BASCULE.md`) ; `serverInfo.version` rend

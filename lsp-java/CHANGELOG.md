@@ -6,6 +6,30 @@
 > chaque version (validation, pièges, référentiels) vit dans l'en-tête de
 > version cité. Format : **Ajouté / Modifié / Corrigé**.
 
+## 1.16.0 — autonomie des serveurs (04/12/2026, branche refonte/autonomie-serveurs)
+
+- **Ajouté** : le serveur est **autonome et complet** — lanceur de ligne
+  de commande (`jo.codeide.lsp.java.lanceur`, code neuf) : `--version`,
+  `--aide`/`--help`/`-h`, `--stdio` (défaut), `--port <N>` (TCP localhost,
+  `0` = port libre affiché sur stderr), `--racine`, `--jar` (répétable),
+  `--jdk-home`, `--journal` ; formes `--option valeur` et `--option=valeur`,
+  refus explicite des arguments incorrects (code de sortie 2).
+- **Ajouté** : tâche `:java:distribuer` — distribution prête à l'emploi
+  (`bin/lspjava[.cmd]`, `lib/lspjava.jar` à manifeste `Main-Class` +
+  `Class-Path`, compagnon ecj-art et tiers de `lib/` — jamais fusionnés,
+  ADR 0017, `LISEZMOI.md`, `LICENSE`, `NOTICE`, zip
+  `build/distributions/lspjava-<version>.zip`). Le montage lsp4j (mode
+  autonome fiche 055 + sérialiseur des capabilities maison) vit dans le
+  lanceur — le fardeau d'intégration de l'USAGE §4 d'avant l'étape
+  disparaît.
+- **Ajouté** : fumée CI `LanceurFumeeTest` — le jar DÉPLOYÉ lancé en
+  sous-processus, session complète initialize → didOpen → hover (résolution
+  réelle) → shutdown → exit (code 0) + 12 tests unitaires d'analyse des
+  arguments.
+- **Modifié** : `USAGE.md` §4 réorganisé (le serveur autonome devient la
+  voie par défaut §4.1) ; doublon préexistant de §4.4 « régime vivant »
+  supprimé, renumérotation 4.1–4.5.
+
 ## 1.15.0 — republication à l'identique (13/11/2026, PUBLIÉE v1.15.0)
 
 > Entrée de rattrapage : la 1.15.0 republie le moteur Java à l'identique
