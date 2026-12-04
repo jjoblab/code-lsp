@@ -1,9 +1,9 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.model.protocol.ClasspathEntry
-import jo.codeide.lsp.model.protocol.ClasspathKind
-import jo.codeide.lsp.model.protocol.ClasspathModule
-import jo.codeide.lsp.model.protocol.ClasspathResult
+import jo.codeide.lsp.model.protocole.ClasspathEntry
+import jo.codeide.lsp.model.protocole.ClasspathKind
+import jo.codeide.lsp.model.protocole.ClasspathModule
+import jo.codeide.lsp.model.protocole.ClasspathResult
 import jo.codeide.tooling.protocol.ClasspathEntry as ClasspathEntryTooling
 import jo.codeide.tooling.protocol.ClasspathKind as ClasspathKindTooling
 import jo.codeide.tooling.protocol.ClasspathModule as ClasspathModuleTooling
@@ -81,6 +81,6 @@ private fun ClasspathKindTooling.versContratModele(): ClasspathKind =
     when (this) {
         ClasspathKindTooling.JAR -> ClasspathKind.JAR
         ClasspathKindTooling.AAR -> ClasspathKind.AAR
-        ClasspathKindTooling.DIRECTORY -> ClasspathKind.DIRECTORY
+        ClasspathKindTooling.DOSSIER -> ClasspathKind.DOSSIER
         ClasspathKindTooling.MODULE -> ClasspathKind.MODULE
     }
