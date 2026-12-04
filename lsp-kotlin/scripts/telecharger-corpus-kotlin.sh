@@ -33,7 +33,7 @@
 # MPL-2.0 — hors politique « licence permissive » du corpus ; candidat secours
 # SI le propriétaire arbitre MPL-2.0 acceptable).
 #
-# Règles du dépôt respectées : AUCUN binaire ni source de tiers committé (le
+# Règles du dépôt respectées : NONE binaire ni source de tiers committé (le
 # répertoire cible est dans .gitignore) ; téléchargement idempotent ;
 # empreinte vérifiée par commit épinglé (clone puis `git checkout <sha>`).
 #
@@ -66,7 +66,7 @@ mkdir -p "$CIBLE"
 for cle in "${demandes[@]}"; do
   ligne="${PROJETS[$cle]:-}"
   if [[ -z "$ligne" ]]; then
-    echo "ERREUR : projet inconnu « $cle » (connus : ${!PROJETS[*]})" >&2
+    echo "ERROR : projet inconnu « $cle » (connus : ${!PROJETS[*]})" >&2
     exit 1
   fi
   read -r depot commit module <<< "$ligne"

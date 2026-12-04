@@ -4,9 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -30,7 +30,7 @@ class Fiche031ReproductionKmpTest {
 
     /** La racine temporaire du module shared. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test (jar physique). */
     private fun jarStdlib(): java.io.File =
@@ -40,16 +40,16 @@ class Fiche031ReproductionKmpTest {
         )
 
     /** Sème un fichier dans un dossier donné et rend le dossier. */
-    private fun semer(dossier: Path, nomFichier: String, contenu: String): Path {
-        Files.createDirectories(dossier)
-        Files.writeString(dossier.resolve(nomFichier), contenu)
-        return dossier
+    private fun semer(directory: Path, nameFile: String, contenu: String): Path {
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve(nameFile), contenu)
+        return directory
     }
 
     /** Les DEUX racines du module shared : commonMain et androidMain. */
-    private fun racinesKmp(): List<Path> {
+    private fun rootsKmp(): List<Path> {
         val common = semer(
-            racine.resolve("shared/src/commonMain/kotlin/com/exemple/kmp"),
+            root.resolve("shared/src/commonMain/kotlin/com/exemple/kmp"),
             "Platform.kt",
             """
             package com.exemple.kmp
@@ -60,7 +60,7 @@ class Fiche031ReproductionKmpTest {
             """.trimIndent(),
         )
         semer(
-            racine.resolve("shared/src/commonMain/kotlin/com/exemple/kmp"),
+            root.resolve("shared/src/commonMain/kotlin/com/exemple/kmp"),
             "Greeting.kt",
             """
             package com.exemple.kmp
@@ -71,7 +71,7 @@ class Fiche031ReproductionKmpTest {
             """.trimIndent(),
         )
         val android = semer(
-            racine.resolve("shared/src/androidMain/kotlin/com/exemple/kmp"),
+            root.resolve("shared/src/androidMain/kotlin/com/exemple/kmp"),
             "Platform.android.kt",
             """
             package com.exemple.kmp
@@ -87,26 +87,26 @@ class Fiche031ReproductionKmpTest {
     }
 
     /** Session branchée sur les deux racines + stdlib (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
-        val copieStdlib = Files.createTempFile(racine, "f031-stdlib", ".jar").toFile()
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
+        val copieStdlib = Files.createTempFile(root, "f031-stdlib", ".jar").toFile()
         copieStdlib.writeBytes(jarStdlib().readBytes())
         val classpath = ClasspathKotlin(
-            entrees = listOf(EntreeClasspathKotlin(KindEntreeKotlin.JAR, copieStdlib.path, "f031:stdlib")),
-            racinesSources = racinesKmp().map { it.toAbsolutePath().toString() },
+            entries = listOf(EntryClasspathKotlin(KindEntryKotlin.JAR, copieStdlib.path, "f031:stdlib")),
+            rootsSources = rootsKmp().map { it.toAbsolutePath().toString() },
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
-        session.rafraichirSources()
+        session.refreshSources()
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -114,13 +114,13 @@ class Fiche031ReproductionKmpTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `kmp---commonMain,-expect-et-usages,-zero-faux-positif`() {
+    fun `kmp---commonMain,-expect-and-usages,-zero-false-positive`() {
         val session = session()
         val source =
             """
@@ -129,17 +129,17 @@ class Fiche031ReproductionKmpTest {
             fun demo(p: Platform): String = platformName() + Greeting().saluer()
             """.trimIndent()
         val uri = "file:///kmp-common-usages.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // commonMain : les usages de l'expect (fonction, classe) et de la
         // classe voisine ne voient AUCUN faux positif — le scan des deux
         // racines nourrit le modèle.
-        assertTrue(recus.isEmpty(), "usages commonMain sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "usages commonMain sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `kmp---expect-declasse-et-fonction,-fichier-meme,-zero-faux-positif`() {
+    fun `kmp---expect-declasse-and-function,-file-same,-zero-false-positive`() {
         val session = session()
         val source =
             """
@@ -152,16 +152,16 @@ class Fiche031ReproductionKmpTest {
             fun demo(c: Conteneur): Int = calculer() + c.toString().length
             """.trimIndent()
         val uri = "file:///kmp-expect-meme-fichier.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // L'expect de classe et de fonction dans le MÊME fichier que les
         // usages : aucun faux positif.
-        assertTrue(recus.isEmpty(), "expect et usages du même fichier sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "expect et usages du même fichier sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `kmp---androidMain,-actual-et-usages,-zero-faux-positif`() {
+    fun `kmp---androidMain,-actual-and-usages,-zero-false-positive`() {
         val session = session()
         val source =
             """
@@ -172,17 +172,17 @@ class Fiche031ReproductionKmpTest {
             fun demo(): String = platformName() + versionAndroid() + AndroidPlatform().toString()
             """.trimIndent()
         val uri = "file:///kmp-android-usages.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // androidMain : les actual (la fonction actual platformName vit
         // dans la racine) et les usages croisés ne voient AUCUN faux
         // positif.
-        assertTrue(recus.isEmpty(), "usages androidMain sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "usages androidMain sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `kmp---survol-de-l-expect-platformName-depuis-commonMain`() {
+    fun `kmp---hover-of-l-expect-platformName-since-commonMain`() {
         val session = session()
         val source =
             """
@@ -191,19 +191,19 @@ class Fiche031ReproductionKmpTest {
             fun demo(): String = platformName()
             """.trimIndent()
         val uri = "file:///kmp-survol-expect.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le SURVOL de l'usage rend la signature de l'EXPECT (le scan des
         // racines porte la déclaration externe).
-        val survol = session.survol(uri, source.indexOf("platformName"))
+        val hover = session.hover(uri, source.indexOf("platformName"))
         assertTrue(
-            survol != null && survol.signature.contains("platformName") && survol.signature.contains("String"),
-            "le survol de platformName rend la signature de l'expect : ${survol?.signature}",
+            hover != null && hover.signature.contains("platformName") && hover.signature.contains("String"),
+            "le survol de platformName rend la signature de l'expect : ${hover?.signature}",
         )
         session.close()
     }
 
     @Test
-    fun `kmp---definition-go-to-depuis-l-usage-common-vers-l-expect`() {
+    fun `kmp---definition-go-to-since-l-usage-common-to-l-expect`() {
         val session = session()
         val source =
             """
@@ -212,18 +212,18 @@ class Fiche031ReproductionKmpTest {
             fun demo(): String = platformName()
             """.trimIndent()
         val uri = "file:///kmp-definition-expect.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le GO-TO-DEFINITION de l'usage commonMain va vers l'EXPECT :
         // l'URI de FICHIER du scan (Platform.kt de commonMain) et la plage
         // du nom de la déclaration.
-        val emplacements = session.definition(uri, source.indexOf("platformName"))
-        assertEquals(1, emplacements.size, "un emplacement de définition : $emplacements")
-        val cible = emplacements.single()
+        val locations = session.definition(uri, source.indexOf("platformName"))
+        assertEquals(1, locations.size, "un emplacement de définition : $locations")
+        val target = locations.single()
         assertTrue(
-            cible.uri.endsWith("Platform.kt"),
-            "la définition vit dans Platform.kt de commonMain : ${cible.uri}",
+            target.uri.endsWith("Platform.kt"),
+            "la définition vit dans Platform.kt de commonMain : ${target.uri}",
         )
-        assertTrue(cible.plage.debut >= 0 && cible.plage.fin > cible.plage.debut, "la plage du nom est rendue")
+        assertTrue(target.range.start >= 0 && target.range.end > target.range.start, "la plage du nom est rendue")
         session.close()
     }
 }

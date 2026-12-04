@@ -1,7 +1,7 @@
 package jo.codeide.lsp.kotlin.classpath
 
 import java.io.File
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -35,26 +35,26 @@ class Fiche002DecodeurMetadonneesTest {
         File(org.opentest4j.AssertionFailedError::class.java.protectionDomain.codeSource.location.toURI())
 
     @Test
-    fun `stdlib---des-appelables-de-premier-niveau-et-des-extensions`() {
-        val appelables = DecodeurMetadonnees.decoder(jarStdlib(), KindEntreeKotlin.JAR)
-        assertTrue(appelables.size > 100, "aucun appelable décodé du stdlib")
+    fun `stdlib---some-callables-of-first-level-and-some-extensions`() {
+        val callables = DecodeurMetadonnees.decoder(jarStdlib(), KindEntryKotlin.JAR)
+        assertTrue(callables.size > 100, "aucun appelable décodé du stdlib")
         // Fonctions de premier niveau : p.ex. kotlin.text.trim (String).
-        assertTrue(appelables.any { it.recepteur == "kotlin.String" })
+        assertTrue(callables.any { it.receiver == "kotlin.String" })
         // Paquets réels du stdlib.
-        assertTrue(appelables.any { it.paquet == "kotlin.text" })
+        assertTrue(callables.any { it.pkg == "kotlin.text" })
         // Chaque appelable porte son conteneur (facade du fichier).
-        assertTrue(appelables.all { it.conteneur.isNotEmpty() })
+        assertTrue(callables.all { it.container.isNotEmpty() })
     }
 
     @Test
-    fun `jar-Java-(junit)---porte-absente,-ZERO-appelable`() {
-        val appelables = DecodeurMetadonnees.decoder(jarJunit(), KindEntreeKotlin.JAR)
-        assertTrue(appelables.isEmpty(), "un jar sans module Kotlin ne doit rien rendre")
+    fun `jar-Java-(junit)---gate-absente,-ZERO-callable`() {
+        val callables = DecodeurMetadonnees.decoder(jarJunit(), KindEntryKotlin.JAR)
+        assertTrue(callables.isEmpty(), "un jar sans module Kotlin ne doit rien rendre")
     }
 
     @Test
-    fun `fichier-absent---liste-vide,-jamais-d'exception-(D3)`() {
-        assertTrue(DecodeurMetadonnees.decoder(File("/inexistant/rien.jar"), KindEntreeKotlin.JAR).isEmpty())
-        assertTrue(DecodeurMetadonnees.decoder(File("/inexistant/rien.aar"), KindEntreeKotlin.AAR).isEmpty())
+    fun `file-absent---list-vide,-never-d'exception-(D3)`() {
+        assertTrue(DecodeurMetadonnees.decoder(File("/inexistant/rien.jar"), KindEntryKotlin.JAR).isEmpty())
+        assertTrue(DecodeurMetadonnees.decoder(File("/inexistant/rien.aar"), KindEntryKotlin.AAR).isEmpty())
     }
 }

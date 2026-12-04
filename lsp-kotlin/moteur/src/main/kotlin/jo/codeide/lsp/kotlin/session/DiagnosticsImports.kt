@@ -10,12 +10,12 @@ package jo.codeide.lsp.kotlin.session
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
 import jo.codeide.lsp.kotlin.api.DiagnosticKotlin
 import jo.codeide.lsp.kotlin.api.InformationLieeKotlin
-import jo.codeide.lsp.kotlin.api.SeveriteKotlin
+import jo.codeide.lsp.kotlin.api.SeverityKotlin
 import jo.codeide.lsp.kotlin.api.TagDiagnosticKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import jo.codeide.lsp.kotlin.parse.kt.KtDirectiveImport
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -51,14 +51,14 @@ internal object DiagnosticsImports {
      * inutilisés, puis conflits) ; liste vide pour un document sain sans
      * import superflu.
      */
-    internal fun calculer(document: DocumentOuvert): List<DiagnosticKotlin> {
-        val resultat = mutableListOf<DiagnosticKotlin>()
-        resultat.addAll(erreursSyntaxe(document.arbre.noeud))
-        val directives = directivesSaines(document.arbre)
-        val identifiants = identifiantsHorsDirectives(document.arbre.noeud)
-        resultat.addAll(importsInutilises(directives, identifiants))
-        resultat.addAll(importsConflictuels(directives))
-        return resultat
+    internal fun compute(document: DocumentOpened): List<DiagnosticKotlin> {
+        val result = mutableListOf<DiagnosticKotlin>()
+        result.addAll(errorsSyntax(document.tree.node))
+        val directives = directivesSaines(document.tree)
+        val identifiants = identifiantsOutsideDirectives(document.tree.node)
+        result.addAll(importsInutilises(directives, identifiants))
+        result.addAll(importsConflictuels(directives))
+        return result
     }
 
     /**
@@ -70,26 +70,26 @@ internal object DiagnosticsImports {
      * @return un diagnostic `kt.syntax` par nœud d'erreur (plage et message
      * amont repris tels quels).
      */
-    private fun erreursSyntaxe(racine: NoeudArbre): List<DiagnosticKotlin> {
-        val erreurs = mutableListOf<DiagnosticKotlin>()
-        fun walk(n: NoeudArbre) {
-            val message = n.messageErreur
+    private fun errorsSyntax(root: NodeTree): List<DiagnosticKotlin> {
+        val errors = mutableListOf<DiagnosticKotlin>()
+        fun walk(n: NodeTree) {
+            val message = n.messageError
             if (message != null) {
-                erreurs.add(
+                errors.add(
                     DiagnosticKotlin(
-                        code = CodeDiagnosticKotlin.SYNTAXE,
-                        severite = SeveriteKotlin.ERREUR,
-                        plage = PlageTexte(debut = n.debut, fin = n.fin),
+                        code = CodeDiagnosticKotlin.SYNTAX,
+                        severity = SeverityKotlin.ERROR,
+                        range = RangeText(start = n.start, end = n.end),
                         message = message,
                         tags = emptyList(),
                         informationsLiees = emptyList(),
                     ),
                 )
             }
-            n.enfants.forEach { walk(it) }
+            n.children.forEach { walk(it) }
         }
-        walk(racine)
-        return erreurs
+        walk(root)
+        return errors
     }
 
     /**
@@ -100,14 +100,14 @@ internal object DiagnosticsImports {
      * @param fichier la racine de la façade du document ;
      * @return les directives retenues, en ordre d'écriture.
      */
-    private fun directivesSaines(fichier: KtFichier): List<KtDirectiveImport> {
-        return fichier.imports().filter { directive ->
-            if (directive.estJoker()) return@filter false
-            val chemin = directive.nomQualifie() ?: return@filter false
-            val porteurAlias = directive.premierEnfantDeGenre(KtNodeTypes.IMPORT_ALIAS) != null
+    private fun directivesSaines(file: KtFile): List<KtDirectiveImport> {
+        return file.imports().filter { directive ->
+            if (directive.isJoker()) return@filter false
+            val path = directive.nameQualifie() ?: return@filter false
+            val holderAlias = directive.firstChildOfKind(KtNodeTypes.IMPORT_ALIAS) != null
             val alias = directive.alias()
-            if (porteurAlias && alias == null) return@filter false
-            nomEffectif(chemin, alias).isNotEmpty()
+            if (holderAlias && alias == null) return@filter false
+            nameEffectif(path, alias).isNotEmpty()
         }
     }
 
@@ -120,8 +120,8 @@ internal object DiagnosticsImports {
      * @return le nom effectif (vide si le chemin se termine par un point —
      * directive tronquée).
      */
-    private fun nomEffectif(chemin: String, alias: String?): String {
-        return (alias ?: chemin.substringAfterLast('.')).trim()
+    private fun nameEffectif(path: String, alias: String?): String {
+        return (alias ?: path.substringAfterLast('.')).trim()
     }
 
     /**
@@ -133,17 +133,17 @@ internal object DiagnosticsImports {
      * @param racine la racine de l'arbre du document ;
      * @return l'ensemble des noms écrits en code (hors préambule).
      */
-    private fun identifiantsHorsDirectives(racine: NoeudArbre): Set<String> {
-        val noms = mutableSetOf<String>()
-        fun walk(n: NoeudArbre) {
-            if (n.genre == KtNodeTypes.PACKAGE_DIRECTIVE || n.genre == KtNodeTypes.IMPORT_LIST) return
-            n.jetonsPropres
-                .filter { it.genre == KtTokens.IDENTIFIER }
-                .forEach { noms.add(it.texte) }
-            n.enfants.forEach { walk(it) }
+    private fun identifiantsOutsideDirectives(root: NodeTree): Set<String> {
+        val names = mutableSetOf<String>()
+        fun walk(n: NodeTree) {
+            if (n.kind == KtNodeTypes.PACKAGE_DIRECTIVE || n.kind == KtNodeTypes.IMPORT_LIST) return
+            n.tokensPropres
+                .filter { it.kind == KtTokens.IDENTIFIER }
+                .forEach { names.add(it.text) }
+            n.children.forEach { walk(it) }
         }
-        walk(racine)
-        return noms
+        walk(root)
+        return names
     }
 
     /**
@@ -161,15 +161,15 @@ internal object DiagnosticsImports {
      * @param directive la directive visée ;
      * @return la plage rognée (premier jeton propre → fin significative).
      */
-    private fun plageSignificative(directive: KtDirectiveImport): PlageTexte {
-        val noeud = directive.noeud
-        val debut = noeud.jetonsPropres.firstOrNull()?.debut ?: noeud.debut
-        val fin = if (noeud.fin > debut) {
-            debut + directive.source.subSequence(debut, noeud.fin).toString().trimEnd().length
+    private fun rangeSignificative(directive: KtDirectiveImport): RangeText {
+        val node = directive.node
+        val start = node.tokensPropres.firstOrNull()?.start ?: node.start
+        val end = if (node.end > start) {
+            start + directive.source.subSequence(start, node.end).toString().trimEnd().length
         } else {
-            noeud.fin
+            node.end
         }
-        return PlageTexte(debut = debut, fin = maxOf(fin, debut))
+        return RangeText(start = start, end = maxOf(end, start))
     }
 
     /**
@@ -185,29 +185,29 @@ internal object DiagnosticsImports {
         directives: List<KtDirectiveImport>,
         identifiants: Set<String>,
     ): List<DiagnosticKotlin> {
-        val resultat = mutableListOf<DiagnosticKotlin>()
+        val result = mutableListOf<DiagnosticKotlin>()
         for (directive in directives) {
-            val chemin = directive.nomQualifie() ?: continue
+            val path = directive.nameQualifie() ?: continue
             val alias = directive.alias()
-            val effectif = nomEffectif(chemin, alias)
+            val effectif = nameEffectif(path, alias)
             if (effectif.isEmpty() || identifiants.contains(effectif)) continue
             val mention = if (alias == null) {
-                "L'import « $chemin » n'est pas utilisé"
+                "L'import « $path » n'est pas utilisé"
             } else {
-                "L'import « $chemin » (alias « $alias ») n'est pas utilisé"
+                "L'import « $path » (alias « $alias ») n'est pas utilisé"
             }
-            resultat.add(
+            result.add(
                 DiagnosticKotlin(
                     code = CodeDiagnosticKotlin.IMPORT_INUTILISE,
-                    severite = SeveriteKotlin.AVERTISSEMENT,
-                    plage = plageSignificative(directive),
+                    severity = SeverityKotlin.WARNING,
+                    range = rangeSignificative(directive),
                     message = mention,
-                    tags = listOf(TagDiagnosticKotlin.INUTILE),
+                    tags = listOf(TagDiagnosticKotlin.USELESS),
                     informationsLiees = emptyList(),
                 ),
             )
         }
-        return resultat
+        return result
     }
 
     /**
@@ -220,37 +220,37 @@ internal object DiagnosticsImports {
      * conflit avec une directive antérieure.
      */
     private fun importsConflictuels(directives: List<KtDirectiveImport>): List<DiagnosticKotlin> {
-        val resultat = mutableListOf<DiagnosticKotlin>()
+        val result = mutableListOf<DiagnosticKotlin>()
         // Première directive vue par nom effectif (l'information liée la désigne).
-        val premiereParNom = mutableMapOf<String, KtDirectiveImport>()
+        val firstPerName = mutableMapOf<String, KtDirectiveImport>()
         for (directive in directives) {
-            val chemin = directive.nomQualifie() ?: continue
-            val effectif = nomEffectif(chemin, directive.alias())
+            val path = directive.nameQualifie() ?: continue
+            val effectif = nameEffectif(path, directive.alias())
             if (effectif.isEmpty()) continue
-            val premiere = premiereParNom[effectif]
-            if (premiere != null) {
-                val cheminPremier = premiere.nomQualifie() ?: continue
-                if (cheminPremier == chemin) continue // même import répété : pas un conflit
-                resultat.add(
+            val first = firstPerName[effectif]
+            if (first != null) {
+                val pathFirst = first.nameQualifie() ?: continue
+                if (pathFirst == path) continue // même import répété : pas un conflit
+                result.add(
                     DiagnosticKotlin(
                         code = CodeDiagnosticKotlin.IMPORT_CONFLICTUEL,
-                        severite = SeveriteKotlin.AVERTISSEMENT,
-                        plage = plageSignificative(directive),
-                        message = "L'import « $chemin » entre en conflit avec « $cheminPremier » " +
+                        severity = SeverityKotlin.WARNING,
+                        range = rangeSignificative(directive),
+                        message = "L'import « $path » entre en conflit avec « $pathFirst » " +
                             "(même nom effectif « $effectif »)",
                         tags = emptyList(),
                         informationsLiees = listOf(
                             InformationLieeKotlin(
-                                plage = plageSignificative(premiere),
+                                range = rangeSignificative(first),
                                 message = "Premier import portant le nom « $effectif »",
                             ),
                         ),
                     ),
                 )
             } else {
-                premiereParNom[effectif] = directive
+                firstPerName[effectif] = directive
             }
         }
-        return resultat
+        return result
     }
 }

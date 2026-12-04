@@ -6,7 +6,7 @@
 // `alias-sans-identifiant-derriere-as---null-conservateur`).
 package jo.codeide.lsp.kotlin.parse.kt
 
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -19,9 +19,9 @@ import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
  * de la directive (fiche 013) : `package demo.parse` rend `"demo.parse"`.
  */
 public class KtDirectivePackage internal constructor(
-    noeud: NoeudArbre,
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le nom qualifié du package TEL QU'ÉCRIT (sans trivia).
@@ -31,11 +31,11 @@ public class KtDirectivePackage internal constructor(
      * alors PRESENTE dans l'arbre mais de plage nulle, sans référence
      * enfant.
      */
-    public fun nomQualifie(): String? {
-        val reference = premierEnfantDeGenre(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
-            ?: premierEnfantDeGenre(KtNodeTypes.REFERENCE_EXPRESSION)
+    public fun nameQualifie(): String? {
+        val reference = firstChildOfKind(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
+            ?: firstChildOfKind(KtNodeTypes.REFERENCE_EXPRESSION)
             ?: return null
-        return reference.texteCanonique.ifEmpty { null }
+        return reference.textCanonique.ifEmpty { null }
     }
 }
 
@@ -48,9 +48,9 @@ public class KtDirectivePackage internal constructor(
  * conservateurs : ce qui n'est pas écrit se lit `null` ou `false`.
  */
 public class KtDirectiveImport internal constructor(
-    noeud: NoeudArbre,
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le chemin importé TEL QU'ÉCRIT (sans trivia), alias exclu : la
@@ -64,11 +64,11 @@ public class KtDirectiveImport internal constructor(
      * (conservateur) si la directive n'a pas d'expression de chemin (forme
      * tronquée).
      */
-    public fun nomQualifie(): String? {
-        val chemin = premierEnfantDeGenre(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
-            ?: premierEnfantDeGenre(KtNodeTypes.REFERENCE_EXPRESSION)
+    public fun nameQualifie(): String? {
+        val path = firstChildOfKind(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
+            ?: firstChildOfKind(KtNodeTypes.REFERENCE_EXPRESSION)
             ?: return null
-        return chemin.texteCanonique.ifEmpty { null }
+        return path.textCanonique.ifEmpty { null }
     }
 
     /**
@@ -81,13 +81,13 @@ public class KtDirectiveImport internal constructor(
      * identifiant.
      */
     public fun alias(): String? {
-        val noeudAlias = premierEnfantDeGenre(KtNodeTypes.IMPORT_ALIAS) ?: return null
+        val nodeAlias = firstChildOfKind(KtNodeTypes.IMPORT_ALIAS) ?: return null
         // L'identifiant de l'alias est le premier jeton IDENTIFIER propre du
         // nœud alias — le mot-clé `as` est un jeton de genre AS_KEYWORD, il
         // n'entre pas en concurrence.
-        return noeudAlias.jetonsPropres
-            .firstOrNull { it.genre == KtTokens.IDENTIFIER }
-            ?.texte
+        return nodeAlias.tokensPropres
+            .firstOrNull { it.kind == KtTokens.IDENTIFIER }
+            ?.text
     }
 
     /**
@@ -96,7 +96,7 @@ public class KtDirectiveImport internal constructor(
      * @return `true` si la directive porte le jeton `*` (genre `MUL`) hors
      * de toute production enfant ; `false` sinon (jamais d'exception).
      */
-    public fun estJoker(): Boolean {
-        return noeud.jetonsPropres.any { it.genre == KtTokens.MUL }
+    public fun isJoker(): Boolean {
+        return node.tokensPropres.any { it.kind == KtTokens.MUL }
     }
 }

@@ -23,33 +23,33 @@ public enum class PhaseIndexationKotlin {
      * Le passage s'est arrêté en chemin : au moins une entrée écartée
      * (illisible) ou une annulation — l'ACQUIS reste publié et servi.
      */
-    PARTIEL,
+    PARTIAL,
 }
 
 /** La phase DÉTAILLÉE d'un événement de construction (ADR 0213 ancien). */
 public enum class PhaseDetailleeIndexationKotlin {
 
     /** Segments des bibliothèques (décodage/reprise des jars, entrée par entrée). */
-    BIBLIOTHEQUES,
+    LIBRARIES,
 
     /** Scan des racines sources (fichier par fichier — marche d'abord). */
     SOURCES,
 
     /** Hors construction (événement final PRET/PARTIEL). */
-    AUCUNE,
+    NONE,
 }
 
 /**
  * L'état d'une entrée de la liste de travail (ADR 0213 ancien) — l'écran
  * de progression de l'hôte le rend tel quel.
  */
-public enum class EtatEntreeTravailKotlin {
+public enum class StateEntryWorkKotlin {
 
     /** Pas encore traitée (pend — notamment après une annulation). */
-    EN_ATTENTE,
+    EN_WAIT,
 
     /** En cours de traitement (un décodage à froid peut durer des secondes). */
-    ACTIF,
+    ACTIVE,
 
     /** Servie SANS reconstruction (cache mémoire ou segment disque). */
     REPRIS,
@@ -68,9 +68,9 @@ public enum class EtatEntreeTravailKotlin {
  * @property nom le chemin de l'entrée (clé de la ligne) ;
  * @property etat l'état courant de l'entrée.
  */
-public class EntreeTravailKotlin(
-    public val nom: String,
-    public val etat: EtatEntreeTravailKotlin,
+public class EntryWorkKotlin(
+    public val name: String,
+    public val state: StateEntryWorkKotlin,
 )
 
 /**
@@ -85,9 +85,9 @@ public class EntreeTravailKotlin(
  */
 public class BreakdownIndexeurKotlin(
     public val identifiant: String,
-    public val libelle: String,
+    public val label: String,
     public val millisecondesCumulees: Long,
-    public val nombreEntrees: Int,
+    public val nombreEntries: Int,
 )
 
 /**
@@ -96,8 +96,8 @@ public class BreakdownIndexeurKotlin(
  * @property bibliothequesMs la phase segments (décodage/reprise des jars) ;
  * @property sourcesMs la phase scan des racines.
  */
-public class DureesPhasesKotlin(
-    public val bibliothequesMs: Long,
+public class DurationsPhasesKotlin(
+    public val librariesMs: Long,
     public val sourcesMs: Long,
 )
 
@@ -116,13 +116,13 @@ public class DureesPhasesKotlin(
  * @property indexeurPlusCouteux l'identifiant de l'indexeur le plus coûteux ;
  * @property horodatageMs l'horodatage de la fin du passage.
  */
-public class BilanDernierPassageKotlin(
-    public val dureeMs: Long,
+public class BilanLastPassageKotlin(
+    public val durationMs: Long,
     public val artefactsTotal: Int,
     public val artefactsRepris: Int,
     public val artefactsReconstruits: Int,
-    public val fichiersParcourus: Int,
-    public val fichiersReanalyses: Int,
+    public val filesParcourus: Int,
+    public val filesReanalyses: Int,
     public val indexeurPlusCouteux: String,
     public val horodatageMs: Long,
 )
@@ -148,18 +148,18 @@ public class BilanDernierPassageKotlin(
  * @property settled le passage est-il abouti (`false` après annulation) ;
  * @property reprises le nombre d'entrées reprises sans reconstruction.
  */
-public class EvenementIndexationKotlin(
+public class EventIndexationKotlin(
     public val phase: PhaseIndexationKotlin,
     public val faits: Int,
     public val total: Int,
-    public val entreeCourante: String?,
-    public val avertissements: List<String>,
-    public val erreurs: List<String>,
+    public val entryCurrent: String?,
+    public val warnings: List<String>,
+    public val errors: List<String>,
     public val phaseDetaillee: PhaseDetailleeIndexationKotlin,
-    public val listeTravail: List<EntreeTravailKotlin>,
+    public val listWork: List<EntryWorkKotlin>,
     public val breakdownIndexeurs: List<BreakdownIndexeurKotlin>,
-    public val dureesPhases: DureesPhasesKotlin?,
-    public val bilanDernierPassage: BilanDernierPassageKotlin?,
+    public val durationsPhases: DurationsPhasesKotlin?,
+    public val bilanLastPassage: BilanLastPassageKotlin?,
     public val settled: Boolean,
     public val reprises: Int,
 )
@@ -169,12 +169,12 @@ public class EvenementIndexationKotlin(
  * hôte). Un observateur FAUTIF est journalisé et ignoré : le passage
  * continue, jamais d'exception vers le moteur.
  */
-public fun interface ObservateurIndexationKotlin {
+public fun interface ObserverIndexationKotlin {
 
     /**
      * Un événement du passage en cours.
      *
      * @param evenement l'événement publié (immuable).
      */
-    public fun surEvenement(evenement: EvenementIndexationKotlin)
+    public fun onEvent(event: EventIndexationKotlin)
 }

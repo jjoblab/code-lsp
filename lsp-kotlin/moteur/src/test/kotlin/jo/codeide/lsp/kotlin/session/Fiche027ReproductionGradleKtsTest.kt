@@ -4,9 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -33,7 +33,7 @@ class Fiche027ReproductionGradleKtsTest {
 
     /** La racine temporaire de la copie du jar. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test (jar physique). */
     private fun jarStdlib(): java.io.File =
@@ -44,29 +44,29 @@ class Fiche027ReproductionGradleKtsTest {
 
     /** Une copie isolée du jar (le classpath de test reste intact). */
     private fun copieStdlib(): java.io.File {
-        val copie = Files.createTempFile(racine, "f027-stdlib", ".jar").toFile()
+        val copie = Files.createTempFile(root, "f027-stdlib", ".jar").toFile()
         copie.writeBytes(jarStdlib().readBytes())
         return copie
     }
 
     /** Session branchée sur le stdlib (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(EntreeClasspathKotlin(KindEntreeKotlin.JAR, copieStdlib().path, "f027:stdlib")),
-            racinesSources = emptyList(),
+            entries = listOf(EntryClasspathKotlin(KindEntryKotlin.JAR, copieStdlib().path, "f027:stdlib")),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -74,13 +74,13 @@ class Fiche027ReproductionGradleKtsTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `gradle-kts---build-gradle-kts-du-template,-aucun-faux-positif`() {
+    fun `gradle-kts---build-gradle-kts-of-template,-none-false-positive`() {
         val session = session()
         val source =
             """
@@ -105,18 +105,18 @@ class Fiche027ReproductionGradleKtsTest {
             }
             """.trimIndent()
         val uri = "file:///build.gradle.kts"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le régime SCRIPT : les récepteurs implicites du DSL Gradle sont
         // inconnus (aucun modèle Gradle posé) — les noms nus et sélecteurs
         // sur récepteurs non typables restent muets (miroir IntelliJ sans
         // modèle Gradle).
-        assertTrue(recus.isEmpty(), "le build.gradle.kts du template sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "le build.gradle.kts du template sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `gradle-kts---settings-gradle-kts-du-template,-aucun-faux-positif`() {
+    fun `gradle-kts---settings-gradle-kts-of-template,-none-false-positive`() {
         val session = session()
         val source =
             """
@@ -140,14 +140,14 @@ class Fiche027ReproductionGradleKtsTest {
             include(":app")
             """.trimIndent()
         val uri = "file:///settings.gradle.kts"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.isEmpty(), "le settings.gradle.kts du template sans faux positif : $recus")
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.isEmpty(), "le settings.gradle.kts du template sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `gradle-kts---le-Kotlin-du-script-resout-quand-meme-(stdlib,-locales)`() {
+    fun `gradle-kts---the-Kotlin-of-script-resout-quand-same-(stdlib,-locales)`() {
         val session = session()
         val source =
             """
@@ -157,41 +157,41 @@ class Fiche027ReproductionGradleKtsTest {
             println(nom + " vers " + sortie)
             """.trimIndent()
         val uri = "file:///tache.gradle.kts"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le Kotlin STANDARD du script : les LOCALES et la STDLIB
         // (println) ne voient aucun faux positif — le régime script ne
         // coupe que les preuves, jamais les résolutions.
-        assertTrue(recus.isEmpty(), "le Kotlin standard du script résout quand même : $recus")
+        assertTrue(received.isEmpty(), "le Kotlin standard du script résout quand même : $received")
         // Et le SURVOL de la locale rend sa signature (val nom: String).
-        val survol = session.survol(uri, source.indexOf("nom"))
+        val hover = session.hover(uri, source.indexOf("nom"))
         assertTrue(
-            survol != null && survol.signature.contains("nom"),
-            "le survol du Kotlin standard du script rend la signature : ${survol?.signature}",
+            hover != null && hover.signature.contains("nom"),
+            "le survol du Kotlin standard du script rend la signature : ${hover?.signature}",
         )
         session.close()
     }
 
     @Test
-    fun `gradle-kts---garde-D3---le-segment-qualifie-inconnu-reste-signale`() {
+    fun `gradle-kts---guard-D3---the-segment-qualifie-unknown-reste-signale`() {
         val session = session()
         val source =
             """
             val moteur: kotlin.io.TypeInconnuDuScript? = null
             """.trimIndent()
         val uri = "file:///garde.gradle.kts"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // La garde D3 : le régime script ne coupe pas les PREUVES de TYPES
         // — le dernier segment d'un chemin qualifié inconnu reste SIGNALÉ
         // (l'émission est attendue).
-        assertEquals(1, recus.size, "le segment qualifié inconnu reste signalé : $recus")
-        assertTrue(recus.single().contains("TypeInconnuDuScript"))
+        assertEquals(1, received.size, "le segment qualifié inconnu reste signalé : $received")
+        assertTrue(received.single().contains("TypeInconnuDuScript"))
         session.close()
     }
 
     @Test
-    fun `gradle-kts---survol-du-Kotlin-standard-du-script`() {
+    fun `gradle-kts---hover-of-Kotlin-standard-of-script`() {
         val session = session()
         val source =
             """
@@ -200,13 +200,13 @@ class Fiche027ReproductionGradleKtsTest {
             fun tacherie(): Int = repertoire.length
             """.trimIndent()
         val uri = "file:///survol.gradle.kts"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le SURVOL du Kotlin standard : la fonction du script rend sa
         // signature écrite.
-        val survol = session.survol(uri, source.indexOf("tacherie"))
+        val hover = session.hover(uri, source.indexOf("tacherie"))
         assertTrue(
-            survol != null && survol.signature.contains("tacherie") && survol.signature.contains("Int"),
-            "le survol du Kotlin standard du script rend la signature : ${survol?.signature}",
+            hover != null && hover.signature.contains("tacherie") && hover.signature.contains("Int"),
+            "le survol du Kotlin standard du script rend la signature : ${hover?.signature}",
         )
         session.close()
     }

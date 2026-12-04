@@ -28,15 +28,15 @@ import kotlin.test.assertTrue
 class ChantierEInlineVariableTest {
 
     /** Une session de documents SANS classpath (les actions vivent de l'arbre seul). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur =
-            (jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin.unique)
-                as MoteurLangageKotlinNoyau
-        return moteur.creerSession() as SessionLangageKotlinDocuments
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine =
+            (jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService.unique)
+                as KotlinLanguageEngineCore
+        return engine.createSession() as SessionLanguageKotlinDocuments
     }
 
     @Test
-    fun `chantierE---val-litterale-utilisee-deux-fois-s-inline-entierement`() {
+    fun `chantierE---val-litterale-used-two-times-s-inline-entierement`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -45,26 +45,26 @@ class ChantierEInlineVariableTest {
                 "    return taille + taille\n" +
                 "}\n"
         val uri = "file:///ce1.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("taille"))
-        val plan = plans.firstOrNull { it.titre.startsWith("Inline") }
-        assertNotNull(plan, "le plan d'inline devait exister ; rendu : ${plans.map { it.titre }}")
-        assertEquals("Inline 'taille' (2 usages)", plan.titre)
-        val editions = plan.editions.single().editions
+        val plan = plans.firstOrNull { it.title.startsWith("Inline") }
+        assertNotNull(plan, "le plan d'inline devait exister ; rendu : ${plans.map { it.title }}")
+        assertEquals("Inline 'taille' (2 usages)", plan.title)
+        val edits = plan.edits.single().edits
         // 3 éditions : le retrait de la ligne + les 2 usages.
-        assertEquals(3, editions.size, "retrait de la déclaration + 2 remplacements : $editions")
+        assertEquals(3, edits.size, "retrait de la déclaration + 2 remplacements : $edits")
         // Le retrait : la ligne entière de la déclaration.
-        val retrait = editions[0]
-        assertEquals("", retrait.texte)
+        val retrait = edits[0]
+        assertEquals("", retrait.text)
         assertEquals(
             "    val taille = 3\n",
-            source.substring(retrait.plage.debut, retrait.plage.fin),
+            source.substring(retrait.range.start, retrait.range.end),
             "le retrait emporte la ligne de déclaration complète",
         )
         // Les remplacements : le littéral aux DEUX usages.
-        assertEquals("3", editions[1].texte)
-        assertEquals("3", editions[2].texte)
-        assertEquals("taille", source.substring(editions[1].plage.debut, editions[1].plage.fin))
+        assertEquals("3", edits[1].text)
+        assertEquals("3", edits[2].text)
+        assertEquals("taille", source.substring(edits[1].range.start, edits[1].range.end))
         session.close()
     }
 
@@ -79,17 +79,17 @@ class ChantierEInlineVariableTest {
                 "    return taille\n" +
                 "}\n"
         val uri = "file:///ce2.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("taille"))
         assertNull(
-            plans.firstOrNull { it.titre.startsWith("Inline") },
-            "une var ne devait PAS s'inliner ; rendu : ${plans.map { it.titre }}",
+            plans.firstOrNull { it.title.startsWith("Inline") },
+            "une var ne devait PAS s'inliner ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierE---initialisateur-a-effet-de-bord-refuse`() {
+    fun `chantierE---initializer-a-effet-of-bord-refused`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -99,17 +99,17 @@ class ChantierEInlineVariableTest {
                 "}\n" +
                 "fun calculer(): Int = 3\n"
         val uri = "file:///ce3.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("taille"))
         assertNull(
-            plans.firstOrNull { it.titre.startsWith("Inline") },
-            "un appel ne devait PAS s'inliner (effet de bord possible) ; rendu : ${plans.map { it.titre }}",
+            plans.firstOrNull { it.title.startsWith("Inline") },
+            "un appel ne devait PAS s'inliner (effet de bord possible) ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierE---propriete-de-classe-refuse`() {
+    fun `chantierE---property-of-class-refused`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -118,17 +118,17 @@ class ChantierEInlineVariableTest {
                 "    fun total(): Int = taille * 2\n" +
                 "}\n"
         val uri = "file:///ce4.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("taille"))
         assertNull(
-            plans.firstOrNull { it.titre.startsWith("Inline") },
-            "une propriété de classe ne devait PAS s'inliner (usages inter-fichiers) ; rendu : ${plans.map { it.titre }}",
+            plans.firstOrNull { it.title.startsWith("Inline") },
+            "une propriété de classe ne devait PAS s'inliner (usages inter-fichiers) ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierE---seconde-declaration-du-meme-nom-refuse`() {
+    fun `chantierE---second-declaration-of-same-name-refused`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -141,17 +141,17 @@ class ChantierEInlineVariableTest {
                 "    return taille\n" +
                 "}\n"
         val uri = "file:///ce5.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("taille"))
         assertNull(
-            plans.firstOrNull { it.titre.startsWith("Inline") },
-            "l'ombre d'une seconde déclaration devait refuser l'inline ; rendu : ${plans.map { it.titre }}",
+            plans.firstOrNull { it.title.startsWith("Inline") },
+            "l'ombre d'une seconde déclaration devait refuser l'inline ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierE---reference-simple-s-inline-aussi`() {
+    fun `chantierE---reference-simple-s-inline-also`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -160,15 +160,15 @@ class ChantierEInlineVariableTest {
                 "    return copie + copie\n" +
                 "}\n"
         val uri = "file:///ce6.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("copie"))
-        val plan = plans.firstOrNull { it.titre.startsWith("Inline") }
-        assertNotNull(plan, "une référence simple devait s'inliner ; rendu : ${plans.map { it.titre }}")
+        val plan = plans.firstOrNull { it.title.startsWith("Inline") }
+        assertNotNull(plan, "une référence simple devait s'inliner ; rendu : ${plans.map { it.title }}")
         // Le remplacement : le NOM de la référence, pas sa valeur.
-        val remplacements = plan.editions.single().editions.filter { it.texte.isNotEmpty() }
+        val replacements = plan.edits.single().edits.filter { it.text.isNotEmpty() }
         assertTrue(
-            remplacements.all { it.texte == "base" },
-            "les usages deviennent la référence base : $remplacements",
+            replacements.all { it.text == "base" },
+            "les usages deviennent la référence base : $replacements",
         )
         session.close()
     }

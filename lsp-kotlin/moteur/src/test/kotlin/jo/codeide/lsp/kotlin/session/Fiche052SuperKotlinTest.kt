@@ -3,7 +3,7 @@ package jo.codeide.lsp.kotlin.session
 import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -38,39 +38,39 @@ class Fiche052SuperKotlinTest {
 
     /** La racine temporaire des sources (projet multi-fichiers du scan). */
     @TempDir
-    lateinit var dossier: Path
+    lateinit var directory: Path
 
     /**
      * Session avec racines sources (scan multi-fichiers actif) — rend la
      * session et les URI DISQUE RÉELLES des fichiers écrits.
      */
-    private fun sessionAvecRacines(
-        vararg fichiers: Pair<String, String>,
-    ): Pair<SessionLangageKotlinDocuments, Map<String, String>> {
-        val racine = Files.createDirectories(dossier.resolve("src"))
+    private fun sessionWithRoots(
+        vararg files: Pair<String, String>,
+    ): Pair<SessionLanguageKotlinDocuments, Map<String, String>> {
+        val root = Files.createDirectories(directory.resolve("src"))
         val uris = mutableMapOf<String, String>()
-        for ((chemin, contenu) in fichiers) {
-            val fichier = racine.resolve(chemin)
-            Files.createDirectories(fichier.parent)
-            Files.writeString(fichier, contenu)
-            uris[chemin] = fichier.toUri().toString()
+        for ((path, contenu) in files) {
+            val file = root.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.writeString(file, contenu)
+            uris[path] = file.toUri().toString()
         }
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = emptyList(),
-            racinesSources = listOf(racine.toAbsolutePath().toString()),
+            entries = emptyList(),
+            rootsSources = listOf(root.toAbsolutePath().toString()),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session to uris
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -78,10 +78,10 @@ class Fiche052SuperKotlinTest {
     }
 
     /** Décalage du PREMIER caractère de [occurrence] dans [texte]. */
-    private fun decalageDe(texte: String, occurrence: String, numero: Int = 0): Int {
+    private fun offsetOf(text: String, occurrence: String, numero: Int = 0): Int {
         var index = -1
         repeat(numero + 1) {
-            index = texte.indexOf(occurrence, index + 1)
+            index = text.indexOf(occurrence, index + 1)
         }
         return index
     }
@@ -156,77 +156,77 @@ class Fiche052SuperKotlinTest {
     // ── Chemin MEMBRE ────────────────────────────────────────────────
 
     @Test
-    fun `super-sur-déclaration-outrepassante---le-même-nommé-du-supertype-direct`() {
+    fun `super-on-déclaration-outrepassante---the-same-nommé-of-supertype-direct`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
             )
         val uriImpl = uris.getValue("demo/ImplA.kt")
-        session.ouvrir(uriImpl, implAKt)
+        session.open(uriImpl, implAKt)
         // Caret sur « run » — la déclaration OUTREPASSANTE dans ImplA.
-        val cibles = session.superDefinition(uriImpl, decalageDe(implAKt, "run()"))
-        assertEquals(1, cibles.size, "run() de Base : $cibles")
-        val cible = cibles.single()
-        assertEquals(uris.getValue("demo/Base.kt"), cible.uri)
-        assertEquals("run  ·  Base", cible.libelle, "libellé picker (miroir ecj)")
+        val targets = session.superDefinition(uriImpl, offsetOf(implAKt, "run()"))
+        assertEquals(1, targets.size, "run() de Base : $targets")
+        val target = targets.single()
+        assertEquals(uris.getValue("demo/Base.kt"), target.uri)
+        assertEquals("run  ·  Base", target.label, "libellé picker (miroir ecj)")
         assertEquals(
             baseKt.indexOf("fun run()") + "fun ".length,
-            cible.plage.debut,
+            target.range.start,
             "plage du NOM run dans Base.kt",
         )
-        assertEquals(baseKt.indexOf("run()") + "run".length, cible.plage.fin, "fin du nom")
+        assertEquals(baseKt.indexOf("run()") + "run".length, target.range.end, "fin du nom")
         session.close()
     }
 
     @Test
-    fun `super-sur-déclaration-outrepassante---clôture-TRANSITIVE-(deux-niveaux)`() {
+    fun `super-on-déclaration-outrepassante---closure-TRANSITIVE-(two-levels)`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
                 "demo/ImplB.kt" to implBKt,
             )
         val uriImplB = uris.getValue("demo/ImplB.kt")
-        session.ouvrir(uriImplB, implBKt)
+        session.open(uriImplB, implBKt)
         // ImplB.run outrepasse ImplA.run qui outrepasse Base.run — la
         // clôture transitive rend les DEUX (miroir allSupertypes ecj).
-        val cibles = session.superDefinition(uriImplB, decalageDe(implBKt, "run()"))
-        assertEquals(2, cibles.size, "ImplA puis Base : $cibles")
-        assertEquals("run  ·  Base", cibles[0].libelle, "tri par libellé")
-        assertEquals("run  ·  ImplA", cibles[1].libelle)
-        assertEquals(uris.getValue("demo/Base.kt"), cibles[0].uri)
-        assertEquals(uris.getValue("demo/ImplA.kt"), cibles[1].uri)
+        val targets = session.superDefinition(uriImplB, offsetOf(implBKt, "run()"))
+        assertEquals(2, targets.size, "ImplA puis Base : $targets")
+        assertEquals("run  ·  Base", targets[0].label, "tri par libellé")
+        assertEquals("run  ·  ImplA", targets[1].label)
+        assertEquals(uris.getValue("demo/Base.kt"), targets[0].uri)
+        assertEquals(uris.getValue("demo/ImplA.kt"), targets[1].uri)
         session.close()
     }
 
     @Test
-    fun `super-sur-déclaration-d'une-IMPLÉMENTATION-d'interface`() {
+    fun `super-on-déclaration-d'a-IMPLÉMENTATION-d'interface`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Greeter.kt" to greeterKt,
                 "demo/EnGreeter.kt" to enGreeterKt,
             )
         val uriEn = uris.getValue("demo/EnGreeter.kt")
-        session.ouvrir(uriEn, enGreeterKt)
-        val cibles = session.superDefinition(uriEn, decalageDe(enGreeterKt, "greet()"))
-        assertEquals(1, cibles.size, "greet() de l'interface : $cibles")
-        val cible = cibles.single()
-        assertEquals(uris.getValue("demo/Greeter.kt"), cible.uri)
-        assertEquals("greet  ·  Greeter", cible.libelle)
+        session.open(uriEn, enGreeterKt)
+        val targets = session.superDefinition(uriEn, offsetOf(enGreeterKt, "greet()"))
+        assertEquals(1, targets.size, "greet() de l'interface : $targets")
+        val target = targets.single()
+        assertEquals(uris.getValue("demo/Greeter.kt"), target.uri)
+        assertEquals("greet  ·  Greeter", target.label)
         session.close()
     }
 
     @Test
-    fun `super-sur-usage-AMBIGU-d'un-override---vide-honnête-(borne-O3)`() {
+    fun `super-on-usage-AMBIGU-d'un-override---vide-honest-(bound-O3)`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
                 "demo/Main.kt" to mainKt,
             )
         val uriMain = uris.getValue("demo/Main.kt")
-        session.ouvrir(uriMain, mainKt)
+        session.open(uriMain, mainKt)
         // Caret sur l'INVOCATION a.run() : DEUX homonymes projet
         // (Base.run + ImplA.run) — la cible occurrences refuse
         // l'ambiguïté (miroir du renommage) : le moteur ne présage
@@ -235,13 +235,13 @@ class Fiche052SuperKotlinTest {
         // projet). L'option Super n'apparaît pas : vide, jamais un
         // faux jalon. Le chemin usuel (curseur sur la DÉCLARATION
         // outrepassante) est couvert par les tests ci-dessus.
-        val cibles = session.superDefinition(uriMain, decalageDe(mainKt, "run()"))
-        assertTrue(cibles.isEmpty(), "usage ambigu : vide (borne O3), pas un faux jalon : $cibles")
+        val targets = session.superDefinition(uriMain, offsetOf(mainKt, "run()"))
+        assertTrue(targets.isEmpty(), "usage ambigu : vide (borne O3), pas un faux jalon : $targets")
         session.close()
     }
 
     @Test
-    fun `super-sur-usage-UNIQUE-d'un-membre---les-supertypes-du-déclarant`() {
+    fun `super-on-usage-UNIQUE-d'un-member---all-supertypes-of-déclarant`() {
         val usageKt =
             """
             package demo
@@ -253,42 +253,42 @@ class Fiche052SuperKotlinTest {
             }
             """.trimIndent()
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
                 "demo/Usage.kt" to usageKt,
             )
         val uriUsage = uris.getValue("demo/Usage.kt")
-        session.ouvrir(uriUsage, usageKt)
+        session.open(uriUsage, usageKt)
         // `tag` n'existe que dans ImplA (cible UNIQUE → prouvée) : le
         // chemin membre éprouve les supertypes du déclarant ImplA,
         // AUCUN homonyme `tag` n'y vit → retombée TYPE : la classe
         // englobante Usage n'a pas de supertype écrit → vide.
-        val cibles = session.superDefinition(uriUsage, decalageDe(usageKt, "tag"))
-        assertTrue(cibles.isEmpty(), "usage unique sans super vivant : $cibles")
+        val targets = session.superDefinition(uriUsage, offsetOf(usageKt, "tag"))
+        assertTrue(targets.isEmpty(), "usage unique sans super vivant : $targets")
         session.close()
     }
 
     @Test
-    fun `super-sur-propriété-NON-outrepassante---retombée-classe-englobante`() {
+    fun `super-on-propriété-NON-outrepassante---retombée-class-englobante`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
             )
         val uriImpl = uris.getValue("demo/ImplA.kt")
-        session.ouvrir(uriImpl, implAKt)
+        session.open(uriImpl, implAKt)
         // Caret sur le champ « tag » (aucun homonyme dans Base) — le
         // chemin membre ne trouve rien, la retombée TYPE montre les
         // supertypes DIRECTS de la classe ENGLOBANTE ImplA.
-        val cibles = session.superDefinition(uriImpl, decalageDe(implAKt, "tag"))
-        assertEquals(1, cibles.size, "le supertype direct : $cibles")
-        val cible = cibles.single()
-        assertEquals(uris.getValue("demo/Base.kt"), cible.uri)
-        assertEquals("Base  ·  demo", cible.libelle, "libellé picker « Simple  ·  pkg »")
+        val targets = session.superDefinition(uriImpl, offsetOf(implAKt, "tag"))
+        assertEquals(1, targets.size, "le supertype direct : $targets")
+        val target = targets.single()
+        assertEquals(uris.getValue("demo/Base.kt"), target.uri)
+        assertEquals("Base  ·  demo", target.label, "libellé picker « Simple  ·  pkg »")
         assertEquals(
             baseKt.indexOf("class Base") + "class ".length,
-            cible.plage.debut,
+            target.range.start,
             "plage du NOM Base",
         )
         session.close()
@@ -297,46 +297,46 @@ class Fiche052SuperKotlinTest {
     // ── Chemin TYPE ─────────────────────────────────────────────────
 
     @Test
-    fun `super-sur-référence-de-type---les-supertypes-du-type-visé`() {
+    fun `super-on-référence-of-type---all-supertypes-of-type-visé`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
                 "demo/Main.kt" to mainKt,
             )
         val uriMain = uris.getValue("demo/Main.kt")
-        session.ouvrir(uriMain, mainKt)
+        session.open(uriMain, mainKt)
         // Caret sur « ImplA » (référence de type dans la signature) —
         // le type en contexte EST ImplA (miroir contextType ecj), ses
         // supertypes DIRECTS : Base.
-        val cibles = session.superDefinition(uriMain, decalageDe(mainKt, "ImplA"))
-        assertEquals(1, cibles.size, "supertype direct de ImplA : $cibles")
-        assertEquals("Base  ·  demo", cibles.single().libelle)
-        assertEquals(uris.getValue("demo/Base.kt"), cibles.single().uri)
+        val targets = session.superDefinition(uriMain, offsetOf(mainKt, "ImplA"))
+        assertEquals(1, targets.size, "supertype direct de ImplA : $targets")
+        assertEquals("Base  ·  demo", targets.single().label)
+        assertEquals(uris.getValue("demo/Base.kt"), targets.single().uri)
         session.close()
     }
 
     @Test
-    fun `super-classe-racine-sans-clause---aucune-cible-(garde-D3)`() {
+    fun `super-class-root-without-clause---none-target-(guard-D3)`() {
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
                 "demo/ImplA.kt" to implAKt,
                 "demo/Main.kt" to mainKt,
             )
         val uriBase = uris.getValue("demo/Base.kt")
-        session.ouvrir(uriBase, baseKt)
+        session.open(uriBase, baseKt)
         // Caret sur le champ « compteur » DANS Base : le chemin membre
         // ne trouve pas d'homonyme (Any est IMPLICITE — jamais écrit),
         // la retombée type ne montre que les supertypes ÉCRITS de
         // Base : aucun → vide honnête.
-        val cibles = session.superDefinition(uriBase, decalageDe(baseKt, "compteur"))
-        assertTrue(cibles.isEmpty(), "aucun supertype écrit : $cibles")
+        val targets = session.superDefinition(uriBase, offsetOf(baseKt, "compteur"))
+        assertTrue(targets.isEmpty(), "aucun supertype écrit : $targets")
         session.close()
     }
 
     @Test
-    fun `supertype-classpath-SANS-source-projet---aucune-cible-(garde-D3)`() {
+    fun `supertype-classpath-without-source-project---none-target-(guard-D3)`() {
         val androidViewKt =
             """
             package demo
@@ -352,20 +352,20 @@ class Fiche052SuperKotlinTest {
         // Vue NULLE (classpath absent) : le supertype écrit ne résout
         // vers AUCUNE déclaration projet — vide, jamais un faux jalon.
         val (session, uris) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/MaVue.kt" to androidViewKt,
             )
-        val uriVue = uris.getValue("demo/MaVue.kt")
-        session.ouvrir(uriVue, androidViewKt)
-        val cibles = session.superDefinition(uriVue, decalageDe(androidViewKt, "tag"))
-        assertTrue(cibles.isEmpty(), "supertype classpath sans source : $cibles")
+        val uriView = uris.getValue("demo/MaVue.kt")
+        session.open(uriView, androidViewKt)
+        val targets = session.superDefinition(uriView, offsetOf(androidViewKt, "tag"))
+        assertTrue(targets.isEmpty(), "supertype classpath sans source : $targets")
         session.close()
     }
 
     @Test
-    fun `document-inconnu-ou-fermé---liste-vide,-jamais-d'exception`() {
+    fun `document-unknown-or-fermé---list-vide,-never-d'exception`() {
         val (session, _) =
-            sessionAvecRacines(
+            sessionWithRoots(
                 "demo/Base.kt" to baseKt,
             )
         assertTrue(session.superDefinition("file:///introuvable.kt", 3).isEmpty(), "document inconnu : vide")

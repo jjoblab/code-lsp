@@ -7,11 +7,11 @@
 // au client).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.EditionFichierKotlin
-import jo.codeide.lsp.kotlin.api.EditionTexteKotlin
-import jo.codeide.lsp.kotlin.api.GenreActionKotlin
+import jo.codeide.lsp.kotlin.api.EditFileKotlin
+import jo.codeide.lsp.kotlin.api.EditTextKotlin
+import jo.codeide.lsp.kotlin.api.KindActionKotlin
 import jo.codeide.lsp.kotlin.api.PlanActionKotlin
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * Calcul des PLANS D'ACTION déclaratifs au point demandé (pur — aucun
@@ -52,31 +52,31 @@ internal object ActionsDeclarees {
      * après le package, ou en tête — calculée par la session) ;
      * @return les plans, en ordre stable (imports, membres, correctifs).
      */
-    internal fun calculer(
+    internal fun compute(
         uri: String,
-        deplacement: Int,
-        importsCandidats: List<String>,
-        membresManquants: List<jo.codeide.lsp.kotlin.api.CorrectifTexteKotlin>,
-        correctifs: List<jo.codeide.lsp.kotlin.api.CorrectifTexteKotlin>,
-        insertionImport: PlageTexte,
-        prefixeImport: String,
-        suffixeImport: String,
+        move: Int,
+        importsCandidates: List<String>,
+        membersManquants: List<jo.codeide.lsp.kotlin.api.QuickfixTextKotlin>,
+        quickfixes: List<jo.codeide.lsp.kotlin.api.QuickfixTextKotlin>,
+        insertionImport: RangeText,
+        prefixImport: String,
+        suffixImport: String,
     ): List<PlanActionKotlin> {
         val plans = mutableListOf<PlanActionKotlin>()
 
         // 1. IMPORT — un plan PAR FQCN candidate (tri du moteur).
-        for (fqcn in importsCandidats) {
+        for (fqcn in importsCandidates) {
             plans.add(
                 PlanActionKotlin(
-                    titre = "Importer $fqcn",
-                    genre = GenreActionKotlin.RAPIDE,
-                    editions = listOf(
-                        EditionFichierKotlin(
+                    title = "Importer $fqcn",
+                    kind = KindActionKotlin.FAST,
+                    edits = listOf(
+                        EditFileKotlin(
                             uri = uri,
-                            editions = listOf(
-                                EditionTexteKotlin(
-                                    plage = insertionImport,
-                                    texte = "$prefixeImport$fqcn$suffixeImport",
+                            edits = listOf(
+                                EditTextKotlin(
+                                    range = insertionImport,
+                                    text = "$prefixImport$fqcn$suffixImport",
                                 ),
                             ),
                         ),
@@ -86,16 +86,16 @@ internal object ActionsDeclarees {
         }
 
         // 2. MEMBRES MANQUANTS — le plan d'insertion des stubs.
-        for (correctif in membresManquants) {
+        for (quickfix in membersManquants) {
             plans.add(
                 PlanActionKotlin(
-                    titre = correctif.titre,
-                    genre = GenreActionKotlin.RAPIDE,
-                    editions = listOf(
-                        EditionFichierKotlin(
+                    title = quickfix.title,
+                    kind = KindActionKotlin.FAST,
+                    edits = listOf(
+                        EditFileKotlin(
                             uri = uri,
-                            editions = listOf(
-                                EditionTexteKotlin(plage = correctif.plage, texte = correctif.texte),
+                            edits = listOf(
+                                EditTextKotlin(range = quickfix.range, text = quickfix.text),
                             ),
                         ),
                     ),
@@ -104,17 +104,17 @@ internal object ActionsDeclarees {
         }
 
         // 3. CORRECTIFS DE TEXTE — ceux dont la plage COUVRE le point.
-        for (correctif in correctifs) {
-            if (deplacement < correctif.plage.debut || deplacement > correctif.plage.fin) continue
+        for (quickfix in quickfixes) {
+            if (move < quickfix.range.start || move > quickfix.range.end) continue
             plans.add(
                 PlanActionKotlin(
-                    titre = correctif.titre,
-                    genre = GenreActionKotlin.RAPIDE,
-                    editions = listOf(
-                        EditionFichierKotlin(
+                    title = quickfix.title,
+                    kind = KindActionKotlin.FAST,
+                    edits = listOf(
+                        EditFileKotlin(
                             uri = uri,
-                            editions = listOf(
-                                EditionTexteKotlin(plage = correctif.plage, texte = correctif.texte),
+                            edits = listOf(
+                                EditTextKotlin(range = quickfix.range, text = quickfix.text),
                             ),
                         ),
                     ),

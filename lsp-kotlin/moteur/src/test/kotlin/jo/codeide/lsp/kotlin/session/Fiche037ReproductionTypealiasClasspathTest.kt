@@ -4,9 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,7 +32,7 @@ class Fiche037ReproductionTypealiasClasspathTest {
 
     /** La racine temporaire de la copie du jar. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlinx-datetime du classpath de test (jar physique réel). */
     private fun jarDatetime(): java.io.File =
@@ -43,30 +43,30 @@ class Fiche037ReproductionTypealiasClasspathTest {
 
     /** Une copie isolée du jar (le classpath de test reste intact). */
     private fun copieDatetime(): java.io.File {
-        val copie = Files.createTempFile(racine, "f037-datetime", ".jar").toFile()
+        val copie = Files.createTempFile(root, "f037-datetime", ".jar").toFile()
         copie.writeBytes(jarDatetime().readBytes())
         return copie
     }
 
     /** Session branchée sur kotlinx-datetime (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val jar = copieDatetime()
         val classpath = ClasspathKotlin(
-            entrees = listOf(EntreeClasspathKotlin(KindEntreeKotlin.JAR, jar.path, "f037:datetime")),
-            racinesSources = emptyList(),
+            entries = listOf(EntryClasspathKotlin(KindEntryKotlin.JAR, jar.path, "f037:datetime")),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -74,13 +74,13 @@ class Fiche037ReproductionTypealiasClasspathTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `typealias-importe-explicitement---type-nu-muet`() {
+    fun `typealias-imported-explicitly---type-nu-muet`() {
         val session = session()
         val source =
             """
@@ -89,37 +89,37 @@ class Fiche037ReproductionTypealiasClasspathTest {
             fun demo(j: DayOfWeek): Int = 1
             """.trimIndent()
         val uri = "file:///typealias-importe.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le type NU derrière l'import EXPLICITE : muet (l'import exact
         // résout par son nom effectif, l'alias n'a pas de miroir bytecode).
-        assertTrue(recus.none { it.contains("DayOfWeek") },
-            "DayOfWeek importé explicitement : type nu muet : $recus",
+        assertTrue(received.none { it.contains("DayOfWeek") },
+            "DayOfWeek importé explicitement : type nu muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `typealias-qualifie-complet---dernier-segment-muet`() {
+    fun `typealias-qualifie-complet---last-segment-muet`() {
         val session = session()
         val source =
             """
             fun demo(j: kotlinx.datetime.DayOfWeek): Int = 1
             """.trimIndent()
         val uri = "file:///typealias-qualifie.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le chemin QUALIFIÉ COMPLET : le dernier segment reste muet —
         // l'alias public du classpath se consulte par son FQCN (chemin
         // d-bis, vague 2d) alors qu'aucune classe ne le porte.
-        assertTrue(recus.none { it.contains("DayOfWeek") },
-            "kotlinx.datetime.DayOfWeek qualifié : dernier segment muet : $recus",
+        assertTrue(received.none { it.contains("DayOfWeek") },
+            "kotlinx.datetime.DayOfWeek qualifié : dernier segment muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `typealias-derriere-import-joker---type-nu-muet`() {
+    fun `typealias-behind-import-joker---type-nu-muet`() {
         val session = session()
         val source =
             """
@@ -128,19 +128,19 @@ class Fiche037ReproductionTypealiasClasspathTest {
             fun demo(j: Month): Int = 1
             """.trimIndent()
         val uri = "file:///typealias-joker.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le type NU derrière un import JOKER d'un package non énumérable :
         // muet (l'univers est ouvert, D3 — un joker classpath ne prouve
         // jamais qu'un nom n'y vit pas).
-        assertTrue(recus.none { it.contains("Month") },
-            "Month derrière import joker : type nu muet : $recus",
+        assertTrue(received.none { it.contains("Month") },
+            "Month derrière import joker : type nu muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `controles---classe-reelle-du-corpus-muette-en-import-et-en-qualifie`() {
+    fun `controls---class-real-of-corpus-muette-en-import-and-en-qualifie`() {
         val session = session()
         val source =
             """
@@ -149,32 +149,32 @@ class Fiche037ReproductionTypealiasClasspathTest {
             fun demo(a: Clock, b: kotlinx.datetime.Instant): Int = 1
             """.trimIndent()
         val uri = "file:///controles-classe-reelle.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Les classes RÉELLES du corpus (Clock, Instant — class-files
         // présents dans le jar) : muettes en IMPORT (nom effectif) et en
         // QUALIFIÉ (chemin de classe classpath, voie d).
         assertTrue(
-            recus.none { it.contains("Clock") || it.contains("Instant") },
-            "les classes réelles du corpus sont muettes en import et en qualifié : $recus",
+            received.none { it.contains("Clock") || it.contains("Instant") },
+            "les classes réelles du corpus sont muettes en import et en qualifié : $received",
         )
         session.close()
     }
 
     @Test
-    fun `controle-d3---nom-inconnu-en-qualifie-reste-signale`() {
+    fun `control-d3---name-unknown-en-qualifie-reste-signale`() {
         val session = session()
         val source =
             """
             fun demo(j: kotlinx.datetime.NomQuiNExistePas): Int = 1
             """.trimIndent()
         val uri = "file:///controle-d3-qualifie.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le vrai négatif de contrôle : ni classe ni alias ne porte ce nom
         // dans le package — le DERNIER segment reste SIGNALÉ.
-        assertEquals(1, recus.size, "un nom inconnu en qualifié reste signalé : $recus")
-        assertTrue(recus.single().contains("NomQuiNExistePas"))
+        assertEquals(1, received.size, "un nom inconnu en qualifié reste signalé : $received")
+        assertTrue(received.single().contains("NomQuiNExistePas"))
         session.close()
     }
 }

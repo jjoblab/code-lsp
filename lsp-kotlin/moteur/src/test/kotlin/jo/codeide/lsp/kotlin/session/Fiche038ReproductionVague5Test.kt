@@ -3,9 +3,9 @@ package jo.codeide.lsp.kotlin.session
 import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -45,7 +45,7 @@ class Fiche038ReproductionVague5Test {
 
     /** La racine temporaire des sources et jars de fixture. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test. */
     private fun jarStdlib(): java.io.File =
@@ -64,12 +64,12 @@ class Fiche038ReproductionVague5Test {
      * seul ne porte pas.
      */
     private fun jarFixtures(): java.io.File =
-        OutilsJarFixture.Batisseur()
+        ToolsJarFixture.Batisseur()
             .classe(
                 "exo.cp.PorteeEtrangere",
                 "java.lang.Object",
-                OutilsJarFixture.methode("bricoler", "()I"),
-                OutilsJarFixture.methode("fignoler", "()I"),
+                ToolsJarFixture.method("bricoler", "()I"),
+                ToolsJarFixture.method("fignoler", "()I"),
             )
             .classe(
                 "java.lang.Iterable",
@@ -78,42 +78,42 @@ class Fiche038ReproductionVague5Test {
             .classe(
                 "java.util.Collection",
                 "java.lang.Iterable",
-                OutilsJarFixture.methode("taille", "()I"),
+                ToolsJarFixture.method("taille", "()I"),
             )
             .classe(
                 "java.util.List",
                 "java.util.Collection",
-                OutilsJarFixture.methode("add", "(Ljava/lang/Object;)Z"),
+                ToolsJarFixture.method("add", "(Ljava/lang/Object;)Z"),
             )
             .classe(
                 "java.util.Map",
                 "java.lang.Object",
-                OutilsJarFixture.methode("entrySet", "()Ljava/util/Set;"),
-                OutilsJarFixture.methode("keySet", "()Ljava/util/Set;"),
-                OutilsJarFixture.methode("values", "()Ljava/util/Collection;"),
+                ToolsJarFixture.method("entrySet", "()Ljava/util/Set;"),
+                ToolsJarFixture.method("keySet", "()Ljava/util/Set;"),
+                ToolsJarFixture.method("values", "()Ljava/util/Collection;"),
             )
-            .ecrire(racine, "vague5-fixtures.jar")
+            .write(root, "vague5-fixtures.jar")
 
     /** Session nourrie du stdlib réel + fixtures + racines données. */
-    private fun session(racines: List<Path> = emptyList()): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(roots: List<Path> = emptyList()): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = ( listOf(jarFixtures(), jarStdlib())).mapIndexed { i, jar ->
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jar.path, "f038:$i:${jar.name}")
+            entries = ( listOf(jarFixtures(), jarStdlib())).mapIndexed { i, jar ->
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jar.path, "f038:$i:${jar.name}")
             },
-            racinesSources = racines.map { it.toAbsolutePath().toString() },
+            rootsSources = roots.map { it.toAbsolutePath().toString() },
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 120) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 120) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -121,27 +121,27 @@ class Fiche038ReproductionVague5Test {
     }
 
     /** Sème les sources Kotlin et rend la racine. */
-    private fun semer(vararg fichiers: Pair<String, String>): Path {
-        for ((chemin, contenu) in fichiers) {
-            val fichier = racine.resolve(chemin)
-            Files.createDirectories(fichier.parent)
-            Files.writeString(fichier, contenu.trimIndent() + "\n")
+    private fun semer(vararg files: Pair<String, String>): Path {
+        for ((path, contenu) in files) {
+            val file = root.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.writeString(file, contenu.trimIndent() + "\n")
         }
-        return racine
+        return root
     }
 
     /** Les messages « non résolue » du document (noms extraits). */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message.substringAfter("« ").substringBefore(" »") }
 
     // ── 1. Récepteur de portée : candidates du PROJET ───────────────
 
     /** Membre NU + member-EXTENSION du scope PROJET, aucun faux positif. */
     @Test
-    fun `portee---membre-nu-et-member-extension-du-scope-projet`() {
-        val racineSources = semer(
+    fun `portee---member-nu-and-member-extension-of-scope-project`() {
+        val rootSources = semer(
             "com/ex/app/Ecrans.kt" to
                 """
                 package com.ex.app
@@ -166,21 +166,21 @@ class Fiche038ReproductionVague5Test {
                 }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Principal.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Principal.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Principal.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Principal.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            recus.isEmpty(),
-            "compter() nu et Maison().orner() (member-extension) du récepteur de portée PorteeMaison doivent résoudre — obtenu : $recus",
+            received.isEmpty(),
+            "compter() nu et Maison().orner() (member-extension) du récepteur de portée PorteeMaison doivent résoudre — obtenu : $received",
         )
         session.close()
     }
 
     /** VRAI POSITIF : un membre inconnu DANS le scope reste signalé. */
     @Test
-    fun `portee---membre-inconnu-dans-le-scope-reste-signale`() {
-        val racineSources = semer(
+    fun `portee---member-unknown-in-the-scope-reste-signale`() {
+        val rootSources = semer(
             "com/ex/app/Ecrans.kt" to
                 """
                 package com.ex.app
@@ -202,13 +202,13 @@ class Fiche038ReproductionVague5Test {
                 }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Principal.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Principal.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Principal.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Principal.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            "grincher" in recus,
-            "grincher() inconnu dans le scope doit rester SIGNALÉ (miroir kotlinc) — obtenu : $recus",
+            "grincher" in received,
+            "grincher() inconnu dans le scope doit rester SIGNALÉ (miroir kotlinc) — obtenu : $received",
         )
         session.close()
     }
@@ -221,8 +221,8 @@ class Fiche038ReproductionVague5Test {
      * lambda est rouge).
      */
     @Test
-    fun `portee---hors-du-lambda-le-membre-du-scope-est-signale`() {
-        val racineSources = semer(
+    fun `portee---outside-of-lambda-the-member-of-scope-is-signale`() {
+        val rootSources = semer(
             "com/ex/app/Etranger.kt" to
                 """
                 package com.ex.app
@@ -249,25 +249,25 @@ class Fiche038ReproductionVague5Test {
                 fun EcranInconnu() {}
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Principal.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Principal.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Principal.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Principal.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            "fignoler" in recus,
-            "fignoler() HORS du lambda de scope doit être SIGNALÉ (non-fuite) — obtenu : $recus",
+            "fignoler" in received,
+            "fignoler() HORS du lambda de scope doit être SIGNALÉ (non-fuite) — obtenu : $received",
         )
         assertTrue(
-            "bricoler" !in recus,
-            "bricoler() DANS le lambda de scope classpath résout — obtenu : $recus",
+            "bricoler" !in received,
+            "bricoler() DANS le lambda de scope classpath résout — obtenu : $received",
         )
         session.close()
     }
 
     /** La PILE : littéraux emboîtés, le plus profond d'abord. */
     @Test
-    fun `portee---pile-des-scopes-emboites`() {
-        val racineSources = semer(
+    fun `portee---stack-some-scopes-emboites`() {
+        val rootSources = semer(
             "com/ex/app/Imbriques.kt" to
                 """
                 package com.ex.app
@@ -295,13 +295,13 @@ class Fiche038ReproductionVague5Test {
                 }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Principal.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Principal.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Principal.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Principal.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            recus.isEmpty(),
-            "la pile des scopes (B puis A) doit prêter ses DEUX membres — obtenu : $recus",
+            received.isEmpty(),
+            "la pile des scopes (B puis A) doit prêter ses DEUX membres — obtenu : $received",
         )
         session.close()
     }
@@ -310,8 +310,8 @@ class Fiche038ReproductionVague5Test {
 
     /** `buildList { add(…) }` — MutableList prêté par l'index réel (Function1 rendu). */
     @Test
-    fun `portee---buildList-du-classpath-prete-MutableList`() {
-        val racineSources = semer(
+    fun `portee---buildList-of-classpath-prete-MutableList`() {
+        val rootSources = semer(
             "com/ex/app/Batis.kt" to
                 """
                 package com.ex.app
@@ -322,13 +322,13 @@ class Fiche038ReproductionVague5Test {
                 }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Batis.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Batis.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Batis.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Batis.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            recus.isEmpty(),
-            "add() membre du récepteur de portée MutableList (buildList, Function1 rendu par l'index) doit résoudre — obtenu : $recus",
+            received.isEmpty(),
+            "add() membre du récepteur de portée MutableList (buildList, Function1 rendu par l'index) doit résoudre — obtenu : $received",
         )
         session.close()
     }
@@ -338,7 +338,7 @@ class Fiche038ReproductionVague5Test {
     /** `(_, total) -> total` : les composants nommés sont en portée. */
     @Test
     fun `destructuring---composants-nommes-en-portee`() {
-        val racineSources = semer(
+        val rootSources = semer(
             "com/ex/app/Tri.kt" to
                 """
                 package com.ex.app
@@ -350,21 +350,21 @@ class Fiche038ReproductionVague5Test {
                 fun totalS(): Double = 0.0
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Tri.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Tri.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Tri.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Tri.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            recus.isEmpty(),
-            "les composants destructurés (_, total)/(cle, montant) doivent être en portée — obtenu : $recus",
+            received.isEmpty(),
+            "les composants destructurés (_, total)/(cle, montant) doivent être en portée — obtenu : $received",
         )
         session.close()
     }
 
     /** VRAI POSITIF : un nom INCONNU dans le corps reste signalé. */
     @Test
-    fun `destructuring---nom-inconnu-dans-le-corps-reste-signale`() {
-        val racineSources = semer(
+    fun `destructuring---name-unknown-in-the-body-reste-signale`() {
+        val rootSources = semer(
             "com/ex/app/TriFaux.kt" to
                 """
                 package com.ex.app
@@ -373,13 +373,13 @@ class Fiche038ReproductionVague5Test {
                   paires.sortedByDescending { (_, total) -> totalInconnu }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/TriFaux.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/TriFaux.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/TriFaux.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/TriFaux.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            "totalInconnu" in recus,
-            "totalInconnu doit rester SIGNALÉ (le destructuring ne crée pas de nom) — obtenu : $recus",
+            "totalInconnu" in received,
+            "totalInconnu doit rester SIGNALÉ (le destructuring ne crée pas de nom) — obtenu : $received",
         )
         session.close()
     }
@@ -389,7 +389,7 @@ class Fiche038ReproductionVague5Test {
     /** `entries`/`keys`/`values` sur une Map — les actuals Java. */
     @Test
     fun `builtins-map---entries-keys-values-resolus`() {
-        val racineSources = semer(
+        val rootSources = semer(
             "com/ex/app/Rapport.kt" to
                 """
                 package com.ex.app
@@ -402,13 +402,13 @@ class Fiche038ReproductionVague5Test {
                 }
                 """,
         )
-        val session = session(listOf(racineSources))
-        val uri = racine.resolve("com/ex/app/Rapport.kt").toUri().toString()
-        session.ouvrir(uri, Files.readString(racine.resolve("com/ex/app/Rapport.kt")))
-        val recus = nonResolues(session, uri)
+        val session = session(listOf(rootSources))
+        val uri = root.resolve("com/ex/app/Rapport.kt").toUri().toString()
+        session.open(uri, Files.readString(root.resolve("com/ex/app/Rapport.kt")))
+        val received = nonResolved(session, uri)
         assertTrue(
-            recus.isEmpty(),
-            "entries/keys/values (builtins Map → entrySet()/keySet()/values() des entrées) doivent résoudre — obtenu : $recus",
+            received.isEmpty(),
+            "entries/keys/values (builtins Map → entrySet()/keySet()/values() des entrées) doivent résoudre — obtenu : $received",
         )
         session.close()
     }

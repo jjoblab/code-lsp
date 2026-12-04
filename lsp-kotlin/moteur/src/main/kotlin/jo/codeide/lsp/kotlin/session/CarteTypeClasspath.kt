@@ -7,10 +7,10 @@
 // illisible).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.SurvolKotlin
-import jo.codeide.lsp.kotlin.resolve.DescripteursJvm
-import jo.codeide.lsp.kotlin.resolve.MembresDeclaresJvm
-import jo.codeide.lsp.kotlin.resolve.VueJvmMembres
+import jo.codeide.lsp.kotlin.api.HoverKotlin
+import jo.codeide.lsp.kotlin.resolve.DescriptorsJvm
+import jo.codeide.lsp.kotlin.resolve.MembersDeclaresJvm
+import jo.codeide.lsp.kotlin.resolve.ViewJvmMembers
 
 /**
  * La FICHE STRUCTURELLE d'un type du CLASSPATH au survol (fiche 018) : le
@@ -52,10 +52,10 @@ internal object CarteTypeClasspath {
     private const val ACC_ENUM: Int = 0x4000
 
     /** Le plafond des CHAMPS rendus (fiche 018). */
-    private const val PLAFOND_CHAMPS: Int = 8
+    private const val CAP_FIELDS: Int = 8
 
     /** Le plafond des CONSTANTES rendues (fiche 018). */
-    private const val PLAFOND_CONSTANTES: Int = 20
+    private const val CAP_CONSTANTES: Int = 20
 
     /**
      * Rend la fiche structurelle du type du classpath.
@@ -66,28 +66,28 @@ internal object CarteTypeClasspath {
      * sections) ; `null` si le type n'est pas servi par les entrées
      * (silence honnête D3).
      */
-    internal fun carte(vue: VueJvmMembres, fqcn: String): SurvolKotlin? {
-        val declares = vue.membresDeclares(fqcn) ?: return null
-        val acces = declares.accesClasse
-        val cheminThis = fqcn.replace('.', '/')
-        val estInterface = acces and ACC_INTERFACE != 0
-        val estEnum = acces and ACC_ENUM != 0
+    internal fun carte(view: ViewJvmMembers, fqcn: String): HoverKotlin? {
+        val declares = view.membersDeclares(fqcn) ?: return null
+        val acces = declares.accesClass
+        val pathThis = fqcn.replace('.', '/')
+        val isInterface = acces and ACC_INTERFACE != 0
+        val isEnum = acces and ACC_ENUM != 0
         // Un OBJET Kotlin : final + le marqueur `INSTANCE` statique final
         // de son PROPRE type (le marqueur EST le genre, jamais un champ).
-        val estObjet = !estInterface && !estEnum && acces and ACC_FINAL != 0 &&
-            declares.membres.any {
-                it.estChamp && it.nom == "INSTANCE" && it.acces and (ACC_STATIC or ACC_FINAL) == (ACC_STATIC or ACC_FINAL) &&
-                    it.descripteur == "L$cheminThis;"
+        val isObject = !isInterface && !isEnum && acces and ACC_FINAL != 0 &&
+            declares.members.any {
+                it.isField && it.name == "INSTANCE" && it.acces and (ACC_STATIC or ACC_FINAL) == (ACC_STATIC or ACC_FINAL) &&
+                    it.descriptor == "L$pathThis;"
             }
-        val genre = when {
-            estInterface -> "interface"
-            estEnum -> "enum"
-            estObjet -> "object"
+        val kind = when {
+            isInterface -> "interface"
+            isEnum -> "enum"
+            isObject -> "object"
             else -> "class"
         }
-        val visibilite = if (acces and ACC_PUBLIC != 0) "public " else ""
-        val entete = StringBuilder(visibilite).append(genre).append(' ').append(fqcn)
-        if (genre == "class") {
+        val visibility = if (acces and ACC_PUBLIC != 0) "public " else ""
+        val entete = StringBuilder(visibility).append(kind).append(' ').append(fqcn)
+        if (kind == "class") {
             // L'héritage direct : JAMAIS pour une interface (fiche 018) ;
             // `java.lang.Object` est le silence par défaut, pas une ligne.
             val superFqcn = declares.superFqcn
@@ -96,41 +96,41 @@ internal object CarteTypeClasspath {
             }
         }
         val sections = mutableListOf<String>()
-        if (estEnum) {
-            val constantes = declares.membres
+        if (isEnum) {
+            val constantes = declares.members
                 .filter {
-                    it.estChamp &&
+                    it.isField &&
                         it.acces and (ACC_PUBLIC or ACC_STATIC or ACC_FINAL) == (ACC_PUBLIC or ACC_STATIC or ACC_FINAL) &&
-                        !it.nom.startsWith("$") &&
-                        it.descripteur == "L$cheminThis;"
+                        !it.name.startsWith("$") &&
+                        it.descriptor == "L$pathThis;"
                 }
-                .map { it.nom }
+                .map { it.name }
             if (constantes.isNotEmpty()) {
-                sections.add(listeBornee("Constantes", constantes, PLAFOND_CONSTANTES))
+                sections.add(listBornee("Constantes", constantes, CAP_CONSTANTES))
             }
         }
         if (declares.interfaces.isNotEmpty()) {
             sections.add("Interfaces : " + declares.interfaces.joinToString(", "))
         }
-        val champs = declares.membres
+        val fields = declares.members
             .filter {
-                it.estChamp &&
+                it.isField &&
                     it.acces and ACC_PUBLIC != 0 &&
                     it.acces and ACC_STATIC == 0 &&
-                    !it.nom.startsWith("$")
+                    !it.name.startsWith("$")
             }
-            .mapNotNull { membre ->
+            .mapNotNull { member ->
                 // Le type du champ au nom SIMPLE (fiche 018 :
                 // `CharSequence texte`) ; un type illisible (tableau)
                 // exclut le champ — jamais un type inventé (D3).
-                DescripteursJvm.typeNu(membre.descripteur)?.let { type ->
-                    "${nomSimple(type)} ${membre.nom}"
+                DescriptorsJvm.typeNu(member.descriptor)?.let { type ->
+                    "${nameSimple(type)} ${member.name}"
                 }
             }
-        if (champs.isNotEmpty()) {
-            sections.add(listeBornee("Champs publics", champs, PLAFOND_CHAMPS))
+        if (fields.isNotEmpty()) {
+            sections.add(listBornee("Champs publics", fields, CAP_FIELDS))
         }
-        return SurvolKotlin(
+        return HoverKotlin(
             signature = entete.toString(),
             documentation = sections.joinToString("\n").ifEmpty { null },
         )
@@ -140,13 +140,13 @@ internal object CarteTypeClasspath {
      * Le rendu borné d'une section : `Titre : a, b, c` plafonné, l'ellipse
      * « … » clôt la liste tronquée (fiche 018 : champs 8, constantes 20).
      */
-    private fun listeBornee(titre: String, valeurs: List<String>, plafond: Int): String {
-        val rendues = valeurs.take(plafond).joinToString(", ")
-        val ellipse = if (valeurs.size > plafond) ", …" else ""
-        return "$titre : $rendues$ellipse"
+    private fun listBornee(title: String, values: List<String>, cap: Int): String {
+        val rendered = values.take(cap).joinToString(", ")
+        val ellipse = if (values.size > cap) ", …" else ""
+        return "$title : $rendered$ellipse"
     }
 
     /** Le nom SIMPLE d'un FQCN (`java.lang.CharSequence` → `CharSequence`). */
-    private fun nomSimple(fqcn: String): String =
+    private fun nameSimple(fqcn: String): String =
         fqcn.substringAfterLast('.').substringAfterLast('$')
 }

@@ -7,17 +7,17 @@
 // Code NEUF jjoblab (clean-room).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.GenreContexteKotlin
-import jo.codeide.lsp.kotlin.api.NaturePropositionKotlin
-import jo.codeide.lsp.kotlin.api.PropositionKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.api.KindContextKotlin
+import jo.codeide.lsp.kotlin.api.NatureProposalKotlin
+import jo.codeide.lsp.kotlin.api.ProposalKotlin
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import com.intellij.platform.syntax.SyntaxElementType
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.resolve.GenreTypeProjet
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.resolve.KindTypeProject
 import jo.codeide.lsp.kotlin.resolve.MarcheTypee
-import jo.codeide.lsp.kotlin.resolve.PileThis
-import jo.codeide.lsp.kotlin.resolve.TypeValeur
-import jo.codeide.lsp.kotlin.resolve.TypageBorne
+import jo.codeide.lsp.kotlin.resolve.StackThis
+import jo.codeide.lsp.kotlin.resolve.TypeValue
+import jo.codeide.lsp.kotlin.resolve.TypingBound
 import jo.codeide.lsp.kotlin.resolve.UniversPreuves
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
@@ -30,9 +30,9 @@ import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
  * @property genre le genre du contexte ;
  * @property propositions les propositions du contexte.
  */
-internal class ResultatContextuel internal constructor(
-    internal val genre: GenreContexteKotlin,
-    internal val propositions: List<PropositionKotlin>,
+internal class ResultContextual internal constructor(
+    internal val kind: KindContextKotlin,
+    internal val proposals: List<ProposalKotlin>,
 )
 
 /**
@@ -64,52 +64,52 @@ internal object CompletionContextuelle {
      * de nom d'argument d'un appel résolu.
      */
     internal fun argumentsNommes(
-        arbre: KtFichier,
+        tree: KtFile,
         univers: UniversPreuves,
-        liaison: MarcheTypee.Liaison,
-        pile: PileThis,
-        deplacement: Int,
-    ): ResultatContextuel? {
+        link: MarcheTypee.Link,
+        stack: StackThis,
+        move: Int,
+    ): ResultContextual? {
         // La liste d'arguments d'APPEL couvrant le caret (la plus profonde).
-        val (liste, appel) = listeArgumentsCouvrante(arbre.noeud, deplacement, KtNodeTypes.CALL_EXPRESSION)
+        val (list, call) = listArgumentsCouvrante(tree.node, move, KtNodeTypes.CALL_EXPRESSION)
             ?: return null
         // Position de NOM : le caret n'est pas dans le slot de VALEUR d'un
         // argument nommé (après son `=`).
-        if (!estPositionDeNom(liste, deplacement)) return null
+        if (!isPositionOfName(list, move)) return null
 
-        val fournis = nomsFournis(liste)
-        val prefixe = CompletionContextes.prefixeAuPoint(arbre.noeud, deplacement)
+        val fournis = namesFournis(list)
+        val prefix = CompletionContexts.prefixAuPoint(tree.node, move)
 
         // L'appel NU : les surcharges du projet du même nom (le document
         // courant et le scan du même package — l'union des paramètres).
-        val nomNu = appel.enfants
-            .firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
-            ?.texteCanonique.orEmpty()
-        val propositions = mutableListOf<PropositionKotlin>()
-        if (nomNu.isNotEmpty()) {
-            for (appelable in univers.modele.appelables(nomNu, univers.paquet)) {
+        val nameNu = call.children
+            .firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
+            ?.textCanonique.orEmpty()
+        val proposals = mutableListOf<ProposalKotlin>()
+        if (nameNu.isNotEmpty()) {
+            for (callable in univers.model.callables(nameNu, univers.pkg)) {
                 val detail = signatureEcrit(
-                    nomNu,
-                    appelable.parametres.mapNotNull { parametre ->
-                        parametre.nom?.let { it to parametre.typeEcrit }
+                    nameNu,
+                    callable.parameters.mapNotNull { parameter ->
+                        parameter.name?.let { it to parameter.typeEcrit }
                     },
                 )
-                for (parametre in appelable.parametres) {
-                    val nom = parametre.nom ?: continue
-                    if (nom in fournis) continue
-                    if (prefixe.isNotEmpty() && !nom.startsWith(prefixe)) continue
-                    propositions.add(
-                        PropositionKotlin(
-                            libelle = "$nom =",
-                            nature = NaturePropositionKotlin.PARAMETRE,
+                for (parameter in callable.parameters) {
+                    val name = parameter.name ?: continue
+                    if (name in fournis) continue
+                    if (prefix.isNotEmpty() && !name.startsWith(prefix)) continue
+                    proposals.add(
+                        ProposalKotlin(
+                            label = "$name =",
+                            nature = NatureProposalKotlin.PARAMETER,
                             detail = detail,
-                            texteInsertion = "$nom = ",
+                            textInsertion = "$name = ",
                         ),
                     )
                 }
             }
-            if (propositions.isNotEmpty()) {
-                return ResultatContextuel(GenreContexteKotlin.ARGUMENTS_NOMMES, propositions)
+            if (proposals.isNotEmpty()) {
+                return ResultContextual(KindContextKotlin.ARGUMENTS_NOMMES, proposals)
             }
             return null
         }
@@ -117,28 +117,28 @@ internal object CompletionContextuelle {
         // L'appel MEMBRE QUALIFIÉ : le récepteur se type, le membre se lit
         // dans SES déclarations (les paramètres du MEMBRE, pas de la
         // clôture entière).
-        val membre = membreAppele(arbre, appel, univers, liaison, pile, deplacement) ?: return null
+        val member = memberAppele(tree, call, univers, link, stack, move) ?: return null
         val detail = signatureEcrit(
-            membre.first,
-            membre.second.mapNotNull { parametre ->
-                parametre.nom?.let { it to parametre.typeEcrit }
+            member.first,
+            member.second.mapNotNull { parameter ->
+                parameter.name?.let { it to parameter.typeEcrit }
             },
         )
-        for (parametre in membre.second) {
-            val nom = parametre.nom ?: continue
-            if (nom in fournis) continue
-            if (prefixe.isNotEmpty() && !nom.startsWith(prefixe)) continue
-            propositions.add(
-                PropositionKotlin(
-                    libelle = "$nom =",
-                    nature = NaturePropositionKotlin.PARAMETRE,
+        for (parameter in member.second) {
+            val name = parameter.name ?: continue
+            if (name in fournis) continue
+            if (prefix.isNotEmpty() && !name.startsWith(prefix)) continue
+            proposals.add(
+                ProposalKotlin(
+                    label = "$name =",
+                    nature = NatureProposalKotlin.PARAMETER,
                     detail = detail,
-                    texteInsertion = "$nom = ",
+                    textInsertion = "$name = ",
                 ),
             )
         }
-        if (propositions.isEmpty()) return null
-        return ResultatContextuel(GenreContexteKotlin.ARGUMENTS_NOMMES, propositions)
+        if (proposals.isEmpty()) return null
+        return ResultContextual(KindContextKotlin.ARGUMENTS_NOMMES, proposals)
     }
 
     /**
@@ -156,61 +156,61 @@ internal object CompletionContextuelle {
      * de condition d'un `when` à sujet enum.
      */
     internal fun constantesEnum(
-        arbre: KtFichier,
+        tree: KtFile,
         univers: UniversPreuves,
-        liaison: MarcheTypee.Liaison,
-        pile: PileThis,
-        deplacement: Int,
-    ): ResultatContextuel? {
+        link: MarcheTypee.Link,
+        stack: StackThis,
+        move: Int,
+    ): ResultContextual? {
         // Le WHEN couvrant le caret, en ZONE DE CONDITION (après le sujet,
         // hors des CORPS de branches).
-        val quand = quandCouvrant(arbre.noeud, deplacement) ?: return null
-        val sujet = sujetDuQuand(quand) ?: return null
-        val typeSujet = TypageBorne.typeDeLexpression(sujet, univers, liaison, pile) ?: return null
+        val quand = quandCouvrant(tree.node, move) ?: return null
+        val sujet = sujetOfQuand(quand) ?: return null
+        val typeSujet = TypingBound.typeOfLexpression(sujet, univers, link, stack) ?: return null
 
-        val prefixe = CompletionContextes.prefixeAuPoint(arbre.noeud, deplacement)
-        val propositions = mutableListOf<PropositionKotlin>()
+        val prefix = CompletionContexts.prefixAuPoint(tree.node, move)
+        val proposals = mutableListOf<ProposalKotlin>()
         when (typeSujet) {
-            is TypeValeur.Projet -> {
-                if (typeSujet.type.genre != GenreTypeProjet.ENUM) return null
-                for (entree in typeSujet.type.entreesEnum) {
-                    if (prefixe.isNotEmpty() && !entree.startsWith(prefixe)) continue
-                    propositions.add(
-                        PropositionKotlin(
-                            libelle = entree,
-                            nature = NaturePropositionKotlin.ENUM,
-                            detail = typeSujet.type.nomSimple,
+            is TypeValue.Project -> {
+                if (typeSujet.type.kind != KindTypeProject.ENUM) return null
+                for (entry in typeSujet.type.entriesEnum) {
+                    if (prefix.isNotEmpty() && !entry.startsWith(prefix)) continue
+                    proposals.add(
+                        ProposalKotlin(
+                            label = entry,
+                            nature = NatureProposalKotlin.ENUM,
+                            detail = typeSujet.type.nameSimple,
                         ),
                     )
                 }
             }
-            is TypeValeur.Jvm -> {
+            is TypeValue.Jvm -> {
                 // Les constantes d'enum BINAIRES : la superclasse du type
                 // est `java.lang.Enum` (le marqueur binaire d'un enum —
                 // l'INSTANCE d'un singleton typé par lui-même n'y entre
                 // pas) ; les constantes sont les champs STATIQUES typés
                 // par l'enum ELLE-MÊME (`Ldemo/Couleur;`) — `name`/
                 // `ordinal` (String/Int) n'y entrent pas.
-                val declares = univers.vueJvm?.membresDeclares(univers.mapeJvm(typeSujet.fqcn))
+                val declares = univers.viewJvm?.membersDeclares(univers.mapeJvm(typeSujet.fqcn))
                     ?: return null
                 if (declares.superFqcn != "java.lang.Enum") return null
-                val descripteurEnum = "L${typeSujet.fqcn.replace('.', '/')};"
-                for (membre in declares.membres) {
-                    if (!membre.estChamp) continue
-                    if (membre.descripteur != descripteurEnum) continue
-                    if (prefixe.isNotEmpty() && !membre.nom.startsWith(prefixe)) continue
-                    propositions.add(
-                        PropositionKotlin(
-                            libelle = membre.nom,
-                            nature = NaturePropositionKotlin.ENUM,
+                val descriptorEnum = "L${typeSujet.fqcn.replace('.', '/')};"
+                for (member in declares.members) {
+                    if (!member.isField) continue
+                    if (member.descriptor != descriptorEnum) continue
+                    if (prefix.isNotEmpty() && !member.name.startsWith(prefix)) continue
+                    proposals.add(
+                        ProposalKotlin(
+                            label = member.name,
+                            nature = NatureProposalKotlin.ENUM,
                             detail = typeSujet.fqcn.substringAfterLast('.'),
                         ),
                     )
                 }
             }
         }
-        if (propositions.isEmpty()) return null
-        return ResultatContextuel(GenreContexteKotlin.CONSTANTES_ENUM, propositions)
+        if (proposals.isEmpty()) return null
+        return ResultContextual(KindContextKotlin.CONSTANTES_ENUM, proposals)
     }
 
     /**
@@ -225,45 +225,45 @@ internal object CompletionContextuelle {
      * @return le contexte et ses propositions ; `null` hors d'une position
      * de nom d'argument d'une annotation résolue.
      */
-    internal fun attributsAnnotation(
-        arbre: KtFichier,
+    internal fun attributesAnnotation(
+        tree: KtFile,
         univers: UniversPreuves,
-        deplacement: Int,
-    ): ResultatContextuel? {
-        val (liste, entree) = listeArgumentsCouvrante(arbre.noeud, deplacement, KtNodeTypes.ANNOTATION_ENTRY)
+        move: Int,
+    ): ResultContextual? {
+        val (list, entry) = listArgumentsCouvrante(tree.node, move, KtNodeTypes.ANNOTATION_ENTRY)
             ?: return null
-        if (!estPositionDeNom(liste, deplacement)) return null
+        if (!isPositionOfName(list, move)) return null
 
         // Le nom ÉCRIT de l'annotation (CONSTRUCTOR_CALLEE → référence de
         // type) se résout en classe du classpath.
-        val nomEcrit = entree.enfants
-            .firstOrNull { it.genre == KtNodeTypes.CONSTRUCTOR_CALLEE }
-            ?.enfants?.firstOrNull { it.genre == KtNodeTypes.TYPE_REFERENCE }
-            ?.texteCanonique.orEmpty()
-        if (nomEcrit.isEmpty()) return null
-        val type = univers.resoudreTypeEcrit(nomEcrit) as? TypeValeur.Jvm ?: return null
-        val declares = univers.vueJvm?.membresDeclares(univers.mapeJvm(type.fqcn)) ?: return null
+        val nameEcrit = entry.children
+            .firstOrNull { it.kind == KtNodeTypes.CONSTRUCTOR_CALLEE }
+            ?.children?.firstOrNull { it.kind == KtNodeTypes.TYPE_REFERENCE }
+            ?.textCanonique.orEmpty()
+        if (nameEcrit.isEmpty()) return null
+        val type = univers.resolveTypeEcrit(nameEcrit) as? TypeValue.Jvm ?: return null
+        val declares = univers.viewJvm?.membersDeclares(univers.mapeJvm(type.fqcn)) ?: return null
 
         // Les attributs d'annotation BINAIRES : les méthodes ABSTRAITES de
         // la classe (0x0401 — les accesseurs des attributs).
-        val fournis = nomsFournis(liste)
-        val prefixe = CompletionContextes.prefixeAuPoint(arbre.noeud, deplacement)
-        val propositions = mutableListOf<PropositionKotlin>()
-        for (membre in declares.membres) {
-            if (membre.estChamp || !membre.estAbstrait) continue
-            if (membre.nom in fournis) continue
-            if (prefixe.isNotEmpty() && !membre.nom.startsWith(prefixe)) continue
-            propositions.add(
-                PropositionKotlin(
-                    libelle = "${membre.nom} =",
-                    nature = NaturePropositionKotlin.PROPRIETE,
+        val fournis = namesFournis(list)
+        val prefix = CompletionContexts.prefixAuPoint(tree.node, move)
+        val proposals = mutableListOf<ProposalKotlin>()
+        for (member in declares.members) {
+            if (member.isField || !member.isAbstrait) continue
+            if (member.name in fournis) continue
+            if (prefix.isNotEmpty() && !member.name.startsWith(prefix)) continue
+            proposals.add(
+                ProposalKotlin(
+                    label = "${member.name} =",
+                    nature = NatureProposalKotlin.PROPERTY,
                     detail = type.fqcn,
-                    texteInsertion = "${membre.nom} = ",
+                    textInsertion = "${member.name} = ",
                 ),
             )
         }
-        if (propositions.isEmpty()) return null
-        return ResultatContextuel(GenreContexteKotlin.ATTRIBUTS_ANNOTATION, propositions)
+        if (proposals.isEmpty()) return null
+        return ResultContextual(KindContextKotlin.ATTRIBUTES_ANNOTATION, proposals)
     }
 
     // ------------------------------------------------------------------
@@ -282,21 +282,21 @@ internal object CompletionContextuelle {
      * @return la liste d'arguments et son porteur ; `null` si aucune ne
      * couvre.
      */
-    private fun listeArgumentsCouvrante(
-        racine: NoeudArbre,
-        deplacement: Int,
-        genreParent: SyntaxElementType,
-    ): Pair<NoeudArbre, NoeudArbre>? {
-        var trouve: Pair<NoeudArbre, NoeudArbre>? = null
-        fun marcher(noeud: NoeudArbre, parent: NoeudArbre?) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.VALUE_ARGUMENT_LIST && parent?.genre == genreParent) {
-                trouve = noeud to parent
+    private fun listArgumentsCouvrante(
+        root: NodeTree,
+        move: Int,
+        kindParent: SyntaxElementType,
+    ): Pair<NodeTree, NodeTree>? {
+        var found: Pair<NodeTree, NodeTree>? = null
+        fun walk(node: NodeTree, parent: NodeTree?) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.VALUE_ARGUMENT_LIST && parent?.kind == kindParent) {
+                found = node to parent
             }
-            noeud.enfants.forEach { marcher(it, noeud) }
+            node.children.forEach { walk(it, node) }
         }
-        marcher(racine, null)
-        return trouve
+        walk(root, null)
+        return found
     }
 
     /**
@@ -311,20 +311,20 @@ internal object CompletionContextuelle {
      * @param deplacement l'offset du caret ;
      * @return `true` en position de nom.
      */
-    private fun estPositionDeNom(liste: NoeudArbre, deplacement: Int): Boolean {
-        for (argument in liste.enfants) {
-            if (argument.genre != KtNodeTypes.VALUE_ARGUMENT) continue
-            if (deplacement < argument.debut || deplacement > argument.fin) continue
+    private fun isPositionOfName(list: NodeTree, move: Int): Boolean {
+        for (argument in list.children) {
+            if (argument.kind != KtNodeTypes.VALUE_ARGUMENT) continue
+            if (move < argument.start || move > argument.end) continue
             // L'argument COUVRANT le caret.
-            val nomEcrit = argument.enfants.firstOrNull {
-                it.genre == KtNodeTypes.VALUE_ARGUMENT_NAME
+            val nameEcrit = argument.children.firstOrNull {
+                it.kind == KtNodeTypes.VALUE_ARGUMENT_NAME
             }
-            if (nomEcrit != null && deplacement > nomEcrit.fin) return false
-            val valeur = argument.enfants.lastOrNull {
-                it.genre != KtNodeTypes.VALUE_ARGUMENT_NAME
+            if (nameEcrit != null && move > nameEcrit.end) return false
+            val value = argument.children.lastOrNull {
+                it.kind != KtNodeTypes.VALUE_ARGUMENT_NAME
             }
-            if (valeur != null && valeur.genre != KtNodeTypes.REFERENCE_EXPRESSION &&
-                deplacement > valeur.debut && deplacement <= valeur.fin
+            if (value != null && value.kind != KtNodeTypes.REFERENCE_EXPRESSION &&
+                move > value.start && move <= value.end
             ) {
                 return false
             }
@@ -333,31 +333,31 @@ internal object CompletionContextuelle {
         // argument nommé TRONQUÉ (nom écrit sans valeur — les ERROR_ELEMENT
         // de plage nulle de la récupération d'erreur ne comptent pas comme
         // valeur), il vit dans son slot de valeur.
-        val precedent = liste.enfants.lastOrNull {
-            it.genre == KtNodeTypes.VALUE_ARGUMENT && it.fin <= deplacement
+        val previous = list.children.lastOrNull {
+            it.kind == KtNodeTypes.VALUE_ARGUMENT && it.end <= move
         }
-        if (precedent != null) {
-            val nomEcrit = precedent.enfants.firstOrNull {
-                it.genre == KtNodeTypes.VALUE_ARGUMENT_NAME
+        if (previous != null) {
+            val nameEcrit = previous.children.firstOrNull {
+                it.kind == KtNodeTypes.VALUE_ARGUMENT_NAME
             }
-            val valeur = precedent.enfants.lastOrNull {
-                it.genre != KtNodeTypes.VALUE_ARGUMENT_NAME && it.fin > it.debut
+            val value = previous.children.lastOrNull {
+                it.kind != KtNodeTypes.VALUE_ARGUMENT_NAME && it.end > it.start
             }
-            if (nomEcrit != null && valeur == null) return false
+            if (nameEcrit != null && value == null) return false
         }
         return true
     }
 
     /** Les noms DÉJÀ FOURNIS en forme nommée dans la liste. */
-    private fun nomsFournis(liste: NoeudArbre): Set<String> {
+    private fun namesFournis(list: NodeTree): Set<String> {
         val fournis = mutableSetOf<String>()
-        for (argument in liste.enfants) {
-            if (argument.genre != KtNodeTypes.VALUE_ARGUMENT) continue
+        for (argument in list.children) {
+            if (argument.kind != KtNodeTypes.VALUE_ARGUMENT) continue
             // Le nom écrit vit dans la production enfant VALUE_ARGUMENT_NAME
             // (sa forme canonique — l'identifiant s'y porte par référence).
-            argument.enfants
-                .firstOrNull { it.genre == KtNodeTypes.VALUE_ARGUMENT_NAME }
-                ?.texteCanonique
+            argument.children
+                .firstOrNull { it.kind == KtNodeTypes.VALUE_ARGUMENT_NAME }
+                ?.textCanonique
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { fournis.add(it) }
         }
@@ -372,34 +372,34 @@ internal object CompletionContextuelle {
      *
      * @return le nom du membre et ses paramètres.
      */
-    private fun membreAppele(
-        arbre: KtFichier,
-        appel: NoeudArbre,
+    private fun memberAppele(
+        tree: KtFile,
+        call: NodeTree,
         univers: UniversPreuves,
-        liaison: MarcheTypee.Liaison,
-        pile: PileThis,
-        deplacement: Int,
-    ): Pair<String, List<jo.codeide.lsp.kotlin.resolve.ParametreProjet>>? {
-        val nomMembre = appel.enfants
-            .firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
-            ?.texteCanonique.orEmpty()
-        if (nomMembre.isEmpty()) return null
+        link: MarcheTypee.Link,
+        stack: StackThis,
+        move: Int,
+    ): Pair<String, List<jo.codeide.lsp.kotlin.resolve.ParameterProject>>? {
+        val nameMember = call.children
+            .firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
+            ?.textCanonique.orEmpty()
+        if (nameMember.isEmpty()) return null
         // Le récepteur : le DOT PORTEUR de l'appel (le nœud JUSTE AVANT
         // l'appel dans la chaîne des ancêtres — la chaîne descend de la
         // racine au plus profond, le parent précède).
-        val chaine = chaineAncetres(arbre.noeud, appel.debut)
-        val dot = chaine.getOrNull((chaine.indexOf(appel) - 1).coerceAtLeast(0)) ?: return null
-        if (dot.genre != KtNodeTypes.DOT_QUALIFIED_EXPRESSION &&
-            dot.genre != KtNodeTypes.SAFE_ACCESS_EXPRESSION
+        val chain = chainAncestors(tree.node, call.start)
+        val dot = chain.getOrNull((chain.indexOf(call) - 1).coerceAtLeast(0)) ?: return null
+        if (dot.kind != KtNodeTypes.DOT_QUALIFIED_EXPRESSION &&
+            dot.kind != KtNodeTypes.SAFE_ACCESS_EXPRESSION
         ) {
             return null
         }
-        val recepteur = dot.enfants.firstOrNull() ?: return null
-        val typeRecepteur = TypageBorne.typeDeLexpression(recepteur, univers, liaison, pile)
+        val receiver = dot.children.firstOrNull() ?: return null
+        val typeReceiver = TypingBound.typeOfLexpression(receiver, univers, link, stack)
             ?: return null
-        if (typeRecepteur !is TypeValeur.Projet) return null
-        val membre = typeRecepteur.type.membres.firstOrNull { it.nom == nomMembre } ?: return null
-        return Pair(membre.nom, membre.parametres)
+        if (typeReceiver !is TypeValue.Project) return null
+        val member = typeReceiver.type.members.firstOrNull { it.name == nameMember } ?: return null
+        return Pair(member.name, member.parameters)
     }
 
     /**
@@ -411,24 +411,24 @@ internal object CompletionContextuelle {
      * @param deplacement l'offset du caret ;
      * @return le nœud `when` ; `null` hors de sa zone de condition.
      */
-    private fun quandCouvrant(racine: NoeudArbre, deplacement: Int): NoeudArbre? {
-        var trouve: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.WHEN) {
-                val sujet = sujetDuQuand(noeud)
-                if (sujet == null || deplacement > sujet.fin) trouve = noeud
+    private fun quandCouvrant(root: NodeTree, move: Int): NodeTree? {
+        var found: NodeTree? = null
+        fun walk(node: NodeTree) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.WHEN) {
+                val sujet = sujetOfQuand(node)
+                if (sujet == null || move > sujet.end) found = node
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        val quand = trouve ?: return null
+        walk(root)
+        val quand = found ?: return null
         // Le caret vit-il dans le CORPS d'une branche (après la flèche) ?
-        for (entree in quand.enfants) {
-            if (entree.genre != KtNodeTypes.WHEN_ENTRY) continue
-            if (deplacement < entree.debut || deplacement > entree.fin) continue
-            val fleche = entree.jetonsPropres.firstOrNull { it.genre == KtTokens.ARROW }
-            if (fleche != null && deplacement > fleche.debut) return null
+        for (entry in quand.children) {
+            if (entry.kind != KtNodeTypes.WHEN_ENTRY) continue
+            if (move < entry.start || move > entry.end) continue
+            val fleche = entry.tokensPropres.firstOrNull { it.kind == KtTokens.ARROW }
+            if (fleche != null && move > fleche.start) return null
         }
         return quand
     }
@@ -437,27 +437,27 @@ internal object CompletionContextuelle {
      * Le SUJET d'un `when` : la première production enfant qui n'est ni une
      * entrée ni un jeton (l'expression entre les parenthèses).
      */
-    private fun sujetDuQuand(quand: NoeudArbre): NoeudArbre? =
-        quand.enfants.firstOrNull {
-            it.genre != KtNodeTypes.WHEN_ENTRY
+    private fun sujetOfQuand(quand: NodeTree): NodeTree? =
+        quand.children.firstOrNull {
+            it.kind != KtNodeTypes.WHEN_ENTRY
         }
 
     /** La signature ÉCRITE d'un appelable (`creer(nom: String, age: Int)`) — les paramètres SANS nom lus sont écartés (signatures de sources décompilées). */
-    private fun signatureEcrit(nom: String, parametres: List<Pair<String, String?>>): String {
-        val rendus = parametres.map { (nomParametre, type) ->
-            if (type == null) nomParametre else "$nomParametre: $type"
+    private fun signatureEcrit(name: String, parameters: List<Pair<String, String?>>): String {
+        val rendered = parameters.map { (nameParameter, type) ->
+            if (type == null) nameParameter else "$nameParameter: $type"
         }
-        return "$nom(${rendus.joinToString(", ")})"
+        return "$name(${rendered.joinToString(", ")})"
     }
 
     /** La chaîne des ANCÊTRES d'un nœud (de la racine vers le nœud). */
-    private fun chaineAncetres(racine: NoeudArbre, position: Int): List<NoeudArbre> {
-        val chaine = mutableListOf<NoeudArbre>()
-        var courant: NoeudArbre? = racine
-        while (courant != null && position >= courant.debut && position <= courant.fin) {
-            chaine.add(courant)
-            courant = courant.enfants.firstOrNull { position >= it.debut && position <= it.fin }
+    private fun chainAncestors(root: NodeTree, position: Int): List<NodeTree> {
+        val chain = mutableListOf<NodeTree>()
+        var current: NodeTree? = root
+        while (current != null && position >= current.start && position <= current.end) {
+            chain.add(current)
+            current = current.children.firstOrNull { position >= it.start && position <= it.end }
         }
-        return chaine
+        return chain
     }
 }

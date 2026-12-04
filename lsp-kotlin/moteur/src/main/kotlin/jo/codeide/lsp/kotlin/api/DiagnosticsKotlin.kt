@@ -7,18 +7,18 @@
 // DiagnosticTag/RelatedInformation LSP).
 package jo.codeide.lsp.kotlin.api
 
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * La sévérité d'un diagnostic Kotlin, en vocabulaire neutre (l'hôte la
  * traduit en `DiagnosticSeverity` LSP).
  */
-public enum class SeveriteKotlin {
+public enum class SeverityKotlin {
     /** Une faute certaine (erreur de syntaxe du parseur). */
-    ERREUR,
+    ERROR,
 
     /** Un signalement utile mais non bloquant (imports). */
-    AVERTISSEMENT,
+    WARNING,
 
     /** Une information (aucun usage à cet étage). */
     INFORMATION,
@@ -36,10 +36,10 @@ public enum class SeveriteKotlin {
  */
 public enum class CodeDiagnosticKotlin(public val code: String) {
     /** Erreur de syntaxe : marqueur d'erreur du parseur, message amont repris. */
-    SYNTAXE("kt.syntax"),
+    SYNTAX("kt.syntax"),
 
     /** V-G (ADR 0130 G6) : clé `libs.…` inconnue du catalogue de versions (preuve par parse, jamais sans catalogue). */
-    CLE_CATALOGUE_INCONNUE("kt.cleCatalogueInconnue"),
+    KEY_CATALOG_UNKNOWN("kt.cleCatalogueInconnue"),
 
     /** Import inutilisé : nom effectif absent des identifiants du fichier. */
     IMPORT_INUTILISE("kt.unusedImport"),
@@ -55,13 +55,13 @@ public enum class CodeDiagnosticKotlin(public val code: String) {
      * quand l'univers des preuves est établi (classpath posé et couvert,
      * scan non partiel — le régime dégradé ne prouve rien).
      */
-    REFERENCE_NON_RESOLUE("kt.unresolved"),
+    REFERENCE_NON_RESOLVED("kt.unresolved"),
 
     /**
      * Retour manquant (étage 2, fiches 017/046) : un corps de BLOC sans
      * `return` ni `throw` pour un type de retour écrit autre que `Unit`.
      */
-    RETOUR_MANQUANT("kt.missingReturn"),
+    RESULT_MISSING("kt.missingReturn"),
 
     /**
      * Type incompatible (étage 2 vague 2b, fiche 046) : un LITTÉRAL de
@@ -84,7 +84,7 @@ public enum class CodeDiagnosticKotlin(public val code: String) {
      * récepteur de type écrit NULLABLE sans raffinement de non-nullité en
      * position (l'accès sûr `?.` et les gardes `!= null` éteignent).
      */
-    ACCES_NON_SUR("kt.unsafeNullable"),
+    ACCES_NON_ON("kt.unsafeNullable"),
 
     /**
      * Code inatteignable (étage 2 vague 2b, fiche 046) : la DÉCLARATION qui
@@ -106,13 +106,13 @@ public enum class CodeDiagnosticKotlin(public val code: String) {
      * : un `when` utilisé en EXPRESSION sur un sujet ENUM typé dont les
      * entrées ne sont pas toutes couvertes et sans branche `else`.
      */
-    WHEN_NON_EXHAUSTIF("kt.whenNonExhaustif"),
+    WHEN_NON_EXHAUSTIVE("kt.whenNonExhaustif"),
 
     /**
      * Appel SUSPEND hors contexte (vague V-C — ADR 0125) : l'appel d'une
      * fonction `suspend` PROUVÉE du projet hors d'une fonction `suspend`.
      */
-    SUSPEND_HORS_CONTEXTE("kt.suspendHorsContexte"),
+    SUSPEND_OUTSIDE_CONTEXT("kt.suspendHorsContexte"),
 }
 
 /**
@@ -124,7 +124,7 @@ public enum class TagDiagnosticKotlin {
      * Le diagnostic porte sur du code INUTILE (import jamais référencé) —
      * l'hôte le rend en `DiagnosticTag.Unnecessary` : l'élément se grise.
      */
-    INUTILE,
+    USELESS,
 }
 
 /**
@@ -136,7 +136,7 @@ public enum class TagDiagnosticKotlin {
  * @property message le message rendu à cet emplacement.
  */
 public class InformationLieeKotlin(
-    public val plage: PlageTexte,
+    public val range: RangeText,
     public val message: String,
 )
 
@@ -161,8 +161,8 @@ public class InformationLieeKotlin(
  */
 public class DiagnosticKotlin(
     public val code: CodeDiagnosticKotlin,
-    public val severite: SeveriteKotlin,
-    public val plage: PlageTexte,
+    public val severity: SeverityKotlin,
+    public val range: RangeText,
     public val message: String,
     public val tags: List<TagDiagnosticKotlin>,
     public val informationsLiees: List<InformationLieeKotlin>,

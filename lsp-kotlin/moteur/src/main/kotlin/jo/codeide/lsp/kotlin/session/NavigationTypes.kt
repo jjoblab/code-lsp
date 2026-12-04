@@ -8,13 +8,13 @@
 // de SON PROPRE fichier — jamais par homonymie de nom simple).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.EmplacementKotlin
-import jo.codeide.lsp.kotlin.parse.JetonBrut
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
-import jo.codeide.lsp.kotlin.resolve.ModeleProjet
-import jo.codeide.lsp.kotlin.resolve.TypeProjet
+import jo.codeide.lsp.kotlin.api.LocationKotlin
+import jo.codeide.lsp.kotlin.parse.TokenRaw
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
+import jo.codeide.lsp.kotlin.resolve.ModelProject
+import jo.codeide.lsp.kotlin.resolve.TypeProject
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -63,16 +63,16 @@ internal object NavigationTypes {
      * sans type projet prouvable (classpath, littéral, position vide).
      */
     internal fun typeDefinition(
-        document: DocumentOuvert,
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: OccurrencesProuvees.Montage,
-    ): List<EmplacementKotlin> {
-        val type = typeProjetSousPoint(document, uri, deplacement, montage) ?: return emptyList()
-        val arbreDeclarant = montage.arbreDe(type.uri ?: return emptyList()) ?: return emptyList()
-        val paquetDeclarant = arbreDeclarant.directivePackage()?.nomQualifie().orEmpty()
-        val plage = plageNomDuType(arbreDeclarant, paquetDeclarant, type.fqcn) ?: return emptyList()
-        return listOf(EmplacementKotlin(uri = type.uri ?: return emptyList(), plage = plage))
+        move: Int,
+        assembly: OccurrencesProuvees.Assembly,
+    ): List<LocationKotlin> {
+        val type = typeProjectSubPoint(document, uri, move, assembly) ?: return emptyList()
+        val treeDeclaring = assembly.treeOf(type.uri ?: return emptyList()) ?: return emptyList()
+        val pkgDeclaring = treeDeclaring.directivePackage()?.nameQualifie().orEmpty()
+        val range = rangeNameOfType(treeDeclaring, pkgDeclaring, type.fqcn) ?: return emptyList()
+        return listOf(LocationKotlin(uri = type.uri ?: return emptyList(), range = range))
     }
 
     /**
@@ -89,27 +89,27 @@ internal object NavigationTypes {
      * sans type prouvé.
      */
     internal fun implementations(
-        document: DocumentOuvert,
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: OccurrencesProuvees.Montage,
-    ): List<EmplacementKotlin> {
-        val cible = typeProjetSousPoint(document, uri, deplacement, montage) ?: return emptyList()
-        val resultat = mutableListOf<EmplacementKotlin>()
-        for (uriFichier in montage.fichiersParContenu(cible.nomSimple, uri)) {
-            val arbre = montage.arbreDe(uriFichier) ?: continue
-            val paquetF = arbre.directivePackage()?.nomQualifie().orEmpty()
-            for (typeDecl in typesDeclares(arbre)) {
-                val estHeritier = typeDecl.supertypesEcrits.any { ecrit ->
-                    val resolu = typeDuNomEcrit(ecrit, arbre, paquetF, montage)
-                    resolu != null && resolu.fqcn == cible.fqcn
+        move: Int,
+        assembly: OccurrencesProuvees.Assembly,
+    ): List<LocationKotlin> {
+        val target = typeProjectSubPoint(document, uri, move, assembly) ?: return emptyList()
+        val result = mutableListOf<LocationKotlin>()
+        for (uriFile in assembly.filesPerContenu(target.nameSimple, uri)) {
+            val tree = assembly.treeOf(uriFile) ?: continue
+            val pkgF = tree.directivePackage()?.nameQualifie().orEmpty()
+            for (typeDecl in typesDeclares(tree)) {
+                val isHeritier = typeDecl.supertypesEcrits.any { ecrit ->
+                    val resolved = typeOfNameEcrit(ecrit, tree, pkgF, assembly)
+                    resolved != null && resolved.fqcn == target.fqcn
                 }
-                if (estHeritier) {
-                    resultat.add(EmplacementKotlin(uri = uriFichier, plage = typeDecl.plageNom))
+                if (isHeritier) {
+                    result.add(LocationKotlin(uri = uriFile, range = typeDecl.rangeName))
                 }
             }
         }
-        return resultat
+        return result
     }
 
     // ------------------------------------------------------------------
@@ -129,26 +129,26 @@ internal object NavigationTypes {
      * @return le type du projet ; `null` sans preuve (classpath, littéral,
      * position vide — jamais deviné, D3).
      */
-    private fun typeProjetSousPoint(
-        document: DocumentOuvert,
+    private fun typeProjectSubPoint(
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: OccurrencesProuvees.Montage,
-    ): TypeProjet? {
-        val arbre = document.arbre
-        val paquet = arbre.directivePackage()?.nomQualifie().orEmpty()
-        val jeton = jetonIdentifierA(arbre.noeud, deplacement) ?: return null
+        move: Int,
+        assembly: OccurrencesProuvees.Assembly,
+    ): TypeProject? {
+        val tree = document.tree
+        val pkg = tree.directivePackage()?.nameQualifie().orEmpty()
+        val token = tokenIdentifierA(tree.node, move) ?: return null
 
         // 1. Le NOM D'UNE DÉCLARATION typée : son type ÉCRIT (une
         // propriété, un paramètre — le type inféré d'un initialiseur
         // n'est pas de cette vague, D3) ; le nom d'un TYPE désigne
         // lui-même.
-        val declaration = declarationTyppeeAuSite(arbre, jeton)
+        val declaration = declarationTyppeeAuSite(tree, token)
         if (declaration != null) {
             return when {
-                declaration.estType -> typeDuNomEcrit(declaration.nom, arbre, paquet, montage)
-                declaration.nomEcritType != null ->
-                    typeDuNomEcrit(declaration.nomEcritType!!, arbre, paquet, montage)
+                declaration.isType -> typeOfNameEcrit(declaration.name, tree, pkg, assembly)
+                declaration.nameEcritType != null ->
+                    typeOfNameEcrit(declaration.nameEcritType!!, tree, pkg, assembly)
                 else -> null
             }
         }
@@ -157,8 +157,8 @@ internal object NavigationTypes {
         // type, callee de constructeur — le nom d'une expression ne
         // désigne un type que s'il RÉSOUT en type du projet, ce que la
         // résolution par nom simple tranche honnêtement).
-        val nom = nomReferenceA(arbre.noeud, jeton) ?: return null
-        return typeDuNomEcrit(nom, arbre, paquet, montage)
+        val name = nameReferenceA(tree.node, token) ?: return null
+        return typeOfNameEcrit(name, tree, pkg, assembly)
     }
 
     /**
@@ -167,56 +167,56 @@ internal object NavigationTypes {
      * profonde dont le nom couvre exactement le jeton.
      */
     private class DeclarationTyppee(
-        internal val estType: Boolean,
-        internal val nom: String,
-        internal val nomEcritType: String?,
+        internal val isType: Boolean,
+        internal val name: String,
+        internal val nameEcritType: String?,
     )
 
     /** La déclaration typée au site du jeton (ou `null`). */
-    private fun declarationTyppeeAuSite(arbre: KtFichier, jeton: JetonBrut): DeclarationTyppee? {
-        var resultat: DeclarationTyppee? = null
-        var profondeur = Int.MAX_VALUE
+    private fun declarationTyppeeAuSite(tree: KtFile, token: TokenRaw): DeclarationTyppee? {
+        var result: DeclarationTyppee? = null
+        var depth = Int.MAX_VALUE
 
-        fun nomDe(noeud: NoeudArbre): String? =
-            noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
+        fun nameOf(node: NodeTree): String? =
+            node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
 
-        fun typeEcritDe(noeud: NoeudArbre): String? =
-            noeud.enfants
-                .firstOrNull { it.genre == KtNodeTypes.TYPE_REFERENCE }
-                ?.texteCanonique?.takeIf { it.isNotEmpty() }
+        fun typeEcritOf(node: NodeTree): String? =
+            node.children
+                .firstOrNull { it.kind == KtNodeTypes.TYPE_REFERENCE }
+                ?.textCanonique?.takeIf { it.isNotEmpty() }
 
-        fun marcher(noeud: NoeudArbre) {
-            when (noeud.genre) {
+        fun walk(node: NodeTree) {
+            when (node.kind) {
                 KtNodeTypes.CLASS, KtNodeTypes.OBJECT_DECLARATION, KtNodeTypes.TYPEALIAS -> {
-                    val jetonNom = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                    if (jetonNom != null && jetonNom.debut == jeton.debut && jetonNom.fin == jeton.fin) {
-                        val taille = noeud.fin - noeud.debut
-                        if (taille < profondeur) {
-                            profondeur = taille
-                            resultat = DeclarationTyppee(estType = true, nom = jetonNom.texte, nomEcritType = null)
+                    val tokenName = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                    if (tokenName != null && tokenName.start == token.start && tokenName.end == token.end) {
+                        val taille = node.end - node.start
+                        if (taille < depth) {
+                            depth = taille
+                            result = DeclarationTyppee(isType = true, name = tokenName.text, nameEcritType = null)
                         }
                     }
                 }
                 KtNodeTypes.PROPERTY, KtNodeTypes.VALUE_PARAMETER -> {
-                    val jetonNom = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                    if (jetonNom != null && jetonNom.debut == jeton.debut && jetonNom.fin == jeton.fin) {
-                        val taille = noeud.fin - noeud.debut
-                        if (taille < profondeur) {
-                            profondeur = taille
-                            resultat = DeclarationTyppee(
-                                estType = false,
-                                nom = jetonNom.texte,
-                                nomEcritType = typeEcritDe(noeud),
+                    val tokenName = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                    if (tokenName != null && tokenName.start == token.start && tokenName.end == token.end) {
+                        val taille = node.end - node.start
+                        if (taille < depth) {
+                            depth = taille
+                            result = DeclarationTyppee(
+                                isType = false,
+                                name = tokenName.text,
+                                nameEcritType = typeEcritOf(node),
                             )
                         }
                     }
                 }
                 else -> Unit
             }
-            for (enfant in noeud.enfants) marcher(enfant)
+            for (child in node.children) walk(child)
         }
-        marcher(arbre.noeud)
-        return resultat
+        walk(tree.node)
+        return result
     }
 
     /**
@@ -225,19 +225,19 @@ internal object NavigationTypes {
      * d'expression) — le texte canonique de la plus profonde production
      * de référence couvrante.
      */
-    private fun nomReferenceA(racine: NoeudArbre, jeton: JetonBrut): String? {
-        var nom: String? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (jeton.debut < noeud.debut || jeton.fin > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.REFERENCE_EXPRESSION &&
-                noeud.debut == jeton.debut && noeud.fin == jeton.fin
+    private fun nameReferenceA(root: NodeTree, token: TokenRaw): String? {
+        var name: String? = null
+        fun walk(node: NodeTree) {
+            if (token.start < node.start || token.end > node.end) return
+            if (node.kind == KtNodeTypes.REFERENCE_EXPRESSION &&
+                node.start == token.start && node.end == token.end
             ) {
-                nom = noeud.texteCanonique.ifEmpty { null }
+                name = node.textCanonique.ifEmpty { null }
             }
-            for (enfant in noeud.enfants) marcher(enfant)
+            for (child in node.children) walk(child)
         }
-        marcher(racine)
-        return nom
+        walk(root)
+        return name
     }
 
     // ------------------------------------------------------------------
@@ -259,38 +259,38 @@ internal object NavigationTypes {
      * @return le type du projet ; `null` si le nom désigne le classpath
      * ou rien (jamais deviné, D3).
      */
-    internal fun typeDuNomEcrit(
-        nomEcrit: String,
-        arbreF: KtFichier,
-        paquetF: String,
-        montage: OccurrencesProuvees.Montage,
-    ): TypeProjet? {
-        val nom = nomEcrit.trim()
-        if (nom.isEmpty()) return null
+    internal fun typeOfNameEcrit(
+        nameEcrit: String,
+        treeF: KtFile,
+        pkgF: String,
+        assembly: OccurrencesProuvees.Assembly,
+    ): TypeProject? {
+        val name = nameEcrit.trim()
+        if (name.isEmpty()) return null
 
         // Un nom QUALIFIÉ : le FQCN direct du modèle.
-        if ('.' in nom) return montage.modele.type(nom)
+        if ('.' in name) return assembly.model.type(name)
 
         // 1. Les imports EXACTS du fichier (l'import PRIME le paquet —
         // `package z ; import o.Base` y désigne o.Base).
-        for (directive in arbreF.imports()) {
-            if (directive.estJoker()) continue
-            val chemin = directive.nomQualifie() ?: continue
-            if (chemin.substringAfterLast('.') != nom && directive.alias() != nom) continue
-            montage.modele.type(chemin)?.let { return it }
+        for (directive in treeF.imports()) {
+            if (directive.isJoker()) continue
+            val path = directive.nameQualifie() ?: continue
+            if (path.substringAfterLast('.') != name && directive.alias() != name) continue
+            assembly.model.type(path)?.let { return it }
         }
 
         // 2. Le fichier LUI-MÊME : un type déclaré du même nom y prime.
-        for (typeDecl in typesDeclares(arbreF)) {
-            if (typeDecl.nomSimple != nom) continue
-            val fqcn = (listOf(paquetF) + typeDecl.chemin + nom)
+        for (typeDecl in typesDeclares(treeF)) {
+            if (typeDecl.nameSimple != name) continue
+            val fqcn = (listOf(pkgF) + typeDecl.path + name)
                 .filter { it.isNotEmpty() }
                 .joinToString(".")
-            montage.modele.type(fqcn)?.let { return it }
+            assembly.model.type(fqcn)?.let { return it }
         }
 
         // 3. Le paquet courant, puis l'unicité projet (le modèle tranche).
-        return montage.modele.typeParNomSimple(nom, paquetF)
+        return assembly.model.typePerNameSimple(name, pkgF)
     }
 
     // ------------------------------------------------------------------
@@ -299,9 +299,9 @@ internal object NavigationTypes {
 
     /** Un type déclaré : sa plage de nom, son nom, son chemin, ses clauses. */
     private class TypeDecl(
-        internal val plageNom: PlageTexte,
-        internal val nomSimple: String,
-        internal val chemin: List<String>,
+        internal val rangeName: RangeText,
+        internal val nameSimple: String,
+        internal val path: List<String>,
         internal val supertypesEcrits: List<String>,
     )
 
@@ -309,38 +309,38 @@ internal object NavigationTypes {
      * Les TYPES DÉCLARÉS d'un document (top-level et imbriqués), en ordre
      * du document, avec leurs clauses de supertypes ÉCRITES.
      */
-    private fun typesDeclares(arbre: KtFichier): List<TypeDecl> {
-        val resultat = mutableListOf<TypeDecl>()
+    private fun typesDeclares(tree: KtFile): List<TypeDecl> {
+        val result = mutableListOf<TypeDecl>()
 
-        fun nomDe(noeud: NoeudArbre): String? =
-            noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
+        fun nameOf(node: NodeTree): String? =
+            node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
 
-        fun marcher(noeud: NoeudArbre, chemin: List<String>) {
-            when (noeud.genre) {
+        fun walk(node: NodeTree, path: List<String>) {
+            when (node.kind) {
                 KtNodeTypes.CLASS, KtNodeTypes.OBJECT_DECLARATION -> {
-                    val nom = nomDe(noeud) ?: return
-                    val jeton = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                    if (jeton != null) {
-                        resultat.add(
+                    val name = nameOf(node) ?: return
+                    val token = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                    if (token != null) {
+                        result.add(
                             TypeDecl(
-                                plageNom = PlageTexte(jeton.debut, jeton.fin),
-                                nomSimple = nom,
-                                chemin = chemin,
-                                supertypesEcrits = ModeleProjet.supertypesEcrits(noeud),
+                                rangeName = RangeText(token.start, token.end),
+                                nameSimple = name,
+                                path = path,
+                                supertypesEcrits = ModelProject.supertypesEcrits(node),
                             ),
                         )
                     }
-                    for (enfant in noeud.enfants) {
-                        if (enfant.genre == KtNodeTypes.CLASS_BODY) marcher(enfant, chemin + nom)
+                    for (child in node.children) {
+                        if (child.kind == KtNodeTypes.CLASS_BODY) walk(child, path + name)
                     }
                 }
                 else -> {
-                    for (enfant in noeud.enfants) marcher(enfant, chemin)
+                    for (child in node.children) walk(child, path)
                 }
             }
         }
-        for (enfant in arbre.noeud.enfants) marcher(enfant, emptyList())
-        return resultat
+        for (child in tree.node.children) walk(child, emptyList())
+        return result
     }
 
     /**
@@ -348,31 +348,31 @@ internal object NavigationTypes {
      * paquet du document est CONNU — le suffixe du FQCN se décompose en
      * chemin des englobants + nom, miroir du modèle).
      */
-    internal fun plageNomDuType(arbre: KtFichier, paquet: String, fqcn: String): PlageTexte? {
-        val suffixe = if (paquet.isEmpty()) fqcn else fqcn.removePrefix("$paquet.")
-        if (suffixe == fqcn && paquet.isNotEmpty() && fqcn != paquet) return null
-        val segments = suffixe.split('.').filter { it.isNotEmpty() }
+    internal fun rangeNameOfType(tree: KtFile, pkg: String, fqcn: String): RangeText? {
+        val suffix = if (pkg.isEmpty()) fqcn else fqcn.removePrefix("$pkg.")
+        if (suffix == fqcn && pkg.isNotEmpty() && fqcn != pkg) return null
+        val segments = suffix.split('.').filter { it.isNotEmpty() }
         if (segments.isEmpty()) return null
-        val nom = segments.last()
-        val chemin = segments.dropLast(1)
-        for (typeDecl in typesDeclares(arbre)) {
-            if (typeDecl.nomSimple == nom && typeDecl.chemin == chemin) return typeDecl.plageNom
+        val name = segments.last()
+        val path = segments.dropLast(1)
+        for (typeDecl in typesDeclares(tree)) {
+            if (typeDecl.nameSimple == name && typeDecl.path == path) return typeDecl.rangeName
         }
         return null
     }
 
     /** Le jeton IDENTIFIER qui contient l'offset du caret (ou `null`). */
-    private fun jetonIdentifierA(racine: NoeudArbre, deplacement: Int): JetonBrut? {
-        var trouve: JetonBrut? = null
-        fun marcher(noeud: NoeudArbre) {
-            for (jeton in noeud.jetonsPropres) {
-                if (jeton.genre == KtTokens.IDENTIFIER && jeton.debut <= deplacement && deplacement < jeton.fin) {
-                    trouve = jeton
+    private fun tokenIdentifierA(root: NodeTree, move: Int): TokenRaw? {
+        var found: TokenRaw? = null
+        fun walk(node: NodeTree) {
+            for (token in node.tokensPropres) {
+                if (token.kind == KtTokens.IDENTIFIER && token.start <= move && move < token.end) {
+                    found = token
                 }
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 }

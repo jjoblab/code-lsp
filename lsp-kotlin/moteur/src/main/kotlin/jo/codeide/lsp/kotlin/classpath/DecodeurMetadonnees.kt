@@ -10,10 +10,10 @@
 // le corps est repris tel quel.
 package jo.codeide.lsp.kotlin.classpath
 
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.index.AppelableKotlin
-import jo.codeide.lsp.kotlin.index.GenreAppelable
-import jo.codeide.lsp.kotlin.index.ParametreAppelable
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.index.CallableKotlin
+import jo.codeide.lsp.kotlin.index.KindCallable
+import jo.codeide.lsp.kotlin.index.ParameterCallable
 import kotlin.metadata.visibility
 import kotlin.metadata.KmClassifier
 import kotlin.metadata.KmFunction
@@ -68,63 +68,63 @@ internal object DecodeurMetadonnees {
      *         synthétiques partent).
      */
     internal fun decoder(
-        fichier: File,
-        kind: KindEntreeKotlin,
-    ): List<AppelableKotlin> =
+        file: File,
+        kind: KindEntryKotlin,
+    ): List<CallableKotlin> =
         when (kind) {
-            KindEntreeKotlin.JAR -> decoderJar(fichier)
-            KindEntreeKotlin.AAR -> decoderAar(fichier)
+            KindEntryKotlin.JAR -> decoderJar(file)
+            KindEntryKotlin.AAR -> decoderAar(file)
         }
 
     /** Jar plat : porte Kotlin puis classes une à une. */
-    private fun decoderJar(fichier: File): List<AppelableKotlin> {
-        if (!fichier.isFile) return emptyList()
-        val resultat = mutableListOf<AppelableKotlin>()
-        ZipFile(fichier).use { zip ->
-            if (!porteKotlin(zip.entries().asSequence().map { it.name })) return emptyList()
-            val entrees = zip.entries().asSequence().filter { it.name.endsWith(SUFFIXE_CLASSE) }
-            for (entree in entrees) {
-                val octets = zip.getInputStream(entree).use { it.readBytes() }
-                resultat += appelablesDepuisOctets(octets)
+    private fun decoderJar(file: File): List<CallableKotlin> {
+        if (!file.isFile) return emptyList()
+        val result = mutableListOf<CallableKotlin>()
+        ZipFile(file).use { zip ->
+            if (!gateKotlin(zip.entries().asSequence().map { it.name })) return emptyList()
+            val entries = zip.entries().asSequence().filter { it.name.endsWith(SUFFIX_CLASS) }
+            for (entry in entries) {
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                result += callablesSinceBytes(bytes)
             }
         }
-        return resultat.dedupliques()
+        return result.dedupliques()
     }
 
     /** AAR : jars internes parcourus EN MÉMOIRE (classes.jar et jars de libs). */
-    private fun decoderAar(fichier: File): List<AppelableKotlin> {
-        if (!fichier.isFile) return emptyList()
-        val resultat = mutableListOf<AppelableKotlin>()
-        ZipFile(fichier).use { aar ->
-            for (jar in aar.entries().asSequence().filter { estJarInterne(it.name) }) {
-                val octetsJar = aar.getInputStream(jar).use { it.readBytes() }
+    private fun decoderAar(file: File): List<CallableKotlin> {
+        if (!file.isFile) return emptyList()
+        val result = mutableListOf<CallableKotlin>()
+        ZipFile(file).use { aar ->
+            for (jar in aar.entries().asSequence().filter { isJarInternal(it.name) }) {
+                val bytesJar = aar.getInputStream(jar).use { it.readBytes() }
                 // UN SEUL passage : noms (porte Kotlin) + octets des classes.
-                val noms = mutableListOf<String>()
-                val octetsClasses = mutableListOf<ByteArray>()
-                ZipInputStream(ByteArrayInputStream(octetsJar)).use { interne ->
-                    var entree = interne.nextEntry
-                    while (entree != null) {
-                        noms.add(entree.name)
-                        if (entree.name.endsWith(SUFFIXE_CLASSE)) {
-                            octetsClasses.add(interne.readBytes())
+                val names = mutableListOf<String>()
+                val bytesClasses = mutableListOf<ByteArray>()
+                ZipInputStream(ByteArrayInputStream(bytesJar)).use { internal ->
+                    var entry = internal.nextEntry
+                    while (entry != null) {
+                        names.add(entry.name)
+                        if (entry.name.endsWith(SUFFIX_CLASS)) {
+                            bytesClasses.add(internal.readBytes())
                         }
-                        entree = interne.nextEntry
+                        entry = internal.nextEntry
                     }
                 }
-                if (!porteKotlin(noms.asSequence())) continue
-                octetsClasses.forEach { octets -> resultat += appelablesDepuisOctets(octets) }
+                if (!gateKotlin(names.asSequence())) continue
+                bytesClasses.forEach { bytes -> result += callablesSinceBytes(bytes) }
             }
         }
-        return resultat.dedupliques()
+        return result.dedupliques()
     }
 
     /** classes.jar et jars de libs (AAR v8, ADR 0111 §10). */
-    private fun estJarInterne(nom: String): Boolean =
-        nom == "classes.jar" || (nom.startsWith("libs/") && nom.endsWith(".jar"))
+    private fun isJarInternal(name: String): Boolean =
+        name == "classes.jar" || (name.startsWith("libs/") && name.endsWith(".jar"))
 
     /** L'entrée porte-t-elle un module Kotlin (fichier .kotlin_module sous META-INF) ? */
-    private fun porteKotlin(noms: Sequence<String>): Boolean =
-        noms.any { it.startsWith("META-INF/") && it.endsWith(".kotlin_module") }
+    private fun gateKotlin(names: Sequence<String>): Boolean =
+        names.any { it.startsWith("META-INF/") && it.endsWith(".kotlin_module") }
 
     /**
      * Appelables d'UN fichier de classe : lecture brute (identité +
@@ -133,8 +133,8 @@ internal object DecodeurMetadonnees {
      * premier niveau ; les classes réelles/synthétiques rendent vide
      * (leurs membres vivent dans la vue JVM).
      */
-    private fun appelablesDepuisOctets(octets: ByteArray): List<AppelableKotlin> {
-        val infos = LecteurClassBrut.lire(octets) ?: return emptyList()
+    private fun callablesSinceBytes(bytes: ByteArray): List<CallableKotlin> {
+        val infos = ReaderClassRaw.lire(bytes) ?: return emptyList()
         val metadonnees = infos.metadonnees ?: return emptyList()
         val kmPackage: KmPackage =
             when (val lu = KotlinClassMetadata.readLenient(metadonnees)) {
@@ -142,52 +142,52 @@ internal object DecodeurMetadonnees {
                 is KotlinClassMetadata.MultiFileClassPart -> lu.kmPackage
                 else -> return emptyList()
             }
-        val paquet = infos.fqcn.substringBeforeLast('.')
-        val conteneur = infos.fqcn
-        return kmPackage.functions.mapNotNull { appelableDe(it, paquet, conteneur) } +
-            kmPackage.properties.mapNotNull { appelableDe(it, paquet, conteneur) } +
+        val pkg = infos.fqcn.substringBeforeLast('.')
+        val container = infos.fqcn
+        return kmPackage.functions.mapNotNull { callableOf(it, pkg, container) } +
+            kmPackage.properties.mapNotNull { callableOf(it, pkg, container) } +
             // Rejeu §4 (étape B) : les TYPEALIAS publics — AUCUN miroir
             // bytecode, la facade `*Kt` est leur SEULE existence. Le
             // genre ALIAS les sépare des appelables côté index.
-            kmPackage.typeAliases.mapNotNull { appelableDe(it, paquet, conteneur) }
+            kmPackage.typeAliases.mapNotNull { callableOf(it, pkg, container) }
     }
 
     /** Fonction → appelable (extensions : récepteur FQCN, null sinon). */
-    private fun appelableDe(
-        fonction: KmFunction,
-        paquet: String,
-        conteneur: String,
-    ): AppelableKotlin? {
-        if (!estIndexable(fonction.visibility)) return null
-        return AppelableKotlin(
-            genre = GenreAppelable.FONCTION,
-            nom = fonction.name,
-            paquet = paquet,
-            recepteur = recepteurFqcn(fonction.receiverParameterType),
-            typeRetour = rendreType(fonction.returnType, fonction.typeParameters),
-            parametres =
-                fonction.valueParameters.map {
-                    ParametreAppelable(it.name, rendreType(it.type, fonction.typeParameters))
+    private fun callableOf(
+        function: KmFunction,
+        pkg: String,
+        container: String,
+    ): CallableKotlin? {
+        if (!isIndexable(function.visibility)) return null
+        return CallableKotlin(
+            kind = KindCallable.FUNCTION,
+            name = function.name,
+            pkg = pkg,
+            receiver = receiverFqcn(function.receiverParameterType),
+            typeResult = rendreType(function.returnType, function.typeParameters),
+            parameters =
+                function.valueParameters.map {
+                    ParameterCallable(it.name, rendreType(it.type, function.typeParameters))
                 },
-            conteneur = conteneur,
+            container = container,
         )
     }
 
     /** Propriété → appelable (extensions : récepteur FQCN, null sinon). */
-    private fun appelableDe(
-        propriete: KmProperty,
-        paquet: String,
-        conteneur: String,
-    ): AppelableKotlin? {
-        if (!estIndexable(propriete.visibility)) return null
-        return AppelableKotlin(
-            genre = GenreAppelable.PROPRIETE,
-            nom = propriete.name,
-            paquet = paquet,
-            recepteur = recepteurFqcn(propriete.receiverParameterType),
-            typeRetour = rendreType(propriete.returnType, propriete.typeParameters),
-            parametres = emptyList(),
-            conteneur = conteneur,
+    private fun callableOf(
+        property: KmProperty,
+        pkg: String,
+        container: String,
+    ): CallableKotlin? {
+        if (!isIndexable(property.visibility)) return null
+        return CallableKotlin(
+            kind = KindCallable.PROPERTY,
+            name = property.name,
+            pkg = pkg,
+            receiver = receiverFqcn(property.receiverParameterType),
+            typeResult = rendreType(property.returnType, property.typeParameters),
+            parameters = emptyList(),
+            container = container,
         )
     }
 
@@ -197,20 +197,20 @@ internal object DecodeurMetadonnees {
      * le SURVOL peut l'afficher, la résolution de membres ne le suit
      * PAS (sous-rapport accepté — jamais un faux positif).
      */
-    private fun appelableDe(
+    private fun callableOf(
         alias: KmTypeAlias,
-        paquet: String,
-        conteneur: String,
-    ): AppelableKotlin? {
-        if (!estIndexable(alias.visibility)) return null
-        return AppelableKotlin(
-            genre = GenreAppelable.ALIAS,
-            nom = alias.name,
-            paquet = paquet,
-            recepteur = null,
-            typeRetour = rendreType(alias.underlyingType, alias.typeParameters),
-            parametres = emptyList(),
-            conteneur = conteneur,
+        pkg: String,
+        container: String,
+    ): CallableKotlin? {
+        if (!isIndexable(alias.visibility)) return null
+        return CallableKotlin(
+            kind = KindCallable.ALIAS,
+            name = alias.name,
+            pkg = pkg,
+            receiver = null,
+            typeResult = rendreType(alias.underlyingType, alias.typeParameters),
+            parameters = emptyList(),
+            container = container,
         )
     }
 
@@ -219,8 +219,8 @@ internal object DecodeurMetadonnees {
      * est propre à un module, PRIVATE/LOCAL invisibles (D3 : une
      * proposition impossible à résoudre est un faux positif).
      */
-    private fun estIndexable(visibilite: Visibility): Boolean =
-        visibilite == Visibility.PUBLIC || visibilite == Visibility.PROTECTED
+    private fun isIndexable(visibility: Visibility): Boolean =
+        visibility == Visibility.PUBLIC || visibility == Visibility.PROTECTED
 
     /**
      * FQCN du récepteur d'une extension — uniquement les types de CLASSE
@@ -228,8 +228,8 @@ internal object DecodeurMetadonnees {
      * List<T>.…`) ou de paramètre de type n'est pas une clé stable
      * (sous-rapport D3, K4 pour les génériques).
      */
-    private fun recepteurFqcn(type: KmType?): String? =
-        (type?.classifier as? KmClassifier.Class)?.name?.remplacerSeparateurs()
+    private fun receiverFqcn(type: KmType?): String? =
+        (type?.classifier as? KmClassifier.Class)?.name?.replaceSeparateurs()
 
     /**
      * Rend un type en affichage Kotlin court : nom simple du
@@ -241,7 +241,7 @@ internal object DecodeurMetadonnees {
      */
     private fun rendreType(
         type: KmType?,
-        parametresGeneriques: List<KmTypeParameter> = emptyList(),
+        parametersGeneriques: List<KmTypeParameter> = emptyList(),
     ): String? {
         if (type == null) return null
         // VAGUE 4 (retour utilisateurs 25/10/2026 — U1 « showSnackbar »
@@ -253,42 +253,42 @@ internal object DecodeurMetadonnees {
         // la famille remember/run/let restait non typée.
         val classifier = type.classifier
         if (classifier is KmClassifier.TypeParameter) {
-            return parametresGeneriques.firstOrNull { it.id == classifier.id }?.name
+            return parametersGeneriques.firstOrNull { it.id == classifier.id }?.name
         }
         // Les noms de classificateurs sont au format JVM (kotlin/String,
         // slashes) — normalisés en FQCN à points pour TOUT le moteur.
-        val nom = (classifier as? KmClassifier.Class)?.name?.remplacerSeparateurs() ?: return null
-        val rendu = StringBuilder(nom.substringAfterLast('.'))
+        val name = (classifier as? KmClassifier.Class)?.name?.replaceSeparateurs() ?: return null
+        val rendered = StringBuilder(name.substringAfterLast('.'))
         if (type.arguments.isNotEmpty()) {
-            rendu.append('<')
-            rendu.append(type.arguments.joinToString(", ") { projection ->
-                rendreType(projection.type, parametresGeneriques) ?: "?"
+            rendered.append('<')
+            rendered.append(type.arguments.joinToString(", ") { projection ->
+                rendreType(projection.type, parametersGeneriques) ?: "?"
             })
-            rendu.append('>')
+            rendered.append('>')
         }
-        return rendu.toString()
+        return rendered.toString()
     }
 
     /** Déduplique les ponts synthétiques (même genre/nom/récepteur/arité). */
-    private fun List<AppelableKotlin>.dedupliques(): List<AppelableKotlin> {
+    private fun List<CallableKotlin>.dedupliques(): List<CallableKotlin> {
         val vus = HashSet<Int>()
-        return filter { appelable ->
+        return filter { callable ->
             vus.add(
-                appelable.genre.ordinal * FACTEUR_GENRE +
-                    appelable.nom.hashCode() * FACTEUR_NOM +
-                    (appelable.recepteur?.hashCode() ?: 0) +
-                    appelable.parametres.size,
+                callable.kind.ordinal * FACTOR_KIND +
+                    callable.name.hashCode() * FACTOR_NAME +
+                    (callable.receiver?.hashCode() ?: 0) +
+                    callable.parameters.size,
             )
         }
     }
 
     /** Normalise un nom de classificateur JVM (« kotlin/String » → « kotlin.String »). */
-    private fun String.remplacerSeparateurs(): String = replace('/', '.')
+    private fun String.replaceSeparateurs(): String = replace('/', '.')
 
-    private const val SUFFIXE_CLASSE: String = ".class"
+    private const val SUFFIX_CLASS: String = ".class"
 
     /** Facteurs du hachage de déduplication (mélange des composantes). */
-    private const val FACTEUR_GENRE: Int = 31
+    private const val FACTOR_KIND: Int = 31
 
-    private const val FACTEUR_NOM: Int = 7
+    private const val FACTOR_NAME: Int = 7
 }

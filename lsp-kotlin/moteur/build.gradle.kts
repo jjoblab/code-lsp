@@ -264,7 +264,7 @@ val bancSourceSet =
 tasks.register<JavaExec>("bench") {
     group = "verification"
     description = "Banc d'empreinte et de latence de la grammaire (étage 0 — p50/p95 + tas + taille jar)."
-    mainClass.set("jo.codeide.lsp.kotlin.banc.BancGrammaireKt")
+    mainClass.set("jo.codeide.lsp.kotlin.bench.BenchGrammarKt")
     classpath = bancSourceSet.runtimeClasspath
     // Le banc s'exécute SUR la toolchain du module (JDK 17 — même JVM que
     // l'appareil Termux) : un banc JDK 21 a MASQUÉ l'incident du 30/10
@@ -304,7 +304,7 @@ kotlin.target.compilations.configureEach {
 tasks.register<JavaExec>("benchQualite") {
     group = "verification"
     description = "Banc de qualité de complétion Kotlin (étage 3 — recall/top-1/MRR vs baseline signée) — échoue sur régression."
-    mainClass.set("jo.codeide.lsp.kotlin.banc.BancQualiteCompletionKt")
+    mainClass.set("jo.codeide.lsp.kotlin.bench.BenchQualityCompletionKt")
     classpath = bancSourceSet.runtimeClasspath
     // JDK 17 — EXIGENCE APPAREIL (miroir de :kotlin:bench : les nombres du
     // bac à sable se mesurent dans les CONDITIONS de l'appareil).
@@ -435,7 +435,7 @@ publishing {
 tasks.register<JavaExec>("sondeAndroid") {
     group = "verification"
     description = "Sonde de diagnostic : complétions/signature sur le projet Android Compose réel."
-    mainClass.set("jo.codeide.lsp.kotlin.banc.SondeAndroidComposeKt")
+    mainClass.set("jo.codeide.lsp.kotlin.bench.ProbeAndroidComposeKt")
     classpath = bancSourceSet.runtimeClasspath
     javaLauncher.set(
         javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(VERSION_JDK)) },
@@ -450,7 +450,7 @@ tasks.register<JavaExec>("sondeAndroid") {
 tasks.register<JavaExec>("sondeTypageInfere") {
     group = "verification"
     description = "Sonde : fabriques stdlib génériques dans l'index des appelables."
-    mainClass.set("jo.codeide.lsp.kotlin.banc.SondeTypageInfereKt")
+    mainClass.set("jo.codeide.lsp.kotlin.bench.ProbeTypingInferredKt")
     classpath = bancSourceSet.runtimeClasspath
     javaLauncher.set(
         javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(VERSION_JDK)) },
@@ -461,7 +461,7 @@ tasks.register<JavaExec>("sondeTypageInfere") {
 tasks.register<JavaExec>("sondeChoixCandidate") {
     group = "verification"
     description = "Sonde : récepteurs d'extension décodés dans l'index (chantier B)."
-    mainClass.set("jo.codeide.lsp.kotlin.banc.SondeChoixCandidateKt")
+    mainClass.set("jo.codeide.lsp.kotlin.bench.ProbeChoiceCandidateKt")
     classpath = bancSourceSet.runtimeClasspath
     javaLauncher.set(
         javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(VERSION_JDK)) },

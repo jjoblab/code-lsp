@@ -21,8 +21,8 @@ package jo.codeide.lsp.kotlin.api
  * CLASSPATH reste MUETTE (le bytecode ne porte pas de documentation, D3).
  */
 public class SignatureKotlin(
-    public val etiquette: String,
-    public val parametres: List<String>,
+    public val label: String,
+    public val parameters: List<String>,
     public val documentation: String?,
 )
 
@@ -48,5 +48,5 @@ public class SignatureKotlin(
 public class AideSignatureKotlin(
     public val signatures: List<SignatureKotlin>,
     public val signatureActive: Int,
-    public val parametreActif: Int,
+    public val parameterActive: Int,
 )

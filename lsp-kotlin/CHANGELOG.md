@@ -7,6 +7,20 @@
 > (`lsp-kotlin/docs/etudes/moteur-kotlin/`) et l'en-tête de version du module.
 > Format : **Ajouté / Modifié / Corrigé**.
 
+## 2.0.0 — renommage anglais des identifiants (04/12/2026, lot L2 du plan docs/PLAN-RENOMMAGE-ANGLAIS.md)
+
+- **CHANGEMENT CASSANT — identifiants API en ANGLAIS** (règle
+  propriétaire : seuls commentaires/KDoc restent français) : pivots ServiceMoteurLangageKotlin→KotlinLanguageEngineService, MoteurLangageKotlinNoyau→KotlinLanguageEngineCore, SessionLangageKotlin→KotlinLanguageSession ;
+  membres, paramètres, variables et tests renommés par dictionnaire ;
+  paquets renommés (plis→folds, protocole→protocol…, préfixe de paquet
+  STABLE) ; descripteur SPI ServiceLoader RENOMMÉ en conséquence.
+- **Intacts** : le VENDOR (grammaire + parseur généré — tiers épinglé,
+  jamais renommé), le comportement mesuré (suite du module verte),
+  corpus de tests, messages/diagnostics français.
+- Consommateurs in-repo (`lsp-host`) : carte exacte propagée ;
+  consommateurs EXTERNES : migration par la refonte (2.0.0).
+
+
 ## 1.16.0 — autonomie des serveurs + nourrissage (04/12/2026, branche refonte/autonomie-serveurs)
 
 - **Ajouté** : le serveur est **autonome et complet** — lanceur de ligne

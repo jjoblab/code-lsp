@@ -5,10 +5,10 @@
 // strictement croissante ; hors arbre = fichier SEUL, rien n'est inventé).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.ChaineSelectionKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.api.ChainSelectionKotlin
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * Calcul des CHAÎNES DE SÉLECTION (pur — aucun état, appelé sous verrou de
@@ -33,8 +33,8 @@ internal object SelectionsDocuments {
      * @return une chaîne par position (du profond au fichier) ; le fichier
      * seul pour une position hors arbre.
      */
-    internal fun selections(arbre: KtFichier, deplacements: List<Int>): List<ChaineSelectionKotlin> {
-        return deplacements.map { position -> chaine(arbre.noeud, position) }
+    internal fun selections(tree: KtFile, moves: List<Int>): List<ChainSelectionKotlin> {
+        return moves.map { position -> chain(tree.node, position) }
     }
 
     /**
@@ -45,23 +45,23 @@ internal object SelectionsDocuments {
      * @return les maillons du PLUS PROFOND au FICHIER (toujours présent en
      * dernier — fiche 015 : « le fichier ENTIER est le DERNIER maillon »).
      */
-    private fun chaine(racine: NoeudArbre, position: Int): ChaineSelectionKotlin {
+    private fun chain(root: NodeTree, position: Int): ChainSelectionKotlin {
         // La descente de la racine au plus profond contenant : chaque
         // étape ajoute la plage du nœud visité (racine d'abord) ; la
         // chaîne se rend INVERSÉE (du profond au fichier).
-        val descente = mutableListOf<PlageTexte>()
-        var courant: NoeudArbre = racine
+        val descente = mutableListOf<RangeText>()
+        var current: NodeTree = root
         while (true) {
-            val plage = PlageTexte(courant.debut, courant.fin)
+            val range = RangeText(current.start, current.end)
             // La déduplication : un parent de plage ÉGALE à son enfant
             // (le wrapper mono-enfant) n'ouvre pas de maillon neuf.
-            if (descente.isEmpty() || descente.last() != plage) descente.add(plage)
-            if (position < courant.debut || position >= courant.fin) break
-            val enfant = courant.enfants.firstOrNull {
-                it.debut <= position && position < it.fin
+            if (descente.isEmpty() || descente.last() != range) descente.add(range)
+            if (position < current.start || position >= current.end) break
+            val child = current.children.firstOrNull {
+                it.start <= position && position < it.end
             } ?: break
-            courant = enfant
+            current = child
         }
-        return ChaineSelectionKotlin(plages = descente.asReversed())
+        return ChainSelectionKotlin(ranges = descente.asReversed())
     }
 }

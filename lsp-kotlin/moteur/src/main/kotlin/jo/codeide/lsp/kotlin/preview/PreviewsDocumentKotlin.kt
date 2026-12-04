@@ -24,24 +24,24 @@
 // paramètres tranchés, lignes d'annotation) est repris TEL QUEL.
 package jo.codeide.lsp.kotlin.preview
 
-import jo.codeide.lsp.kotlin.api.AppelFonctionKotlin
-import jo.codeide.lsp.kotlin.api.ArgumentAppelKotlin
+import jo.codeide.lsp.kotlin.api.CallFunctionKotlin
+import jo.codeide.lsp.kotlin.api.ArgumentCallKotlin
 import jo.codeide.lsp.kotlin.api.ExpressionNonInterpreteeKotlin
-import jo.codeide.lsp.kotlin.api.GenreArgumentAppelKotlin
-import jo.codeide.lsp.kotlin.api.GenreInlineKotlin
-import jo.codeide.lsp.kotlin.api.NoeudAppelKotlin
-import jo.codeide.lsp.kotlin.api.ParametrePreviewKotlin
+import jo.codeide.lsp.kotlin.api.KindArgumentCallKotlin
+import jo.codeide.lsp.kotlin.api.KindInlineKotlin
+import jo.codeide.lsp.kotlin.api.NodeCallKotlin
+import jo.codeide.lsp.kotlin.api.ParameterPreviewKotlin
 import jo.codeide.lsp.kotlin.api.PreviewKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtClasse
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtClass
 import jo.codeide.lsp.kotlin.parse.kt.KtDeclaration
 import jo.codeide.lsp.kotlin.parse.kt.KtDirectiveImport
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.KtFonction
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
-import jo.codeide.lsp.kotlin.resolve.AppelableProjet
-import jo.codeide.lsp.kotlin.resolve.ModeleProjet
-import jo.codeide.lsp.kotlin.resolve.nomEffectifImport
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.KtFunction
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
+import jo.codeide.lsp.kotlin.resolve.CallableProject
+import jo.codeide.lsp.kotlin.resolve.ModelProject
+import jo.codeide.lsp.kotlin.resolve.nameEffectifImport
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -69,16 +69,16 @@ internal object PreviewsDocumentKotlin {
     private const val FQCN_COMPOSABLE: String = "androidx.compose.runtime.Composable"
 
     /** Budget TOTAL de nœuds rendus par document (garde-fou PC4). */
-    internal const val BUDGET_NOEUDS: Int = 500
+    internal const val BUDGET_NODES: Int = 500
 
     /** Profondeur MAXIMALE d'inline composable-projet (A → B → C…). */
-    internal const val PROFONDEUR_INLINE: Int = 6
+    internal const val DEPTH_INLINE: Int = 6
 
     /** Troncature du texte d'une expression non interprétée. */
-    private const val LONGUEUR_EXPRESSION: Int = 120
+    private const val LENGTH_EXPRESSION: Int = 120
 
     /** Troncature du nom de repli d'un appel en édition. */
-    private const val LONGUEUR_NOM_REPLI: Int = 32
+    private const val LENGTH_NAME_FALLBACK: Int = 32
 
     /**
      * Le contexte de nommage d'UN fichier (adaptation de câblage :
@@ -90,8 +90,8 @@ internal object PreviewsDocumentKotlin {
      * @property imports les directives d'import du fichier, en ordre
      * d'écriture.
      */
-    internal class ContexteNom internal constructor(
-        internal val paquet: String,
+    internal class ContextName internal constructor(
+        internal val pkg: String,
         internal val imports: List<KtDirectiveImport>,
     )
 
@@ -103,10 +103,10 @@ internal object PreviewsDocumentKotlin {
      */
     internal interface Port {
         /** Arbre + texte du fichier [uri], ou null (illisible/inconnu). */
-        fun fichierDe(uri: String): Pair<KtFichier, CharSequence>?
+        fun fileOf(uri: String): Pair<KtFile, CharSequence>?
 
         /** Contexte de nommage (imports, paquet) du fichier donné. */
-        fun contexteNomDe(fichier: KtFichier): ContexteNom
+        fun contextNameOf(file: KtFile): ContextName
     }
 
     /**
@@ -114,12 +114,12 @@ internal object PreviewsDocumentKotlin {
      * de nommage, le modèle de symboles du projet, les appelables du
      * PROJET (document + scan) et le port vers les autres fichiers.
      */
-    internal class Contexte(
+    internal class Context(
         internal val uri: String,
-        internal val texte: CharSequence,
-        internal val contexteNom: ContexteNom,
-        internal val modele: ModeleProjet,
-        internal val declarationsProjet: List<AppelableProjet>,
+        internal val text: CharSequence,
+        internal val contextName: ContextName,
+        internal val model: ModelProject,
+        internal val declarationsProject: List<CallableProject>,
         internal val port: Port,
     )
 
@@ -133,30 +133,30 @@ internal object PreviewsDocumentKotlin {
      * de son corps — une auto-récursion (`Apercu()` s'appelant) est un
      * CYCLE typé, jamais une boucle infinie (garde-fou PC4).
      */
-    internal fun collecter(
-        contexte: Contexte,
-        racine: NoeudArbre,
-        paquet: String?,
+    internal fun collect(
+        context: Context,
+        root: NodeTree,
+        pkg: String?,
     ): List<PreviewKotlin> {
-        val etat = Etat(BUDGET_NOEUDS)
+        val state = State(BUDGET_NODES)
         val previews = mutableListOf<PreviewKotlin>()
-        val fonctions = fonctionsDe(KtFichier(racine, contexte.texte))
-        var indice = 0
-        while (indice < fonctions.size && etat.budget > 0) {
-            Marche(contexte, etat)
-                .previewDe(fonctions[indice], paquet)
+        val functions = functionsOf(KtFile(root, context.text))
+        var index = 0
+        while (index < functions.size && state.budget > 0) {
+            Marche(context, state)
+                .previewOf(functions[index], pkg)
                 ?.let { previews.add(it) }
-            indice++
+            index++
         }
         return previews
     }
 
     /** Fonctions du fichier : top-level, puis membres de chaque classe. */
-    private fun fonctionsDe(fichier: KtFichier): List<KtFonction> =
-        fichier.declarations().flatMap { declaration ->
+    private fun functionsOf(file: KtFile): List<KtFunction> =
+        file.declarations().flatMap { declaration ->
             when (declaration) {
-                is KtFonction -> listOf(declaration)
-                is KtClasse -> declaration.membres().filterIsInstance<KtFonction>()
+                is KtFunction -> listOf(declaration)
+                is KtClass -> declaration.members().filterIsInstance<KtFunction>()
                 else -> emptyList()
             }
         }
@@ -174,52 +174,52 @@ internal object PreviewsDocumentKotlin {
      * (D3).
      */
     private fun fqcnAnnotation(
-        nomEcrit: String?,
-        contexteNom: ContexteNom,
-        modele: ModeleProjet,
+        nameEcrit: String?,
+        contextName: ContextName,
+        model: ModelProject,
     ): String? {
-        if (nomEcrit == null) return null
-        if ('.' in nomEcrit) return nomEcrit
-        for (directive in contexteNom.imports) {
-            if (directive.estJoker()) continue
-            if (directive.nomEffectifImport() == nomEcrit) return directive.nomQualifie()
+        if (nameEcrit == null) return null
+        if ('.' in nameEcrit) return nameEcrit
+        for (directive in contextName.imports) {
+            if (directive.isJoker()) continue
+            if (directive.nameEffectifImport() == nameEcrit) return directive.nameQualifie()
         }
-        for (directive in contexteNom.imports) {
-            if (!directive.estJoker()) continue
-            val paquetJoker = directive.nomQualifie() ?: continue
-            modele.type("$paquetJoker.$nomEcrit")?.let { return it.fqcn }
+        for (directive in contextName.imports) {
+            if (!directive.isJoker()) continue
+            val pkgJoker = directive.nameQualifie() ?: continue
+            model.type("$pkgJoker.$nameEcrit")?.let { return it.fqcn }
         }
-        modele.typeParNomSimple(nomEcrit, contexteNom.paquet)?.let { return it.fqcn }
+        model.typePerNameSimple(nameEcrit, contextName.pkg)?.let { return it.fqcn }
         return null
     }
 
     /** Le BLOCK d'un lambda final (LAMBDA_ARGUMENT → … → BLOCK). */
-    private fun blocDeLambda(lambdaArgument: NoeudArbre): NoeudArbre? {
+    private fun blocOfLambda(lambdaArgument: NodeTree): NodeTree? {
         val portee =
-            lambdaArgument.enfants.firstOrNull { it.genre == KtNodeTypes.LAMBDA_EXPRESSION }
-                ?: lambdaArgument.enfants.firstOrNull { it.genre == KtNodeTypes.FUNCTION_LITERAL }
-        val litteral =
-            portee?.enfants?.firstOrNull { it.genre == KtNodeTypes.FUNCTION_LITERAL } ?: portee
-        val conteneur = litteral ?: lambdaArgument
-        return conteneur.enfants.firstOrNull { it.genre == KtNodeTypes.BLOCK }
+            lambdaArgument.children.firstOrNull { it.kind == KtNodeTypes.LAMBDA_EXPRESSION }
+                ?: lambdaArgument.children.firstOrNull { it.kind == KtNodeTypes.FUNCTION_LITERAL }
+        val literal =
+            portee?.children?.firstOrNull { it.kind == KtNodeTypes.FUNCTION_LITERAL } ?: portee
+        val container = literal ?: lambdaArgument
+        return container.children.firstOrNull { it.kind == KtNodeTypes.BLOCK }
     }
 
     /** La fonction du fichier dont le NOM commence à [debutNom]. */
-    private fun fonctionANom(
-        racine: NoeudArbre,
-        texte: CharSequence,
-        debutNom: Int,
-    ): KtFonction? =
-        fonctionsDe(KtFichier(racine, texte)).firstOrNull { fonction ->
-            jetonNom(fonction)?.debut == debutNom
+    private fun functionAName(
+        root: NodeTree,
+        text: CharSequence,
+        startName: Int,
+    ): KtFunction? =
+        functionsOf(KtFile(root, text)).firstOrNull { function ->
+            tokenName(function)?.start == startName
         }
 
     /** Le jeton NOM d'une déclaration (premier identifiant propre). */
-    private fun jetonNom(declaration: KtDeclaration): jo.codeide.lsp.kotlin.parse.JetonBrut? =
-        declaration.noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
+    private fun tokenName(declaration: KtDeclaration): jo.codeide.lsp.kotlin.parse.TokenRaw? =
+        declaration.node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
 
     /** État MUTABLE partagé par les marches du document (budget + cycles). */
-    private class Etat(
+    private class State(
         var budget: Int,
         /** Chaîne d'inline en cours : « uri#nom » du composable visité. */
         val inlineEnCours: LinkedHashSet<String> = LinkedHashSet(),
@@ -237,8 +237,8 @@ internal object PreviewsDocumentKotlin {
      */
     @Suppress("TooManyFunctions")
     private class Marche(
-        private val contexte: Contexte,
-        private val etat: Etat,
+        private val context: Context,
+        private val state: State,
     ) {
         /**
          * La preview d'une fonction, ou null (pas `@Preview @Composable`).
@@ -248,42 +248,42 @@ internal object PreviewsDocumentKotlin {
          * distinctes du même contrat.
          */
         @Suppress("ReturnCount")
-        fun previewDe(
-            fonction: KtFonction,
-            paquet: String?,
+        fun previewOf(
+            function: KtFunction,
+            pkg: String?,
         ): PreviewKotlin? {
-            val nom = fonction.nom() ?: return null
-            val annotationPreview = annotationPreviewDe(fonction) ?: return null
-            val nomJeton = jetonNom(fonction)
-            val blocCorps = blocCorps(fonction)
+            val name = function.name() ?: return null
+            val annotationPreview = annotationPreviewOf(function) ?: return null
+            val nameToken = tokenName(function)
+            val blocBody = blocBody(function)
             // Ligne 1-indexée de l'entrée d'annotation `@Preview` (le
             // marqueur de gouttière vit SUR cette ligne — écho picker de
             // la référence ; 0 si la plage est inconnue, le consommateur
             // renonce honnêtement à placer un marqueur).
-            val ligneAnnotation = ligneDe(annotationPreview.noeud.debut)
+            val lineAnnotation = lineOf(annotationPreview.node.start)
             // La fonction racine est SEMÉE dans la pile d'inline : son
             // propre rappel (direct ou via un composable inliné) est un
             // CYCLE typé — jamais une récursion infinie (PC4).
-            etat.inlineEnCours.add("${contexte.uri}#$nom")
-            val corps = blocCorps?.let { marcherBloc(it) } ?: emptyList()
-            etat.inlineEnCours.remove("${contexte.uri}#$nom")
+            state.inlineEnCours.add("${context.uri}#$name")
+            val body = blocBody?.let { walkBloc(it) } ?: emptyList()
+            state.inlineEnCours.remove("${context.uri}#$name")
             return PreviewKotlin(
-                nom = nom,
-                paquet = paquet,
-                plageNom = PlageTexte(
-                    debut = nomJeton?.debut ?: fonction.noeud.debut,
-                    fin = nomJeton?.fin ?: fonction.noeud.debut,
+                name = name,
+                pkg = pkg,
+                rangeName = RangeText(
+                    start = nameToken?.start ?: function.node.start,
+                    end = nameToken?.end ?: function.node.start,
                 ),
-                parametres =
+                parameters =
                     annotationPreview.arguments().map { argument ->
-                        ParametrePreviewKotlin(
-                            nom = argument.nom(),
-                            valeurTexte = argument.plageValeur()?.let { tranche(it.debut, it.fin) },
+                        ParameterPreviewKotlin(
+                            name = argument.name(),
+                            valueText = argument.rangeValue()?.let { slice(it.start, it.end) },
                         )
                     },
-                corps = corps,
-                coupureBudget = etat.budget <= 0,
-                ligneAnnotation = ligneAnnotation,
+                body = body,
+                cutBudget = state.budget <= 0,
+                lineAnnotation = lineAnnotation,
             )
         }
 
@@ -292,12 +292,12 @@ internal object PreviewsDocumentKotlin {
          * soit aussi `@Composable` (les DEUX preuves par FQCN, imports
          * du document) — sinon null (conservateur D3).
          */
-        private fun annotationPreviewDe(fonction: KtFonction): jo.codeide.lsp.kotlin.parse.kt.KtAnnotationEntree? {
-            val annotations = fonction.annotations()
+        private fun annotationPreviewOf(function: KtFunction): jo.codeide.lsp.kotlin.parse.kt.KtAnnotationEntry? {
+            val annotations = function.annotations()
             val composable =
-                annotations.any { fqcnDe(it.nom()) == FQCN_COMPOSABLE }
+                annotations.any { fqcnOf(it.name()) == FQCN_COMPOSABLE }
             val preview =
-                annotations.firstOrNull { fqcnDe(it.nom()) == FQCN_PREVIEW }
+                annotations.firstOrNull { fqcnOf(it.name()) == FQCN_PREVIEW }
             return if (composable) preview else null
         }
 
@@ -306,25 +306,25 @@ internal object PreviewsDocumentKotlin {
          * qualifiés comparés tels quels, noms courts par les imports
          * ([fqcnAnnotation]) ; conservateur, null si non résolu (D3).
          */
-        private fun fqcnDe(nomEcrit: String?): String? =
-            fqcnAnnotation(nomEcrit, contexte.contexteNom, contexte.modele)
+        private fun fqcnOf(nameEcrit: String?): String? =
+            fqcnAnnotation(nameEcrit, context.contextName, context.model)
 
         /** Texte tranché dans la source (null si plage vide/inverse). */
-        private fun tranche(
-            debut: Int,
-            fin: Int,
+        private fun slice(
+            start: Int,
+            end: Int,
         ): String? {
-            if (debut < 0 || fin > contexte.texte.length || debut >= fin) return null
-            return contexte.texte.substring(debut, fin)
+            if (start < 0 || end > context.text.length || start >= end) return null
+            return context.text.substring(start, end)
         }
 
         /** Ligne 1-indexée d'un décalage. */
-        private fun ligneDe(decalage: Int): Int {
-            var ligne = 1
-            for (i in 0 until decalage.coerceAtMost(contexte.texte.length)) {
-                if (contexte.texte[i] == '\n') ligne++
+        private fun lineOf(offset: Int): Int {
+            var line = 1
+            for (i in 0 until offset.coerceAtMost(context.text.length)) {
+                if (context.text[i] == '\n') line++
             }
-            return ligne
+            return line
         }
 
         /**
@@ -338,47 +338,47 @@ internal object PreviewsDocumentKotlin {
          * parcours.
          */
         @Suppress("LoopWithTooManyJumpStatements")
-        fun marcherBloc(bloc: NoeudArbre): List<NoeudAppelKotlin> {
-            val noeuds = mutableListOf<NoeudAppelKotlin>()
-            for (enfant in bloc.enfants) {
-                if (etat.budget <= 0) break
-                val noeud = instructionDe(enfant) ?: continue
-                noeuds.add(noeud)
+        fun walkBloc(bloc: NodeTree): List<NodeCallKotlin> {
+            val nodes = mutableListOf<NodeCallKotlin>()
+            for (child in bloc.children) {
+                if (state.budget <= 0) break
+                val node = instructionOf(child) ?: continue
+                nodes.add(node)
             }
-            return noeuds
+            return nodes
         }
 
         /** L'instruction directe d'un bloc, ou null si à ignorer. */
-        private fun instructionDe(enfant: NoeudArbre): NoeudAppelKotlin? =
-            when (enfant.genre) {
-                KtNodeTypes.CALL_EXPRESSION -> marcherAppel(enfant)
+        private fun instructionOf(child: NodeTree): NodeCallKotlin? =
+            when (child.kind) {
+                KtNodeTypes.CALL_EXPRESSION -> walkCall(child)
                 KtNodeTypes.PROPERTY,
                 KtNodeTypes.FUNCTION_LITERAL, KtNodeTypes.IF, KtNodeTypes.WHEN,
                 KtNodeTypes.FOR, KtNodeTypes.WHILE, KtNodeTypes.DO_WHILE,
                 KtNodeTypes.TRY,
-                -> expressionNonInterpretee(enfant)
+                -> expressionNonInterpretee(child)
 
                 else ->
-                    if (estExpressionSimple(enfant)) {
-                        expressionNonInterpretee(enfant)
+                    if (isExpressionSimple(child)) {
+                        expressionNonInterpretee(child)
                     } else {
                         null
                     }
             }
 
         /** Une expression non appel, rendue honnêtement (erreur typée). */
-        private fun expressionNonInterpretee(noeud: NoeudArbre): NoeudAppelKotlin {
-            etat.budget--
-            val brut = tranche(noeud.debut, noeud.fin) ?: ""
+        private fun expressionNonInterpretee(node: NodeTree): NodeCallKotlin {
+            state.budget--
+            val raw = slice(node.start, node.end) ?: ""
             return ExpressionNonInterpreteeKotlin(
-                texte = brut.replace('\n', ' ').take(LONGUEUR_EXPRESSION),
-                ligne = ligneDe(noeud.debut),
+                text = raw.replace('\n', ' ').take(LENGTH_EXPRESSION),
+                line = lineOf(node.start),
             )
         }
 
         /** L'expression est-elle du TEXTE interprétable à trancher ? */
-        private fun estExpressionSimple(noeud: NoeudArbre): Boolean =
-            noeud.genre in TYPES_EXPRESSION_NON_APPEL
+        private fun isExpressionSimple(node: NodeTree): Boolean =
+            node.kind in TYPES_EXPRESSION_NON_CALL
 
         /**
          * Marche d'un APPEL : arguments explicites (nommés/positionnels,
@@ -386,80 +386,80 @@ internal object PreviewsDocumentKotlin {
          * composable du PROJET le cas échéant (le genre final reflète le
          * résultat de la tentative — jamais de faux inline).
          */
-        private fun marcherAppel(appel: NoeudArbre): NoeudAppelKotlin {
-            etat.budget--
-            val nom = nomAppele(appel)
-            val callee = appel.enfants.firstOrNull()
-            val recepteur =
+        private fun walkCall(call: NodeTree): NodeCallKotlin {
+            state.budget--
+            val name = nameAppele(call)
+            val callee = call.children.firstOrNull()
+            val receiver =
                 if (callee != null &&
-                    (callee.genre == KtNodeTypes.DOT_QUALIFIED_EXPRESSION ||
-                        callee.genre == KtNodeTypes.SAFE_ACCESS_EXPRESSION)
+                    (callee.kind == KtNodeTypes.DOT_QUALIFIED_EXPRESSION ||
+                        callee.kind == KtNodeTypes.SAFE_ACCESS_EXPRESSION)
                 ) {
-                    recepteurQualifie(callee)?.let { tranche(it.debut, it.fin) }
+                    receiverQualifie(callee)?.let { slice(it.start, it.end) }
                 } else {
                     null
                 }
-            val arguments = marcherArguments(appel)
+            val arguments = walkArguments(call)
             val blocFinal =
-                appel.enfants
-                    .firstOrNull { it.genre == KtNodeTypes.LAMBDA_ARGUMENT }
-                    ?.let { blocDeLambda(it) }
-            val contenuLambda = blocFinal?.let { marcherBloc(it) } ?: emptyList()
-            val (genreInline, contenu) = inlineProjet(nom, recepteur, contenuLambda)
-            return AppelFonctionKotlin(
-                nom = nom ?: tranche(appel.debut, appel.fin)?.take(LONGUEUR_NOM_REPLI) ?: "",
-                recepteur = recepteur,
-                ligne = ligneDe(appel.debut),
+                call.children
+                    .firstOrNull { it.kind == KtNodeTypes.LAMBDA_ARGUMENT }
+                    ?.let { blocOfLambda(it) }
+            val contenuLambda = blocFinal?.let { walkBloc(it) } ?: emptyList()
+            val (kindInline, contenu) = inlineProject(name, receiver, contenuLambda)
+            return CallFunctionKotlin(
+                name = name ?: slice(call.start, call.end)?.take(LENGTH_NAME_FALLBACK) ?: "",
+                receiver = receiver,
+                line = lineOf(call.start),
                 arguments = arguments,
                 contenu = contenu,
-                genreInline = genreInline,
+                kindInline = kindInline,
             )
         }
 
         /** Arguments explicites de l'appel (la liste entre parenthèses). */
-        private fun marcherArguments(appel: NoeudArbre): List<ArgumentAppelKotlin> {
-            val liste =
-                appel.enfants.firstOrNull { it.genre == KtNodeTypes.VALUE_ARGUMENT_LIST }
+        private fun walkArguments(call: NodeTree): List<ArgumentCallKotlin> {
+            val list =
+                call.children.firstOrNull { it.kind == KtNodeTypes.VALUE_ARGUMENT_LIST }
                     ?: return emptyList()
-            return liste.enfants
-                .filter { it.genre == KtNodeTypes.VALUE_ARGUMENT }
-                .mapNotNull(::argumentDe)
+            return list.children
+                .filter { it.kind == KtNodeTypes.VALUE_ARGUMENT }
+                .mapNotNull(::argumentOf)
         }
 
         /** Un argument de l'appel, ou null (valeur absente — édition). */
-        private fun argumentDe(argument: NoeudArbre): ArgumentAppelKotlin? {
-            val nom =
-                argument.enfants
-                    .firstOrNull { enfant -> enfant.genre == KtNodeTypes.VALUE_ARGUMENT_NAME }
-                    ?.let { jetonsDescendants(it) }
-                    ?.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                    ?.texte
-            val valeur =
-                argument.enfants.firstOrNull { enfant ->
-                    enfant.genre != KtNodeTypes.VALUE_ARGUMENT_NAME
+        private fun argumentOf(argument: NodeTree): ArgumentCallKotlin? {
+            val name =
+                argument.children
+                    .firstOrNull { child -> child.kind == KtNodeTypes.VALUE_ARGUMENT_NAME }
+                    ?.let { tokensDescendants(it) }
+                    ?.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                    ?.text
+            val value =
+                argument.children.firstOrNull { child ->
+                    child.kind != KtNodeTypes.VALUE_ARGUMENT_NAME
                 } ?: return null
-            return ArgumentAppelKotlin(
-                nom = nom,
-                genre = genreDeValeur(valeur),
-                texte = tranche(valeur.debut, valeur.fin),
+            return ArgumentCallKotlin(
+                name = name,
+                kind = kindOfValue(value),
+                text = slice(value.start, value.end),
             )
         }
 
         /** Le genre d'interprétation de la VALEUR d'un argument. */
-        private fun genreDeValeur(valeur: NoeudArbre): GenreArgumentAppelKotlin =
+        private fun kindOfValue(value: NodeTree): KindArgumentCallKotlin =
             when {
-                genreLitteral(valeur) != null -> GenreArgumentAppelKotlin.LITTERAL
-                valeur.genre == KtNodeTypes.REFERENCE_EXPRESSION -> GenreArgumentAppelKotlin.REFERENCE
-                (valeur.genre == KtNodeTypes.DOT_QUALIFIED_EXPRESSION ||
-                    valeur.genre == KtNodeTypes.SAFE_ACCESS_EXPRESSION) ->
+                kindLiteral(value) != null -> KindArgumentCallKotlin.LITERAL
+                value.kind == KtNodeTypes.REFERENCE_EXPRESSION -> KindArgumentCallKotlin.REFERENCE
+                (value.kind == KtNodeTypes.DOT_QUALIFIED_EXPRESSION ||
+                    value.kind == KtNodeTypes.SAFE_ACCESS_EXPRESSION) ->
                     // a.b : référence ; a.b() : APPEL qualifié — AUTRE.
-                    if (selecteurQualifie(valeur)?.genre == KtNodeTypes.CALL_EXPRESSION) {
-                        GenreArgumentAppelKotlin.AUTRE
+                    if (selectorQualifie(value)?.kind == KtNodeTypes.CALL_EXPRESSION) {
+                        KindArgumentCallKotlin.OTHER
                     } else {
-                        GenreArgumentAppelKotlin.REFERENCE
+                        KindArgumentCallKotlin.REFERENCE
                     }
 
-                else -> GenreArgumentAppelKotlin.AUTRE
+                else -> KindArgumentCallKotlin.OTHER
             }
 
         /**
@@ -474,27 +474,27 @@ internal object PreviewsDocumentKotlin {
          * garde-fou, pas une dérive.
          */
         @Suppress("ReturnCount")
-        private fun inlineProjet(
-            nom: String?,
-            recepteur: String?,
-            contenuLambda: List<NoeudAppelKotlin>,
-        ): Pair<GenreInlineKotlin, List<NoeudAppelKotlin>> {
-            if (nom == null || recepteur != null) return GenreInlineKotlin.AUCUN to contenuLambda
-            val candidate = candidateProjet(nom) ?: return GenreInlineKotlin.AUCUN to contenuLambda
-            val cle = "${candidate.uri}#${candidate.nom}"
-            if (cle in etat.inlineEnCours) return GenreInlineKotlin.PROJET_CYCLE to contenuLambda
-            if (etat.inlineEnCours.size >= PROFONDEUR_INLINE || etat.budget <= 0) {
-                return GenreInlineKotlin.PROJET_BUDGET to contenuLambda
+        private fun inlineProject(
+            name: String?,
+            receiver: String?,
+            contenuLambda: List<NodeCallKotlin>,
+        ): Pair<KindInlineKotlin, List<NodeCallKotlin>> {
+            if (name == null || receiver != null) return KindInlineKotlin.NONE to contenuLambda
+            val candidate = candidateProject(name) ?: return KindInlineKotlin.NONE to contenuLambda
+            val key = "${candidate.uri}#${candidate.name}"
+            if (key in state.inlineEnCours) return KindInlineKotlin.PROJECT_CYCLE to contenuLambda
+            if (state.inlineEnCours.size >= DEPTH_INLINE || state.budget <= 0) {
+                return KindInlineKotlin.PROJECT_BUDGET to contenuLambda
             }
-            return ouvrirCandidate(candidate, contenuLambda)
+            return openCandidate(candidate, contenuLambda)
         }
 
         /** La candidate top-level du projet pour un appel simple, ou null. */
-        private fun candidateProjet(nom: String): AppelableProjet? =
-            contexte.declarationsProjet.firstOrNull { declaration ->
-                declaration.estFonction &&
-                    declaration.recepteurNomme == null &&
-                    declaration.nom == nom
+        private fun candidateProject(name: String): CallableProject? =
+            context.declarationsProject.firstOrNull { declaration ->
+                declaration.isFunction &&
+                    declaration.receiverNomme == null &&
+                    declaration.name == name
             }
 
         /**
@@ -508,47 +508,47 @@ internal object PreviewsDocumentKotlin {
          * (illisible ×3, non-composable, paramétré) sont DISTINCTES.
          */
         @Suppress("ReturnCount")
-        private fun ouvrirCandidate(
-            candidate: AppelableProjet,
-            contenuLambda: List<NoeudAppelKotlin>,
-        ): Pair<GenreInlineKotlin, List<NoeudAppelKotlin>> {
-            val paire = contexte.port.fichierDe(candidate.uri)
-                ?: return GenreInlineKotlin.PROJET_ILLISIBLE to contenuLambda
-            val (arbreCible, texteCible) = paire
-            val fonctionCible = fonctionANom(arbreCible.noeud, texteCible, candidate.debutNom)
-                ?: return GenreInlineKotlin.PROJET_ILLISIBLE to contenuLambda
-            val contexteCible = contexte.port.contexteNomDe(arbreCible)
+        private fun openCandidate(
+            candidate: CallableProject,
+            contenuLambda: List<NodeCallKotlin>,
+        ): Pair<KindInlineKotlin, List<NodeCallKotlin>> {
+            val pair = context.port.fileOf(candidate.uri)
+                ?: return KindInlineKotlin.PROJECT_ILLISIBLE to contenuLambda
+            val (treeTarget, textTarget) = pair
+            val functionTarget = functionAName(treeTarget.node, textTarget, candidate.startName)
+                ?: return KindInlineKotlin.PROJECT_ILLISIBLE to contenuLambda
+            val contextTarget = context.port.contextNameOf(treeTarget)
             val composable =
-                fonctionCible.annotations().any { annotation ->
+                functionTarget.annotations().any { annotation ->
                     fqcnAnnotation(
-                        annotation.nom(),
-                        contexteCible,
-                        contexte.modele,
+                        annotation.name(),
+                        contextTarget,
+                        context.model,
                     ) == FQCN_COMPOSABLE
                 }
-            if (!composable) return GenreInlineKotlin.AUCUN to contenuLambda
-            if (fonctionCible.parametres().isNotEmpty()) {
-                return GenreInlineKotlin.PROJET_PARAMETRES to contenuLambda
+            if (!composable) return KindInlineKotlin.NONE to contenuLambda
+            if (functionTarget.parameters().isNotEmpty()) {
+                return KindInlineKotlin.PROJECT_PARAMETERS to contenuLambda
             }
-            val blocCible = blocCorps(fonctionCible)
-                ?: return GenreInlineKotlin.PROJET_ILLISIBLE to contenuLambda
-            val cle = "${candidate.uri}#${candidate.nom}"
-            etat.inlineEnCours.add(cle)
-            val marcheCible =
+            val blocTarget = blocBody(functionTarget)
+                ?: return KindInlineKotlin.PROJECT_ILLISIBLE to contenuLambda
+            val key = "${candidate.uri}#${candidate.name}"
+            state.inlineEnCours.add(key)
+            val marcheTarget =
                 Marche(
-                    Contexte(
+                    Context(
                         uri = candidate.uri,
-                        texte = texteCible,
-                        contexteNom = contexteCible,
-                        modele = contexte.modele,
-                        declarationsProjet = contexte.declarationsProjet,
-                        port = contexte.port,
+                        text = textTarget,
+                        contextName = contextTarget,
+                        model = context.model,
+                        declarationsProject = context.declarationsProject,
+                        port = context.port,
                     ),
-                    etat,
+                    state,
                 )
-            val noeuds = marcheCible.marcherBloc(blocCible)
-            etat.inlineEnCours.remove(cle)
-            return GenreInlineKotlin.PROJET_INLINE to noeuds
+            val nodes = marcheTarget.walkBloc(blocTarget)
+            state.inlineEnCours.remove(key)
+            return KindInlineKotlin.PROJECT_INLINE to nodes
         }
     }
 
@@ -561,51 +561,51 @@ internal object PreviewsDocumentKotlin {
     // ------------------------------------------------------------------
 
     /** Le BLOCK corps d'une fonction (corps de bloc `{ … }`), ou null. */
-    private fun blocCorps(fonction: KtFonction): NoeudArbre? =
-        fonction.noeud.enfants.firstOrNull { it.genre == KtNodeTypes.BLOCK }
+    private fun blocBody(function: KtFunction): NodeTree? =
+        function.node.children.firstOrNull { it.kind == KtNodeTypes.BLOCK }
 
     /**
      * Le NOM APPELÉ d'un `CALL_EXPRESSION` : la référence simple de son
      * callee (`Text(…)` → `Text`) ou le SÉLECTEUR d'un callee qualifié
      * (`Modifier.fillMaxWidth()` → `fillMaxWidth`).
      */
-    private fun nomAppele(appel: NoeudArbre): String? {
-        val callee = appel.enfants.firstOrNull() ?: return null
-        return when (callee.genre) {
+    private fun nameAppele(call: NodeTree): String? {
+        val callee = call.children.firstOrNull() ?: return null
+        return when (callee.kind) {
             KtNodeTypes.REFERENCE_EXPRESSION ->
-                callee.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
+                callee.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
 
             KtNodeTypes.DOT_QUALIFIED_EXPRESSION,
             KtNodeTypes.SAFE_ACCESS_EXPRESSION,
-            -> selecteurQualifie(callee)?.let { jetonsDescendants(it) }
+            -> selectorQualifie(callee)?.let { tokensDescendants(it) }
                 .orEmpty()
-                .lastOrNull { it.genre == KtTokens.IDENTIFIER }
-                ?.texte
+                .lastOrNull { it.kind == KtTokens.IDENTIFIER }
+                ?.text
 
             else -> null
         }
     }
 
     /** Le RÉCEPTEUR d'une expression qualifiée (son premier enfant). */
-    private fun recepteurQualifie(qualifiee: NoeudArbre): NoeudArbre? =
-        qualifiee.enfants.firstOrNull()
+    private fun receiverQualifie(qualifiee: NodeTree): NodeTree? =
+        qualifiee.children.firstOrNull()
 
     /** Le SÉLECTEUR d'une expression qualifiée (son second enfant). */
-    private fun selecteurQualifie(qualifiee: NoeudArbre): NoeudArbre? =
-        qualifiee.enfants.drop(1).firstOrNull()
+    private fun selectorQualifie(qualifiee: NodeTree): NodeTree? =
+        qualifiee.children.drop(1).firstOrNull()
 
     /**
      * Le genre LITTÉRAL d'une valeur (chaîne, nombre, booléen,
      * caractère) — `null` si la valeur n'est pas un littéral.
      */
-    private fun genreLitteral(valeur: NoeudArbre): String? =
-        when (valeur.genre) {
+    private fun kindLiteral(value: NodeTree): String? =
+        when (value.kind) {
             KtNodeTypes.STRING_TEMPLATE,
             KtNodeTypes.INTEGER_CONSTANT,
             KtNodeTypes.FLOAT_CONSTANT,
             KtNodeTypes.BOOLEAN_CONSTANT,
             KtNodeTypes.CHARACTER_CONSTANT,
-            -> valeur.genre.toString()
+            -> value.kind.toString()
 
             else -> null
         }
@@ -615,17 +615,17 @@ internal object PreviewsDocumentKotlin {
      * jetons propres du nœud vivent AUTOUR de ceux de ses enfants — la
      * fusion se trie par position).
      */
-    private fun jetonsDescendants(noeud: NoeudArbre): List<jo.codeide.lsp.kotlin.parse.JetonBrut> {
-        val jetons = mutableListOf<jo.codeide.lsp.kotlin.parse.JetonBrut>()
-        jetons.addAll(noeud.jetonsPropres)
-        for (enfant in noeud.enfants) {
-            jetons.addAll(jetonsDescendants(enfant))
+    private fun tokensDescendants(node: NodeTree): List<jo.codeide.lsp.kotlin.parse.TokenRaw> {
+        val tokens = mutableListOf<jo.codeide.lsp.kotlin.parse.TokenRaw>()
+        tokens.addAll(node.tokensPropres)
+        for (child in node.children) {
+            tokens.addAll(tokensDescendants(child))
         }
-        return jetons.sortedBy { it.debut }
+        return tokens.sortedBy { it.start }
     }
 
     /** Les expressions non-appel qui se tranchent honnêtement (C1). */
-    private val TYPES_EXPRESSION_NON_APPEL: Set<com.intellij.platform.syntax.SyntaxElementType> =
+    private val TYPES_EXPRESSION_NON_CALL: Set<com.intellij.platform.syntax.SyntaxElementType> =
         setOf(
             KtNodeTypes.REFERENCE_EXPRESSION,
             KtNodeTypes.DOT_QUALIFIED_EXPRESSION,

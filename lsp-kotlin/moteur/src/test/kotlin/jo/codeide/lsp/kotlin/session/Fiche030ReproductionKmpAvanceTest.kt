@@ -4,9 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -27,7 +27,7 @@ class Fiche030ReproductionKmpAvanceTest {
 
     /** La racine temporaire du module shared. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test (jar physique). */
     private fun jarStdlib(): java.io.File =
@@ -37,14 +37,14 @@ class Fiche030ReproductionKmpAvanceTest {
         )
 
     /** Sème un fichier dans un dossier donné. */
-    private fun semer(dossier: Path, nomFichier: String, contenu: String) {
-        Files.createDirectories(dossier)
-        Files.writeString(dossier.resolve(nomFichier), contenu)
+    private fun semer(directory: Path, nameFile: String, contenu: String) {
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve(nameFile), contenu)
     }
 
     /** Les DEUX racines du module shared avancé. */
-    private fun racinesKmp(): List<Path> {
-        val common = racine.resolve("shared/src/commonMain/kotlin/com/exemple/avance")
+    private fun rootsKmp(): List<Path> {
+        val common = root.resolve("shared/src/commonMain/kotlin/com/exemple/avance")
         semer(
             common,
             "Attentes.kt",
@@ -70,7 +70,7 @@ class Fiche030ReproductionKmpAvanceTest {
             }
             """.trimIndent(),
         )
-        val android = racine.resolve("shared/src/androidMain/kotlin/com/exemple/avance")
+        val android = root.resolve("shared/src/androidMain/kotlin/com/exemple/avance")
         semer(
             android,
             "Effectifs.kt",
@@ -100,26 +100,26 @@ class Fiche030ReproductionKmpAvanceTest {
     }
 
     /** Session branchée sur les deux racines + stdlib. */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
-        val copieStdlib = Files.createTempFile(racine, "f030-stdlib", ".jar").toFile()
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
+        val copieStdlib = Files.createTempFile(root, "f030-stdlib", ".jar").toFile()
         copieStdlib.writeBytes(jarStdlib().readBytes())
         val classpath = ClasspathKotlin(
-            entrees = listOf(EntreeClasspathKotlin(KindEntreeKotlin.JAR, copieStdlib.path, "f030:stdlib")),
-            racinesSources = racinesKmp().map { it.toAbsolutePath().toString() },
+            entries = listOf(EntryClasspathKotlin(KindEntryKotlin.JAR, copieStdlib.path, "f030:stdlib")),
+            rootsSources = rootsKmp().map { it.toAbsolutePath().toString() },
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
-        session.rafraichirSources()
+        session.refreshSources()
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -127,13 +127,13 @@ class Fiche030ReproductionKmpAvanceTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `kmp-avance---usages-commonMain-de-expect-val,-object,-generique`() {
+    fun `kmp-avance---usages-commonMain-of-expect-val,-object,-generique`() {
         val session = session()
         val source =
             """
@@ -145,11 +145,11 @@ class Fiche030ReproductionKmpAvanceTest {
             }
             """.trimIndent()
         val uri = "file:///kmp-avance-common.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Les usages commonMain de l'expect VAL, de l'expect OBJECT (membre
         // creer) et du type expect GÉNÉRIQUE : aucun faux positif.
-        assertTrue(recus.isEmpty(), "usages commonMain (val, object, générique) sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "usages commonMain (val, object, générique) sans faux positif : $received")
         session.close()
     }
 
@@ -163,16 +163,16 @@ class Fiche030ReproductionKmpAvanceTest {
             fun demo(p: Porte): Int = clePublique.length + p.fenetre + PorteAndroid().toString().length
             """.trimIndent()
         val uri = "file:///kmp-avance-android.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // androidMain : les usages de l'actual VAL, des membres de l'actual
         // et de la classe voisine du typealias : aucun faux positif.
-        assertTrue(recus.isEmpty(), "usages androidMain (val, object, typealias) sans faux positif : $recus")
+        assertTrue(received.isEmpty(), "usages androidMain (val, object, typealias) sans faux positif : $received")
         session.close()
     }
 
     @Test
-    fun `kmp-avance---typage-du-retour-de-Boite-ouvrir`() {
+    fun `kmp-avance---typing-of-result-of-box-open`() {
         val session = session()
         val source =
             """
@@ -184,18 +184,18 @@ class Fiche030ReproductionKmpAvanceTest {
             }
             """.trimIndent()
         val uri = "file:///kmp-avance-typage.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le RETOUR de Boite.ouvrir type Porte : le sélecteur fenetre sur
         // la locale typée résout (chaîne de typage du modèle).
-        assertTrue(recus.none { it.contains("fenetre") },
-            "le retour de ouvrir() type Porte — p.fenetre muet : $recus",
+        assertTrue(received.none { it.contains("fenetre") },
+            "le retour de ouvrir() type Porte — p.fenetre muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `kmp-avance---survol-du-membre-d-un-expect-object`() {
+    fun `kmp-avance---hover-of-member-d-un-expect-object`() {
         val session = session()
         val source =
             """
@@ -204,19 +204,19 @@ class Fiche030ReproductionKmpAvanceTest {
             fun demo(): Boite = Fabrique.creer()
             """.trimIndent()
         val uri = "file:///kmp-avance-survol.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le SURVOL du membre creer d'un expect OBJECT rend la signature
         // de l'expect (le scan porte la déclaration récursive).
-        val survol = session.survol(uri, source.indexOf("creer"))
+        val hover = session.hover(uri, source.indexOf("creer"))
         assertTrue(
-            survol != null && survol.signature.contains("creer") && survol.signature.contains("Boite"),
-            "le survol du membre d'un expect object rend sa signature : ${survol?.signature}",
+            hover != null && hover.signature.contains("creer") && hover.signature.contains("Boite"),
+            "le survol du membre d'un expect object rend sa signature : ${hover?.signature}",
         )
         session.close()
     }
 
     @Test
-    fun `kmp-avance---completion-membre-apres-Fabrique-point`() {
+    fun `kmp-avance---completion-member-after-Fabrique-point`() {
         val session = session()
         val source =
             """
@@ -225,13 +225,13 @@ class Fiche030ReproductionKmpAvanceTest {
             fun demo(): Boite = Fabrique.creer()
             """.trimIndent()
         val uri = "file:///kmp-avance-completion.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // La COMPLÉTION membre après `Fabrique.` propose `creer` (les
         // membres de l'expect object, lus du modèle du scan).
         val point = source.indexOf("Fabrique.creer") + "Fabrique.".length
-        val propositions = session.completion(uri, point).map { it.libelle }
-        assertTrue("creer" in propositions,
-            "la complétion de Fabrique. propose creer : $propositions",
+        val proposals = session.completion(uri, point).map { it.label }
+        assertTrue("creer" in proposals,
+            "la complétion de Fabrique. propose creer : $proposals",
         )
         session.close()
     }

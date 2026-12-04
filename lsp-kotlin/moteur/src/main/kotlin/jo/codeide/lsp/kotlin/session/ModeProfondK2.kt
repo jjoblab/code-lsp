@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
  * @property provenance TOUJOURS "palier 3" (l'étiquette contractuelle).
  */
 public class DiagnosticProfondKotlin internal constructor(
-    public val ligne: Int,
+    public val line: Int,
     public val message: String,
     public val provenance: String = "palier 3",
 )
@@ -59,7 +59,7 @@ internal class ModeProfondK2 internal constructor() {
      * ACTIVE le mode profond (l'acte de l'utilisateur — le moteur ne
      * l'active JAMAIS de lui-même : le chemin de frappe reste palier 1/2).
      */
-    internal fun activer() {
+    internal fun activate() {
         active = true
     }
 
@@ -67,12 +67,12 @@ internal class ModeProfondK2 internal constructor() {
      * DÉSACTIVE le mode profond (repli immédiat palier 1/2 — le service
      * éteint rend `null`, la CI est inchangée).
      */
-    internal fun desactiver() {
+    internal fun deactivate() {
         active = false
     }
 
     /** Le mode profond est-il ACTIF ? */
-    internal fun estActif(): Boolean = active
+    internal fun isActive(): Boolean = active
 
     /**
      * Les ERREURS profondes d'un document : le compilateur K2 lancé en
@@ -86,13 +86,13 @@ internal class ModeProfondK2 internal constructor() {
      * `null` si le mode est ÉTEINT (repli palier 1/2) ; liste VIDE si
      * le compilateur ne trouve rien (jamais d'exception vers l'appelant).
      */
-    internal fun erreursProfondes(
-        fichier: File,
+    internal fun errorsProfondes(
+        file: File,
         jarsOracle: List<File>,
     ): List<DiagnosticProfondKotlin>? {
         if (!active) return null
         return try {
-            oracleK2(fichier, jarsOracle)
+            oracleK2(file, jarsOracle)
         } catch (_: Exception) {
             // Un échec du processus déporté N'EST JAMAIS une erreur du
             // moteur : repli silencieux (le palier 1/2 reprend, D3).
@@ -107,7 +107,7 @@ internal class ModeProfondK2 internal constructor() {
      * `unresolved reference` relevées.
      */
     private fun oracleK2(
-        fichier: File,
+        file: File,
         jars: List<File>,
     ): List<DiagnosticProfondKotlin> {
         val classpathTest = System.getProperty("java.class.path")
@@ -125,17 +125,17 @@ internal class ModeProfondK2 internal constructor() {
             "-no-stdlib",
             "-cp", classpathOracle,
             "-nowarn",
-            fichier.absolutePath,
+            file.absolutePath,
         ).redirectErrorStream(true).start()
-        val sortie = processus.inputStream.bufferedReader().readText()
+        val output = processus.inputStream.bufferedReader().readText()
         processus.waitFor(120, TimeUnit.SECONDS)
-        val erreurs = mutableListOf<DiagnosticProfondKotlin>()
-        for (ligne in sortie.lineSequence()) {
-            val correspondance =
-                Regex(":(\\d+):\\d+: error: (.+)$").find(ligne) ?: continue
-            val numero = correspondance.groupValues[1].toIntOrNull() ?: continue
-            erreurs.add(DiagnosticProfondKotlin(numero, correspondance.groupValues[2]))
+        val errors = mutableListOf<DiagnosticProfondKotlin>()
+        for (line in output.lineSequence()) {
+            val mapping =
+                Regex(":(\\d+):\\d+: error: (.+)$").find(line) ?: continue
+            val numero = mapping.groupValues[1].toIntOrNull() ?: continue
+            errors.add(DiagnosticProfondKotlin(numero, mapping.groupValues[2]))
         }
-        return erreurs
+        return errors
     }
 }

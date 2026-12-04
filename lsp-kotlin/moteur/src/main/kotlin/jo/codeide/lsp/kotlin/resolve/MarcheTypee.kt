@@ -5,8 +5,8 @@
 // lecture interdite R9.1).
 package jo.codeide.lsp.kotlin.resolve
 
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -47,16 +47,16 @@ internal object MarcheTypee {
      * @param region la région consultée (fonction ou propriété propre) ;
      * `null` pour la liaison du document (hors régions de fonction).
      */
-    internal class Liaison(
-        private val arbre: KtFichier,
+    internal class Link(
+        private val tree: KtFile,
         private val univers: UniversPreuves,
-        private val region: NoeudArbre?,
+        private val region: NodeTree?,
     ) {
         /** Un candidat de liaison (la fin de sa déclaration, son type écrit). */
-        private class Candidat(internal val fin: Int, internal val type: String?)
+        private class Candidate(internal val end: Int, internal val type: String?)
 
-        private val cache = HashMap<String, List<Candidat>>()
-        private val enCours = HashSet<String>()
+        private val cache = HashMap<String, List<Candidate>>()
+        private val inProgress = HashSet<String>()
 
         /**
          * Le type écrit du nom lié (`null` si aucune liaison ne le porte).
@@ -65,13 +65,13 @@ internal object MarcheTypee {
          * @param position la position de l'USAGE (offset du récepteur) —
          * `-1` pour la consultation sans position (garde documentaire).
          */
-        operator fun invoke(nom: String, position: Int = -1): String? {
-            val candidats = candidatsDe(nom) ?: return null
-            if (candidats.isEmpty()) return null
+        operator fun invoke(name: String, position: Int = -1): String? {
+            val candidates = candidatesOf(name) ?: return null
+            if (candidates.isEmpty()) return null
             if (position >= 0) {
-                candidats.lastOrNull { it.fin <= position }?.let { return it.type }
+                candidates.lastOrNull { it.end <= position }?.let { return it.type }
             }
-            return candidats.first().type
+            return candidates.first().type
         }
 
         /**
@@ -84,25 +84,25 @@ internal object MarcheTypee {
          * @return `true` si une liaison le porte (paramètre, locale ou
          * composant destructuré).
          */
-        internal fun estLie(nom: String): Boolean {
-            return !candidatsDe(nom).isNullOrEmpty()
+        internal fun isLie(name: String): Boolean {
+            return !candidatesOf(name).isNullOrEmpty()
         }
 
         /** Les candidats du nom (collectés une fois, mémoïsés ; `null` en cycle). */
-        private fun candidatsDe(nom: String): List<Candidat>? {
-            if (cache.containsKey(nom)) return cache[nom]
-            if (!enCours.add(nom)) return null
-            val collectes = mutableListOf<Candidat>()
+        private fun candidatesOf(name: String): List<Candidate>? {
+            if (cache.containsKey(name)) return cache[name]
+            if (!inProgress.add(name)) return null
+            val collectes = mutableListOf<Candidate>()
             if (region != null) {
-                chercher(region, nom, locaux = true, collectes = collectes)
+                find(region, name, locaux = true, collectes = collectes)
             }
-            chercher(arbre.noeud, nom, locaux = false, collectes = collectes, hors = region)
-            enCours.remove(nom)
+            find(tree.node, name, locaux = false, collectes = collectes, outside = region)
+            inProgress.remove(name)
             // Ordre de SOURCE : le dernier candidat avant la position est le
             // plus récent — l'ombre interne gagne (fiche 046).
-            val tries = collectes.sortedBy { it.fin }
-            cache[nom] = tries
-            return tries
+            val sorted = collectes.sortedBy { it.end }
+            cache[name] = sorted
+            return sorted
         }
 
         /**
@@ -114,25 +114,25 @@ internal object MarcheTypee {
          * `val`/`var` — vague 2c, fiche 028) ne LIENT PAS : ils ne vivent
          * que dans la zone de construction, leur typage relève du modèle.
          */
-        private fun chercher(
-            noeud: NoeudArbre,
-            nom: String,
+        private fun find(
+            node: NodeTree,
+            name: String,
             locaux: Boolean,
-            collectes: MutableList<Candidat>,
-            hors: NoeudArbre? = null,
-            dansPrimaire: Boolean = false,
+            collectes: MutableList<Candidate>,
+            outside: NodeTree? = null,
+            inPrimaire: Boolean = false,
         ) {
-            if (noeud === hors) return
-            when (noeud.genre) {
+            if (node === outside) return
+            when (node.kind) {
                 KtNodeTypes.VALUE_PARAMETER -> {
-                    val n = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
-                    val nuDuPrimaire = dansPrimaire && noeud.jetonsPropres.none {
-                        it.genre == KtTokens.VAL_KEYWORD || it.genre == KtTokens.VAR_KEYWORD
+                    val n = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
+                    val nuOfPrimaire = inPrimaire && node.tokensPropres.none {
+                        it.kind == KtTokens.VAL_KEYWORD || it.kind == KtTokens.VAR_KEYWORD
                     }
-                    if (n == nom && !nuDuPrimaire) {
-                        noeud.enfants.firstOrNull { it.genre == KtNodeTypes.TYPE_REFERENCE }
+                    if (n == name && !nuOfPrimaire) {
+                        node.children.firstOrNull { it.kind == KtNodeTypes.TYPE_REFERENCE }
                             ?.let { reference ->
-                                nomTypeEcritDeReference(reference)?.let { collectes.add(Candidat(noeud.fin, it)) }
+                                nameTypeEcritOfReference(reference)?.let { collectes.add(Candidate(node.end, it)) }
                             }
                     }
                     // La DESTRUCTURATION du paramètre (étage 3 vague 3d —
@@ -140,31 +140,31 @@ internal object MarcheTypee {
                     // COMPOSANT NOMMÉ lie comme un paramètre, sans type
                     // écrit démontrable (le typage par componentN relève
                     // du modèle complet : la LIAISON seule résout).
-                    noeud.enfants
-                        .firstOrNull { it.genre == KtNodeTypes.DESTRUCTURING_DECLARATION }
-                        ?.enfants
-                        ?.filter { it.genre == KtNodeTypes.DESTRUCTURING_DECLARATION_ENTRY }
-                        ?.forEach { entree ->
-                            val nomEntree = entree.jetonsPropres
-                                .firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
-                            if (nomEntree == nom) collectes.add(Candidat(entree.fin, null))
+                    node.children
+                        .firstOrNull { it.kind == KtNodeTypes.DESTRUCTURING_DECLARATION }
+                        ?.children
+                        ?.filter { it.kind == KtNodeTypes.DESTRUCTURING_DECLARATION_ENTRY }
+                        ?.forEach { entry ->
+                            val nameEntry = entry.tokensPropres
+                                .firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
+                            if (nameEntry == name) collectes.add(Candidate(entry.end, null))
                         }
                 }
                 KtNodeTypes.PROPERTY -> {
-                    val n = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
-                    if (n == nom) {
+                    val n = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
+                    if (n == name) {
                         var typeNomme: String? = null
-                        noeud.enfants.firstOrNull { it.genre == KtNodeTypes.TYPE_REFERENCE }
-                            ?.let { reference -> nomTypeEcritDeReference(reference)?.let { typeNomme = it } }
+                        node.children.firstOrNull { it.kind == KtNodeTypes.TYPE_REFERENCE }
+                            ?.let { reference -> nameTypeEcritOfReference(reference)?.let { typeNomme = it } }
                         if (typeNomme == null) {
                             // Pas de type écrit : l'INITIALISEUR type la propriété
                             // (marche typée — `val q = p.copy(…)` en 2a, `val x =
                             // "une chaîne"` par LITTÉRAL en 2b — fiche 046).
-                            val initialiseur = initialiseurDe(propriete = noeud)
-                            if (initialiseur != null) {
-                                when (val type = TypageBorne.typeDeLexpression(initialiseur, univers, this)) {
-                                    is TypeValeur.Projet -> typeNomme = type.type.nomSimple
-                                    is TypeValeur.Jvm -> {
+                            val initializer = initializerOf(property = node)
+                            if (initializer != null) {
+                                when (val type = TypingBound.typeOfLexpression(initializer, univers, this)) {
+                                    is TypeValue.Project -> typeNomme = type.type.nameSimple
+                                    is TypeValue.Jvm -> {
                                         // Les ARGUMENTS DE TYPE voyagent avec le
                                         // FQCN (chantier typage inféré — parité
                                         // IDE) : `val m = mutableMapOf<Long, Note>()`
@@ -182,28 +182,28 @@ internal object MarcheTypee {
                                 }
                             }
                         }
-                        typeNomme?.let { collectes.add(Candidat(noeud.fin, it)) }
+                        typeNomme?.let { collectes.add(Candidate(node.end, it)) }
                     }
                 }
                 else -> Unit
             }
-            if (noeud.genre != KtNodeTypes.FUN || locaux) {
-                for (enfant in noeud.enfants) {
-                    chercher(
-                        enfant, nom, locaux, collectes, hors,
-                        dansPrimaire || enfant.genre == KtNodeTypes.PRIMARY_CONSTRUCTOR,
+            if (node.kind != KtNodeTypes.FUN || locaux) {
+                for (child in node.children) {
+                    find(
+                        child, name, locaux, collectes, outside,
+                        inPrimaire || child.kind == KtNodeTypes.PRIMARY_CONSTRUCTOR,
                     )
                 }
             }
         }
 
         /** L'initialisateur d'une propriété (le dernier enfant expression). */
-        private fun initialiseurDe(propriete: NoeudArbre): NoeudArbre? {
-            return propriete.enfants.lastOrNull {
-                it.genre != KtNodeTypes.TYPE_REFERENCE &&
-                    it.genre != KtNodeTypes.MODIFIER_LIST &&
-                    it.genre != KtNodeTypes.PROPERTY_DELEGATE &&
-                    it.genre != KtNodeTypes.PROPERTY_ACCESSOR
+        private fun initializerOf(property: NodeTree): NodeTree? {
+            return property.children.lastOrNull {
+                it.kind != KtNodeTypes.TYPE_REFERENCE &&
+                    it.kind != KtNodeTypes.MODIFIER_LIST &&
+                    it.kind != KtNodeTypes.PROPERTY_DELEGATE &&
+                    it.kind != KtNodeTypes.PROPERTY_ACCESSOR
             }
         }
 
@@ -217,19 +217,19 @@ internal object MarcheTypee {
          * n'en veulent pas dépouillent par `substringBefore('<')`, la
          * passe typée regarde le `?`).
          */
-        private fun nomTypeEcritDeReference(reference: NoeudArbre): String? {
-            val nullable = reference.enfants.any { it.genre == KtNodeTypes.NULLABLE_TYPE }
-            var porteur: NoeudArbre =
-                reference.enfants.firstOrNull { it.genre == KtNodeTypes.NULLABLE_TYPE } ?: reference
-            if (porteur.genre == KtNodeTypes.NULLABLE_TYPE) {
-                porteur = porteur.enfants.firstOrNull { it.genre == KtNodeTypes.USER_TYPE } ?: return null
+        private fun nameTypeEcritOfReference(reference: NodeTree): String? {
+            val nullable = reference.children.any { it.kind == KtNodeTypes.NULLABLE_TYPE }
+            var holder: NodeTree =
+                reference.children.firstOrNull { it.kind == KtNodeTypes.NULLABLE_TYPE } ?: reference
+            if (holder.kind == KtNodeTypes.NULLABLE_TYPE) {
+                holder = holder.children.firstOrNull { it.kind == KtNodeTypes.USER_TYPE } ?: return null
             }
-            val utilisateur = porteur.enfants.firstOrNull { it.genre == KtNodeTypes.USER_TYPE }
-                ?: porteur.takeIf { it.genre == KtNodeTypes.USER_TYPE }
+            val user = holder.children.firstOrNull { it.kind == KtNodeTypes.USER_TYPE }
+                ?: holder.takeIf { it.kind == KtNodeTypes.USER_TYPE }
                 ?: return null
-            val nom = utilisateur.texteCanonique
-            if (nom.isEmpty()) return null
-            return if (nullable) "$nom?" else nom
+            val name = user.textCanonique
+            if (name.isEmpty()) return null
+            return if (nullable) "$name?" else name
         }
     }
 }

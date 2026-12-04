@@ -5,8 +5,8 @@
 // INSTRUCTION ni sur une surcharge non suspend — preuve ou silence).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.SeveriteKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.SeverityKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -26,23 +26,23 @@ class DiagnosticsElargisKotlinTest {
         )
 
     /** Une session branchée sur le stdlib (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = jo.codeide.lsp.kotlin.api.ClasspathKotlin(
-            entrees = listOf(
-                jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin(
-                    jo.codeide.lsp.kotlin.api.KindEntreeKotlin.JAR,
+            entries = listOf(
+                jo.codeide.lsp.kotlin.api.EntryClasspathKotlin(
+                    jo.codeide.lsp.kotlin.api.KindEntryKotlin.JAR,
                     jarStdlib().path,
                     "vc:stdlib",
                 ),
             ),
-            racinesSources = emptyList(),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
-        val limite = System.currentTimeMillis() + 90_000
-        while (System.currentTimeMillis() < limite) {
+        val limit = System.currentTimeMillis() + 90_000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return session
             Thread.sleep(10)
         }
@@ -50,12 +50,12 @@ class DiagnosticsElargisKotlinTest {
     }
 
     /** Les erreurs du document (les autres sévérités ne comptent pas ici). */
-    private fun erreurs(session: SessionLangageKotlinDocuments, uri: String) =
-        session.diagnostics(uri).filter { it.severite == SeveriteKotlin.ERREUR }
+    private fun errors(session: SessionLanguageKotlinDocuments, uri: String) =
+        session.diagnostics(uri).filter { it.severity == SeverityKotlin.ERROR }
 
     /** Le `when` EXPRESSION non exhaustif sur un enum PROJET se prouve. */
     @Test
-    fun `when-non-exhaustif---enum-du-projet-en-expression`() {
+    fun `when-non-exhaustive---enum-of-project-en-expression`() {
         val session = session()
         try {
             val source = """
@@ -68,10 +68,10 @@ class DiagnosticsElargisKotlinTest {
                     }
                 }
             """.trimIndent()
-            session.ouvrir("file:///when.kt", source)
-            val erreurs = erreurs(session, "file:///when.kt")
-            assertEquals(1, erreurs.size, "une seule émission (l'exhaustivité)")
-            val diagnostic = erreurs.single()
+            session.open("file:///when.kt", source)
+            val errors = errors(session, "file:///when.kt")
+            assertEquals(1, errors.size, "une seule émission (l'exhaustivité)")
+            val diagnostic = errors.single()
             assertEquals("kt.whenNonExhaustif", diagnostic.code.code, "le code exact")
             assertTrue(diagnostic.message.contains("BLEU"), "le message porte l'entrée manquante : ${diagnostic.message}")
         } finally {
@@ -81,7 +81,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** Complet ou avec `else` : AUCUNE émission (jamais un faux positif). */
     @Test
-    fun `when-exhaustif-ou-else---aucune-emission`() {
+    fun `when-exhaustive-or-else---none-emission`() {
         val session = session()
         try {
             val complet = """
@@ -92,10 +92,10 @@ class DiagnosticsElargisKotlinTest {
                     Couleur.VERT -> "v"
                 }
             """.trimIndent()
-            session.ouvrir("file:///complet.kt", complet)
-            assertTrue(erreurs(session, "file:///complet.kt").isEmpty(), "complet : rien")
+            session.open("file:///complet.kt", complet)
+            assertTrue(errors(session, "file:///complet.kt").isEmpty(), "complet : rien")
 
-            val avecElse = """
+            val withElse = """
                 enum class Couleur { ROUGE, VERT, BLEU }
 
                 fun nom(c: Couleur): String = when (c) {
@@ -103,8 +103,8 @@ class DiagnosticsElargisKotlinTest {
                     else -> "autre"
                 }
             """.trimIndent()
-            session.ouvrir("file:///else.kt", avecElse)
-            assertTrue(erreurs(session, "file:///else.kt").isEmpty(), "else : rien")
+            session.open("file:///else.kt", withElse)
+            assertTrue(errors(session, "file:///else.kt").isEmpty(), "else : rien")
         } finally {
             session.close()
         }
@@ -112,7 +112,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** Un `when` INSTRUCTION (pas de valeur attendue) n'exige rien (miroir K2). */
     @Test
-    fun `when-instruction---jamais-signale`() {
+    fun `when-instruction---never-signale`() {
         val session = session()
         try {
             val source = """
@@ -124,11 +124,11 @@ class DiagnosticsElargisKotlinTest {
                     }
                 }
             """.trimIndent()
-            session.ouvrir("file:///instruction.kt", source)
-            val erreurs = erreurs(session, "file:///instruction.kt")
+            session.open("file:///instruction.kt", source)
+            val errors = errors(session, "file:///instruction.kt")
             assertTrue(
-                erreurs.none { it.code.code == "kt.whenNonExhaustif" },
-                "un when SANS valeur attendue n'est jamais signalé : $erreurs",
+                errors.none { it.code.code == "kt.whenNonExhaustif" },
+                "un when SANS valeur attendue n'est jamais signalé : $errors",
             )
         } finally {
             session.close()
@@ -137,7 +137,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** L'appel d'une fonction `suspend` du projet hors contexte suspend se prouve. */
     @Test
-    fun `suspend-hors-contexte---prouve-et-correct-hors-contexte`() {
+    fun `suspend-outside-context---prouve-and-correct-outside-context`() {
         val session = session()
         try {
             val source = """
@@ -147,11 +147,11 @@ class DiagnosticsElargisKotlinTest {
 
                 suspend fun couche(): Int = charger()
             """.trimIndent()
-            session.ouvrir("file:///suspend.kt", source)
-            val erreurs = erreurs(session, "file:///suspend.kt")
-            assertEquals(1, erreurs.size, "seul l'appel hors contexte est signalé")
-            assertEquals("kt.suspendHorsContexte", erreurs.single().code.code, "le code exact")
-            assertTrue(erreurs.single().message.contains("charger"), "le message porte la callee")
+            session.open("file:///suspend.kt", source)
+            val errors = errors(session, "file:///suspend.kt")
+            assertEquals(1, errors.size, "seul l'appel hors contexte est signalé")
+            assertEquals("kt.suspendHorsContexte", errors.single().code.code, "le code exact")
+            assertTrue(errors.single().message.contains("charger"), "le message porte la callee")
         } finally {
             session.close()
         }
@@ -159,7 +159,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** Une surcharge NON suspend du même nom rend la preuve muette (conservateur). */
     @Test
-    fun `suspend-surcharge-non-suspend---silence`() {
+    fun `suspend-overload-non-suspend---silence`() {
         val session = session()
         try {
             val source = """
@@ -168,9 +168,9 @@ class DiagnosticsElargisKotlinTest {
 
                 fun demo(): Int = melange()
             """.trimIndent()
-            session.ouvrir("file:///surcharge.kt", source)
+            session.open("file:///surcharge.kt", source)
             assertTrue(
-                erreurs(session, "file:///surcharge.kt").none { it.code.code == "kt.suspendHorsContexte" },
+                errors(session, "file:///surcharge.kt").none { it.code.code == "kt.suspendHorsContexte" },
                 "une surcharge non suspend muet la preuve (le résolveur n'est pas de ce palier)",
             )
         } finally {
@@ -180,7 +180,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** `@Suppress(code)` sur la déclaration englobante ÉTEINT le code dans sa région. */
     @Test
-    fun `suppress---code-exact-eteint,-autre-code-conservé`() {
+    fun `suppress---code-exact-eteint,-other-code-conservé`() {
         val session = session()
         try {
             val source = """
@@ -195,10 +195,10 @@ class DiagnosticsElargisKotlinTest {
                     Couleur.ROUGE -> "r"
                 }
             """.trimIndent()
-            session.ouvrir("file:///suppress.kt", source)
-            val erreurs = erreurs(session, "file:///suppress.kt")
-            assertEquals(1, erreurs.size, "seule la fonction NON supprimée est signalée")
-            assertTrue(erreurs.single().plage.debut > source.indexOf("nonSupprimee"), "l'émission vise la seconde fonction")
+            session.open("file:///suppress.kt", source)
+            val errors = errors(session, "file:///suppress.kt")
+            assertEquals(1, errors.size, "seule la fonction NON supprimée est signalée")
+            assertTrue(errors.single().range.start > source.indexOf("nonSupprimee"), "l'émission vise la seconde fonction")
         } finally {
             session.close()
         }
@@ -206,7 +206,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** Le joker `@Suppress("*")` éteint TOUT dans la région. */
     @Test
-    fun `suppress-joker---tout-eteint-dans-la-region`() {
+    fun `suppress-joker---all-eteint-in-the-region`() {
         val session = session()
         try {
             val source = """
@@ -216,10 +216,10 @@ class DiagnosticsElargisKotlinTest {
                     return c
                 }
             """.trimIndent()
-            session.ouvrir("file:///joker.kt", source)
+            session.open("file:///joker.kt", source)
             assertTrue(
-                erreurs(session, "file:///joker.kt").isEmpty(),
-                "le joker éteint tout dans sa région : ${erreurs(session, "file:///joker.kt")}",
+                errors(session, "file:///joker.kt").isEmpty(),
+                "le joker éteint tout dans sa région : ${errors(session, "file:///joker.kt")}",
             )
         } finally {
             session.close()
@@ -228,7 +228,7 @@ class DiagnosticsElargisKotlinTest {
 
     /** Le rappel par MUTANTS des familles (critère du plan : ≥ 0,95 par famille). */
     @Test
-    fun `rappel-mutants---when-et-suspend-couvrent-leurs-familles`() {
+    fun `callback-mutants---when-and-suspend-couvrent-leurs-familles`() {
         val session = session()
         try {
             // 4 mutants `when` : retirer une branche d'un when complet.
@@ -243,9 +243,9 @@ class DiagnosticsElargisKotlinTest {
                     "enum class E { A, B, C, D }\nval n = when (E.B) { E.A -> 1; E.B -> 2; E.C -> 3 }\n",
             )
             var attrapes = 0
-            mutantsWhen.forEachIndexed { indice, (_, mutante) ->
-                session.ouvrir("file:///mutant-w$indice.kt", mutante)
-                if (erreurs(session, "file:///mutant-w$indice.kt").any { it.code.code == "kt.whenNonExhaustif" }) {
+            mutantsWhen.forEachIndexed { index, (_, mutante) ->
+                session.open("file:///mutant-w$index.kt", mutante)
+                if (errors(session, "file:///mutant-w$index.kt").any { it.code.code == "kt.whenNonExhaustif" }) {
                     attrapes++
                 }
             }
@@ -258,9 +258,9 @@ class DiagnosticsElargisKotlinTest {
                 "suspend fun s(): Int = 1\nval a = s()\n",
             )
             var attrapesS = 0
-            mutantsSuspend.forEachIndexed { indice, mutante ->
-                session.ouvrir("file:///mutant-s$indice.kt", mutante)
-                if (erreurs(session, "file:///mutant-s$indice.kt").any { it.code.code == "kt.suspendHorsContexte" }) {
+            mutantsSuspend.forEachIndexed { index, mutante ->
+                session.open("file:///mutant-s$index.kt", mutante)
+                if (errors(session, "file:///mutant-s$index.kt").any { it.code.code == "kt.suspendHorsContexte" }) {
                     attrapesS++
                 }
             }

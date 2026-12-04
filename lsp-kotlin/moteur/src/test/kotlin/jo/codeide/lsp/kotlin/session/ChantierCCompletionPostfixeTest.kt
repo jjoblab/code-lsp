@@ -5,9 +5,9 @@
 package jo.codeide.lsp.kotlin.session
 
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -33,19 +33,19 @@ class ChantierCCompletionPostfixeTest {
         )
 
     /** Une session branchée sur le stdlib (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jarStdlib().path, "cc:stdlib"),
+            entries = listOf(
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jarStdlib().path, "cc:stdlib"),
             ),
-            racinesSources = emptyList(),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
-        val limite = System.currentTimeMillis() + 90_000
-        while (System.currentTimeMillis() < limite) {
+        val limit = System.currentTimeMillis() + 90_000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return session
             Thread.sleep(10)
         }
@@ -53,7 +53,7 @@ class ChantierCCompletionPostfixeTest {
     }
 
     @Test
-    fun `chantierC---le-postfixe-let-se-propose-avec-son-snippet`() {
+    fun `chantierC---the-postfixe-let-se-offer-with-son-snippet`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -62,20 +62,20 @@ class ChantierCCompletionPostfixeTest {
                 "    return valeur.le\n" +
                 "}\n"
         val uri = "file:///cc1.kt"
-        session.ouvrir(uri, source)
-        val decalage = source.indexOf("valeur.le") + "valeur.le".length
-        val reponse = session.completionArrangee(uri, decalage)
-        val let = reponse.propositions.firstOrNull { it.libelle == "let" }
-        assertNotNull(let, "`valeur.le|` devait proposer le postfixe let ; rendu : ${reponse.propositions.map { it.libelle }}")
+        session.open(uri, source)
+        val offset = source.indexOf("valeur.le") + "valeur.le".length
+        val response = session.completionArrangee(uri, offset)
+        val let = response.proposals.firstOrNull { it.label == "let" }
+        assertNotNull(let, "`valeur.le|` devait proposer le postfixe let ; rendu : ${response.proposals.map { it.label }}")
         assertTrue(
-            let.texteInsertion == "let { ${'$'}0 }",
-            "le snippet du postfixe let devait être inséré, reçu : ${let.texteInsertion}",
+            let.textInsertion == "let { ${'$'}0 }",
+            "le snippet du postfixe let devait être inséré, reçu : ${let.textInsertion}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierC---le-prefixe-filtre-les-postfixes`() {
+    fun `chantierC---the-prefix-filter-all-postfixes`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -84,16 +84,16 @@ class ChantierCCompletionPostfixeTest {
                 "    return valeur.al\n" +
                 "}\n"
         val uri = "file:///cc2.kt"
-        session.ouvrir(uri, source)
-        val decalage = source.indexOf("valeur.al") + "valeur.al".length
-        val reponse = session.completionArrangee(uri, decalage)
+        session.open(uri, source)
+        val offset = source.indexOf("valeur.al") + "valeur.al".length
+        val response = session.completionArrangee(uri, offset)
         assertTrue(
-            reponse.propositions.any { it.libelle == "also" && it.texteInsertion == "also { ${'$'}0 }" },
-            "`valeur.al|` devait proposer also (snippet compris) ; rendu : ${reponse.propositions.map { it.libelle }}",
+            response.proposals.any { it.label == "also" && it.textInsertion == "also { ${'$'}0 }" },
+            "`valeur.al|` devait proposer also (snippet compris) ; rendu : ${response.proposals.map { it.label }}",
         )
         assertTrue(
-            reponse.propositions.none { it.libelle == "let" },
-            "le préfixe `al` ne devait PAS rendre let (filtrage par préfixe) ; rendu : ${reponse.propositions.map { it.libelle }}",
+            response.proposals.none { it.label == "let" },
+            "le préfixe `al` ne devait PAS rendre let (filtrage par préfixe) ; rendu : ${response.proposals.map { it.label }}",
         )
         session.close()
     }

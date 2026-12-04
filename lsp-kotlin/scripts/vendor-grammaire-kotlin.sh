@@ -12,7 +12,7 @@
 #   1. le tag est épinglé par la règle « compilé par un bootstrap ≤ notre
 #      chaîne d'outils » (v2.3.0 est compilé par le bootstrap 2.2.x ; notre
 #      chaîne est Kotlin Gradle plugin 2.2.10 — vérifié au spike §5.1) ;
-#   2. `license/README.md` du tag ne doit lister AUCUNE exception de licence
+#   2. `license/README.md` du tag ne doit lister NONE exception de licence
 #      sous `compiler/multiplatform-parsing` (sinon : ÉCHEC — décision
 #      propriétaire requise) ;
 #   3. le remplacement est octet pour octet (git archive), notices
@@ -50,7 +50,7 @@ COMMIT="$(git -C "$CLONE" rev-parse HEAD^{commit})"
 echo "Amont : ${TAG} (${COMMIT})"
 
 # --- 2. Garde de licence : exceptions du chemin au tag ----------------------
-# license/README.md liste les sections sous licence tierce ; AUCUNE ne doit
+# license/README.md liste les sections sous licence tierce ; NONE ne doit
 # toucher compiler/multiplatform-parsing (Apache-2.0 pur, R6.1).
 if git -C "$CLONE" show "${TAG}:license/README.md" | grep -n "multiplatform-parsing"; then
     echo "ÉCHEC : exception de licence détectée sur ${CHEMIN_AMONT} au tag ${TAG}." >&2
@@ -84,7 +84,7 @@ cat > "${VENDOR}/VENDOR.md" <<FIN
 >     licence : Apache-2.0 (LICENSE.txt + COPYRIGHT.txt dans ce répertoire,
 >               copiés depuis \`license/\` du dépôt amont au même tag)
 >     vérification d'exception : \`license/README.md\` du tag ${TAG} ne liste
->               AUCUN fichier sous \`compiler/multiplatform-parsing\` — Apache-2.0
+>               NONE fichier sous \`compiler/multiplatform-parsing\` — Apache-2.0
 >               pur (R6.1 : vérifié par vendor-grammaire-kotlin.sh le ${DATE})
 >
 > Copie **octet pour octet** (\`git archive\` au tag) : ${NB_FICHIERS} fichiers

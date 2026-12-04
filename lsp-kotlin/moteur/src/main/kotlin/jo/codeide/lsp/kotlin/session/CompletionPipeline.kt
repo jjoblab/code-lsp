@@ -5,20 +5,20 @@
 // trim honnête). Code NEUF jjoblab (clean-room).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.ArrangementListeKotlin
-import jo.codeide.lsp.kotlin.api.ContexteClassementKotlin
-import jo.codeide.lsp.kotlin.api.GenreContexteKotlin
-import jo.codeide.lsp.kotlin.api.PropositionKotlin
-import jo.codeide.lsp.kotlin.api.ReponseCompletionKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.resolve.ContributionFichier
-import jo.codeide.lsp.kotlin.resolve.EtatScan
+import jo.codeide.lsp.kotlin.api.ArrangementListKotlin
+import jo.codeide.lsp.kotlin.api.ContextRankingKotlin
+import jo.codeide.lsp.kotlin.api.KindContextKotlin
+import jo.codeide.lsp.kotlin.api.ProposalKotlin
+import jo.codeide.lsp.kotlin.api.ResponseCompletionKotlin
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.resolve.ContributionFile
+import jo.codeide.lsp.kotlin.resolve.StateScan
 import jo.codeide.lsp.kotlin.resolve.MarcheTypee
-import jo.codeide.lsp.kotlin.resolve.ModeleProjet
+import jo.codeide.lsp.kotlin.resolve.ModelProject
 import jo.codeide.lsp.kotlin.resolve.UniversPreuves
-import jo.codeide.lsp.kotlin.resolve.VueJvmMembres
-import jo.codeide.lsp.kotlin.index.VueAppelables
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
+import jo.codeide.lsp.kotlin.resolve.ViewJvmMembers
+import jo.codeide.lsp.kotlin.index.ViewCallables
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
 /**
@@ -60,18 +60,18 @@ internal object CompletionPipeline {
      * @return la réponse arrangée (genre + propositions ≤ plafond + total
      * réel) ; jamais `null`, jamais d'exception.
      */
-    internal fun proposer(
-        document: DocumentOuvert,
+    internal fun offer(
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        contributionsScan: List<ContributionFichier>,
-        etatScan: EtatScan,
-        index: VueAppelables?,
-        vueJvm: VueJvmMembres?,
-        arrangement: ArrangementListeKotlin,
-    ): ReponseCompletionKotlin {
-        val arbre = document.arbre
-        val contexte = CompletionContextes.auPoint(arbre, deplacement)
+        move: Int,
+        contributionsScan: List<ContributionFile>,
+        stateScan: StateScan,
+        index: ViewCallables?,
+        viewJvm: ViewJvmMembers?,
+        arrangement: ArrangementListKotlin,
+    ): ResponseCompletionKotlin {
+        val tree = document.tree
+        val context = CompletionContexts.auPoint(tree, move)
 
         // V-G (ADR 0130 G4) — le CATALOGUE de versions : un accès
         // `libs.<préfixe>|` dans un `.kts` propose les SEGMENTS suivants
@@ -80,19 +80,19 @@ internal object CompletionPipeline {
         // (l'accès catalogue est une convention Gradle, pas une
         // expression Kotlin) ; sans catalogue ou hors `libs.` : muet.
         if (uri.endsWith(".kts")) {
-            val repertoire = repertoireDocument(uri)
-            val segments = AccesCatalogue.segmentsAuPoint(arbre, repertoire, deplacement)
+            val directory = directoryDocument(uri)
+            val segments = AccesCatalog.segmentsAuPoint(tree, directory, move)
             if (segments.isNotEmpty()) {
-                return ReponseCompletionKotlin(
-                    genre = GenreContexteKotlin.MEMBRE,
-                    propositions = segments.map { segment ->
-                        jo.codeide.lsp.kotlin.api.PropositionKotlin(
-                            libelle = segment,
-                            nature = jo.codeide.lsp.kotlin.api.NaturePropositionKotlin.PROPRIETE,
+                return ResponseCompletionKotlin(
+                    kind = KindContextKotlin.MEMBER,
+                    proposals = segments.map { segment ->
+                        jo.codeide.lsp.kotlin.api.ProposalKotlin(
+                            label = segment,
+                            nature = jo.codeide.lsp.kotlin.api.NatureProposalKotlin.PROPERTY,
                             detail = "catalogue de versions",
                         )
                     },
-                    totalDisponible = segments.size,
+                    totalAvailable = segments.size,
                 )
             }
         }
@@ -100,58 +100,58 @@ internal object CompletionPipeline {
         // L'univers, la liaison de la RÉGION contenant le point et la pile
         // des this — les régimes les partagent (une seule construction).
         fun univers(): UniversPreuves {
-            val batisseur = ModeleProjet.Batisseur()
-            batisseur.ajouter(ModeleProjet.contributionKotlin(arbre, uri = ""))
-            contributionsScan.forEach(batisseur::ajouter)
+            val batisseur = ModelProject.Batisseur()
+            batisseur.add(ModelProject.contributionKotlin(tree, uri = ""))
+            contributionsScan.forEach(batisseur::add)
             return UniversPreuves(
-                arbre = arbre,
-                paquet = arbre.directivePackage()?.nomQualifie().orEmpty(),
-                modele = batisseur.figer(),
+                tree = tree,
+                pkg = tree.directivePackage()?.nameQualifie().orEmpty(),
+                model = batisseur.figer(),
                 index = index,
-                etatScan = etatScan,
+                stateScan = stateScan,
                 script = uri.endsWith(".kts"),
-                vueJvm = vueJvm,
+                viewJvm = viewJvm,
             )
         }
 
         // La collecte : (genre effectif, candidates) — les contextuels
         // courent AVANT le régime membre (un caret dans la liste
         // d'arguments d'un appel membre est une position d'ARGUMENT).
-        val genreEffectif: GenreContexteKotlin
-        val candidats: List<PropositionKotlin>
+        val kindEffectif: KindContextKotlin
+        val candidates: List<ProposalKotlin>
         // V-D — les données SMART du caret : types attendus démontables
         // (KC-01) et constantes déjà citées d'un `when` (KC-04 W1) ; les
         // chaînes d'extensions (KC-02) se sondent au régime MEMBRE.
         val typesAttendus: Set<String>
-        val citeesDuQuand: Set<String>
-        var ouvertsOverride: Set<String> = emptySet()
-        if (contexte.genre == GenreContexteKotlin.IMPORT) {
-            genreEffectif = GenreContexteKotlin.IMPORT
-            candidats = CompletionImports.collecter(contexte.cheminImport.orEmpty(), vueJvm, index)
+        val citeesOfQuand: Set<String>
+        var openedOverride: Set<String> = emptySet()
+        if (context.kind == KindContextKotlin.IMPORT) {
+            kindEffectif = KindContextKotlin.IMPORT
+            candidates = CompletionImports.collect(context.pathImport.orEmpty(), viewJvm, index)
             typesAttendus = emptySet()
-            citeesDuQuand = emptySet()
+            citeesOfQuand = emptySet()
         } else {
             val univers = univers()
-            val region = regionContenant(arbre.noeud, deplacement)
-            val liaison = MarcheTypee.Liaison(arbre = arbre, univers = univers, region = region)
-            val pile = jo.codeide.lsp.kotlin.resolve.Couches.aPosition(arbre, univers, liaison, deplacement)
-            typesAttendus = CompletionSmart.typesAttendus(arbre, univers, liaison, deplacement)
-            citeesDuQuand = CompletionSmart.citeesDuQuand(arbre, deplacement)
-            val contextuel = CompletionContextuelle.argumentsNommes(arbre, univers, liaison, pile, deplacement)
-                ?: CompletionContextuelle.constantesEnum(arbre, univers, liaison, pile, deplacement)
-                ?: CompletionContextuelle.attributsAnnotation(arbre, univers, deplacement)
-            val override = CompletionSmart.overrideAuPoint(arbre, univers, liaison, deplacement)
+            val region = regionContenant(tree.node, move)
+            val link = MarcheTypee.Link(tree = tree, univers = univers, region = region)
+            val stack = jo.codeide.lsp.kotlin.resolve.Couches.aPosition(tree, univers, link, move)
+            typesAttendus = CompletionSmart.typesAttendus(tree, univers, link, move)
+            citeesOfQuand = CompletionSmart.citeesOfQuand(tree, move)
+            val contextual = CompletionContextuelle.argumentsNommes(tree, univers, link, stack, move)
+                ?: CompletionContextuelle.constantesEnum(tree, univers, link, stack, move)
+                ?: CompletionContextuelle.attributesAnnotation(tree, univers, move)
+            val override = CompletionSmart.overrideAuPoint(tree, univers, link, move)
             if (override != null) {
                 // V-D — KC-05 : les membres OUVRABLES des supertypes
                 // après `override fun|val|var ` (le contexte EXCLUSIF :
                 // les abstraits devant les ouverts par le contexte de
                 // classement, libellés déclassés).
-                genreEffectif = override.genre
-                candidats = override.propositions
-                ouvertsOverride = override.ouverts
-            } else if (contextuel != null) {
-                genreEffectif = contextuel.genre
-                candidats = if (contextuel.genre == GenreContexteKotlin.ARGUMENTS_NOMMES) {
+                kindEffectif = override.kind
+                candidates = override.proposals
+                openedOverride = override.opened
+            } else if (contextual != null) {
+                kindEffectif = contextual.kind
+                candidates = if (contextual.kind == KindContextKotlin.ARGUMENTS_NOMMES) {
                     // V-D — KC-01 T1 (amendement de la fiche 043 consigné
                     // dans la fiche de comportement) : la position
                     // d'argument D'UN APPEL TYPOGRAPHIQUE propose les
@@ -159,38 +159,38 @@ internal object CompletionPipeline {
                     // (le type attendu du paramètre ordonne — jamais
                     // l'exclusivité muette) ; les contextes CONSTANTES_ENUM
                     // et ATTRIBUTS_ANNOTATION restent EXCLUSIFS.
-                    contextuel.propositions + CompletionNoms.collecter(
-                        arbre = arbre,
+                    contextual.proposals + CompletionNames.collect(
+                        tree = tree,
                         univers = univers,
-                        liaison = liaison,
-                        pile = pile,
-                        deplacement = deplacement,
+                        link = link,
+                        stack = stack,
+                        move = move,
                         index = index,
-                        vueJvm = vueJvm,
+                        viewJvm = viewJvm,
                     )
                 } else {
-                    contextuel.propositions
+                    contextual.proposals
                 }
-            } else if (contexte.genre == GenreContexteKotlin.MEMBRE) {
-                genreEffectif = GenreContexteKotlin.MEMBRE
-                candidats = CompletionMembres.collecter(arbre, univers, liaison, deplacement) +
+            } else if (context.kind == KindContextKotlin.MEMBER) {
+                kindEffectif = KindContextKotlin.MEMBER
+                candidates = CompletionMembers.collect(tree, univers, link, move) +
                     // V-D — KC-02 : les CHAÎNES D'EXTENSIONS applicables
                     // du récepteur typé atteignant le type attendu
                     // (profondeur ≤ 2) se proposent EN PLUS des membres —
                     // la passe se tait sans preuve complète (E4).
-                    CompletionSmart.chainesExtensions(
-                        arbre, univers, liaison, pile, deplacement, typesAttendus,
+                    CompletionSmart.chainsExtensions(
+                        tree, univers, link, stack, move, typesAttendus,
                     )
             } else {
-                genreEffectif = GenreContexteKotlin.NOM
-                candidats = CompletionNoms.collecter(
-                    arbre = arbre,
+                kindEffectif = KindContextKotlin.NAME
+                candidates = CompletionNames.collect(
+                    tree = tree,
                     univers = univers,
-                    liaison = liaison,
-                    pile = pile,
-                    deplacement = deplacement,
+                    link = link,
+                    stack = stack,
+                    move = move,
                     index = index,
-                    vueJvm = vueJvm,
+                    viewJvm = viewJvm,
                 )
             }
         }
@@ -200,39 +200,39 @@ internal object CompletionPipeline {
         // par la chaîne du récepteur (le re-filtrage local du client,
         // frontière RPC, y travaille sur l'espace complet) ; les espaces
         // non bornés (noms, imports) plafonnent à l'affichage.
-        val limite = if (genreEffectif == GenreContexteKotlin.MEMBRE) {
-            ArrangementListeKotlin.LIMITE_MEMBRE
+        val limit = if (kindEffectif == KindContextKotlin.MEMBER) {
+            ArrangementListKotlin.LIMIT_MEMBER
         } else {
-            ArrangementListeKotlin.LIMITE_AFFICHAGE
+            ArrangementListKotlin.LIMIT_DISPLAY
         }
         // V-D — KC-05 : les membres OUVERTS se déclassent derrière les
         // ABSTRAITS du contexte OVERRIDE (O1 : « les abstraits devant les
         // ouverts ») ; les citées du `when` (KC-04 W1) se déclassent
         // pareillement — jamais cachées.
-        val libellesDeclasses = citeesDuQuand + ouvertsOverride
+        val labelsDeclasses = citeesOfQuand + openedOverride
         val arrangees = arrangement.arranger(
-            cleContexte = cleContexte(uri, genreEffectif, arbre.noeud, deplacement),
-            candidates = candidats,
-            contexte = ContexteClassementKotlin(
-                genre = genreEffectif,
-                prefixe = contexte.prefixe,
+            keyContext = keyContext(uri, kindEffectif, tree.node, move),
+            candidates = candidates,
+            context = ContextRankingKotlin(
+                kind = kindEffectif,
+                prefix = context.prefix,
                 // V-D — le classement SMART : les types attendus
                 // démontables ordonnent (KC-01), les libellés déclassés
                 // descendent (KC-04 W1 : citées du `when`).
                 typesAttendus = typesAttendus,
-                libellesDeclasses = libellesDeclasses,
+                labelsDeclasses = labelsDeclasses,
             ),
-            limite = limite,
+            limit = limit,
         )
-        return ReponseCompletionKotlin(
-            genre = genreEffectif,
-            propositions = arrangees.propositions,
-            totalDisponible = arrangees.totalDisponible,
+        return ResponseCompletionKotlin(
+            kind = kindEffectif,
+            proposals = arrangees.proposals,
+            totalAvailable = arrangees.totalAvailable,
         )
     }
 
     /** Le répertoire du document (URI file:) — `null` sinon (document virtuel). */
-    private fun repertoireDocument(uri: String): java.nio.file.Path? {
+    private fun directoryDocument(uri: String): java.nio.file.Path? {
         if (!uri.startsWith("file:")) return null
         return try {
             java.nio.file.Path.of(java.net.URI(uri)).parent
@@ -255,17 +255,17 @@ internal object CompletionPipeline {
      * @param deplacement l'offset du caret ;
      * @return la clé de contexte.
      */
-    private fun cleContexte(uri: String, genre: GenreContexteKotlin, racine: NoeudArbre, deplacement: Int): String {
+    private fun keyContext(uri: String, kind: KindContextKotlin, root: NodeTree, move: Int): String {
         var ancre = 0
-        fun marcher(noeud: NoeudArbre) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre in PRODUCTIONS_ANCRANTES) {
-                ancre = noeud.debut
+        fun walk(node: NodeTree) {
+            if (move < node.start || move > node.end) return
+            if (node.kind in PRODUCTIONS_ANCRANTES) {
+                ancre = node.start
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return "$uri|${genre.name}|$ancre"
+        walk(root)
+        return "$uri|${kind.name}|$ancre"
     }
 
     /** Les productions ANCRANTES du gel (leurs DÉBUTS sont stables pendant la frappe). */
@@ -287,16 +287,16 @@ internal object CompletionPipeline {
      * @param deplacement l'offset du caret ;
      * @return la région porteuse ; `null` au niveau du document.
      */
-    private fun regionContenant(racine: NoeudArbre, deplacement: Int): NoeudArbre? {
-        var trouve: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.FUN || noeud.genre == KtNodeTypes.PROPERTY) {
-                trouve = noeud
+    private fun regionContenant(root: NodeTree, move: Int): NodeTree? {
+        var found: NodeTree? = null
+        fun walk(node: NodeTree) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.FUN || node.kind == KtNodeTypes.PROPERTY) {
+                found = node
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 }

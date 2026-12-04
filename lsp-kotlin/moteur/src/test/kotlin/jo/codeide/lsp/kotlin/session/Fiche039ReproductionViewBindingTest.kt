@@ -3,9 +3,9 @@ package jo.codeide.lsp.kotlin.session
 import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -29,7 +29,7 @@ class Fiche039ReproductionViewBindingTest {
 
     /** La racine temporaire du projet Android factice. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test. */
     private fun jarStdlib(): java.io.File =
@@ -40,7 +40,7 @@ class Fiche039ReproductionViewBindingTest {
 
     /** Sème src/main/java + res/layout + manifeste du paquet com.ex.app. */
     private fun semer(): Path {
-        val srcMain = racine.resolve("src/main")
+        val srcMain = root.resolve("src/main")
         Files.createDirectories(srcMain.resolve("java"))
         Files.createDirectories(srcMain.resolve("res/layout"))
         Files.writeString(
@@ -60,25 +60,25 @@ class Fiche039ReproductionViewBindingTest {
     }
 
     /** Session branchée sur le projet factice + stdlib (guichet attendu). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(jarStdlib()).mapIndexed { i, jar ->
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jar.path, "f039:$i:${jar.name}")
+            entries = listOf(jarStdlib()).mapIndexed { i, jar ->
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jar.path, "f039:$i:${jar.name}")
             },
-            racinesSources = listOf(semer().toAbsolutePath().toString()),
+            rootsSources = listOf(semer().toAbsolutePath().toString()),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 120) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 120) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -86,7 +86,7 @@ class Fiche039ReproductionViewBindingTest {
     }
 
     @Test
-    fun `viewbinding---propriete-typée,-completion-membre-du-groupe-K5`() {
+    fun `viewbinding---property-typée,-completion-member-of-groupe-K5`() {
         val session = session()
         val source =
             """
@@ -101,19 +101,19 @@ class Fiche039ReproductionViewBindingTest {
             }
             """.trimIndent()
         val uri = "file:///com/ex/app/MainActivity.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
 
         // La complétion membre du récepteur TYPAÉ (propriété du groupe
         // synthétique K5) offre root/textView/inflate/bind.
-        val apresBinding = source.indexOf("binding.textView") + "binding.".length
-        val propositions = session.completion(uri, apresBinding).map { it.libelle }
+        val afterBinding = source.indexOf("binding.textView") + "binding.".length
+        val proposals = session.completion(uri, afterBinding).map { it.label }
         assertTrue(
-            "root" in propositions,
-            "root doit s'offrir — obtenu : ${propositions.take(16)}",
+            "root" in proposals,
+            "root doit s'offrir — obtenu : ${proposals.take(16)}",
         )
-        assertTrue("textView" in propositions, "textView doit s'offrir (champ de l'@+id du layout)")
-        assertTrue("inflate" in propositions, "inflate doit s'offrir (membre du groupe K5)")
-        assertTrue("bind" in propositions, "bind doit s'offrir (membre du groupe K5)")
+        assertTrue("textView" in proposals, "textView doit s'offrir (champ de l'@+id du layout)")
+        assertTrue("inflate" in proposals, "inflate doit s'offrir (membre du groupe K5)")
+        assertTrue("bind" in proposals, "bind doit s'offrir (membre du groupe K5)")
         session.close()
     }
 }

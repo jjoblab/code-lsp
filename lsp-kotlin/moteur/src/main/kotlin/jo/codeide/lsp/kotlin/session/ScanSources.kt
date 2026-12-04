@@ -9,7 +9,7 @@
 // passe (complète ou partielle — l'univers des preuves, fiche 006/036).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.resolve.ContributionFichier
+import jo.codeide.lsp.kotlin.resolve.ContributionFile
 
 /**
  * Le résultat IMMUABLE d'un scan des racines sources (L1) : les déclarations
@@ -34,8 +34,8 @@ import jo.codeide.lsp.kotlin.resolve.ContributionFichier
  * fiable, les preuves d'absence se taisent).
  */
 internal class ScanSources internal constructor(
-    private val parNom: Map<String, DeclarationExterne>,
-    internal val contributions: List<ContributionFichier> = emptyList(),
+    private val perName: Map<String, DeclarationExterne>,
+    internal val contributions: List<ContributionFile> = emptyList(),
     internal val complet: Boolean = true,
 ) {
 
@@ -53,11 +53,11 @@ internal class ScanSources internal constructor(
      * l'URI de fichier ET la plage).
      */
     internal class DeclarationExterne(
-        internal val nom: String,
+        internal val name: String,
         internal val uri: String,
         internal val signature: String,
         internal val documentation: String?,
-        internal val plageNom: jo.codeide.lsp.kotlin.parse.kt.PlageTexte? = null,
+        internal val rangeName: jo.codeide.lsp.kotlin.parse.kt.RangeText? = null,
     )
 
     /**
@@ -67,8 +67,8 @@ internal class ScanSources internal constructor(
      * @return la première déclaration du scan portant ce nom ; `null` si le
      * scan n'en connaît aucune.
      */
-    internal fun declaration(nom: String): DeclarationExterne? {
-        return parNom[nom]
+    internal fun declaration(name: String): DeclarationExterne? {
+        return perName[name]
     }
 
     /**
@@ -82,9 +82,9 @@ internal class ScanSources internal constructor(
      */
     internal fun declarations(uriExclue: String? = null): List<DeclarationExterne> {
         return if (uriExclue == null) {
-            parNom.values.toList()
+            perName.values.toList()
         } else {
-            parNom.values.filter { it.uri != uriExclue }
+            perName.values.filter { it.uri != uriExclue }
         }
     }
 
@@ -96,7 +96,7 @@ internal class ScanSources internal constructor(
      * @param uriExclue l'URI à exclure ; `null` pour tout rendre ;
      * @return les contributions en ordre de marche — jamais `null`.
      */
-    internal fun contributionsHors(uriExclue: String?): List<ContributionFichier> {
+    internal fun contributionsOutside(uriExclue: String?): List<ContributionFile> {
         return if (uriExclue == null) contributions else contributions.filter { it.uri != uriExclue }
     }
 }

@@ -6,7 +6,7 @@
 // arrangée). Code NEUF jjoblab (clean-room).
 package jo.codeide.lsp.kotlin.api
 
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * La NATURE d'une proposition de complétion (étage 3 — ADR 0113) : la
@@ -14,19 +14,19 @@ import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
  * genre LSP `CompletionItemKind`) ET classement (le peseur de nature en
  * dépend, priorité par contexte).
  */
-public enum class NaturePropositionKotlin {
+public enum class NatureProposalKotlin {
 
     /** Une LOCALE du document (`val compte = 1`). */
     VARIABLE,
 
     /** Un PARAMÈTRE en attente (argument nommé `nom =` compris). */
-    PARAMETRE,
+    PARAMETER,
 
     /** Une PROPRIÉTÉ membre (`val nom`, champ JVM, dérivée de getter). */
-    PROPRIETE,
+    PROPERTY,
 
     /** Une FONCTION (`fun afficher`, méthode JVM, extension comprise). */
-    FONCTION,
+    FUNCTION,
 
     /** Une CONSTANTE d'enum (`ROUGE`). */
     ENUM,
@@ -41,10 +41,10 @@ public enum class NaturePropositionKotlin {
     ANNOTATION,
 
     /** Un PAQUET (`android.widget`). */
-    PAQUET,
+    PKG,
 
     /** Un MOT-CLÉ du langage (`class`, `return`). */
-    MOT_CLE,
+    WORD_KEY,
 }
 
 /**
@@ -74,12 +74,12 @@ public enum class NaturePropositionKotlin {
  * exige un import auto-éditable (`android.widget.TextView`) ; `null`
  * sinon.
  */
-public class PropositionKotlin(
-    public val libelle: String,
-    public val nature: NaturePropositionKotlin,
+public class ProposalKotlin(
+    public val label: String,
+    public val nature: NatureProposalKotlin,
     public val detail: String? = null,
-    public val texteInsertion: String? = null,
-    public val plageRemplacement: PlageTexte? = null,
+    public val textInsertion: String? = null,
+    public val rangeReplacement: RangeText? = null,
     public val fqcnImport: String? = null,
 )
 
@@ -90,13 +90,13 @@ public class PropositionKotlin(
  * contexte non prouvable retombe sur [NOM] ou rend une liste vide,
  * jamais une invention).
  */
-public enum class GenreContexteKotlin {
+public enum class KindContextKotlin {
 
     /** Complétion de MEMBRES : `recepteur.prefixe|` (récepteur typé). */
-    MEMBRE,
+    MEMBER,
 
     /** Complétion de NOM : identifiant en position d'expression/corps. */
-    NOM,
+    NAME,
 
     /** Contexte d'IMPORT : `import paquet.tape.prefixe|`. */
     IMPORT,
@@ -117,7 +117,7 @@ public enum class GenreContexteKotlin {
      * Attributs d'ANNOTATION : arguments d'une entrée d'annotation résolue
      * — contexte EXCLUSIF (fiche 043).
      */
-    ATTRIBUTS_ANNOTATION,
+    ATTRIBUTES_ANNOTATION,
 
     /**
      * Membres OUVRABLES des supertypes (V-D — KC-05, ADR 0126) : le caret
@@ -129,7 +129,7 @@ public enum class GenreContexteKotlin {
     OVERRIDE,
 
     /** Contexte non classé (repli honnête : liste vide). */
-    INCONNU,
+    UNKNOWN,
 }
 
 /**
@@ -144,13 +144,13 @@ public enum class GenreContexteKotlin {
  * @property totalDisponible le nombre RÉEL de candidats correspondants
  * AVANT plafond (l'honnêteté du trim).
  */
-public class ReponseCompletionKotlin(
-    public val genre: GenreContexteKotlin,
-    public val propositions: List<PropositionKotlin>,
-    public val totalDisponible: Int,
+public class ResponseCompletionKotlin(
+    public val kind: KindContextKotlin,
+    public val proposals: List<ProposalKotlin>,
+    public val totalAvailable: Int,
 ) {
 
     /** Vrai ssi la liste a été raccourcie par le plafond d'affichage. */
     public val tronquee: Boolean
-        get() = totalDisponible > propositions.size
+        get() = totalAvailable > proposals.size
 }

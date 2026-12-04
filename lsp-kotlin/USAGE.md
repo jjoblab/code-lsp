@@ -73,7 +73,7 @@ Machine à cinq états :
 
 Chaque mutation de document publie un **instantané immuable** et incrémente
 l'époque ; TOUTES les requêtes passent par le recalcul frais
-(`calculerFraiche` — rejeu borné à 3 relances) : **0 réponse périmée**, par
+(`computeFresh` — rejeu borné à 3 relances) : **0 réponse périmée**, par
 construction. `didSave` sans texte conserve l'époque (le texte n'a pas
 bougé).
 
@@ -90,7 +90,7 @@ bougé).
 
 Depuis l'étape « autonomie des serveurs » (refonte/autonomie-serveurs), le
 serveur est **autonome et complet** : une ligne de commande, un jar, des
-arguments — plus AUCUN montage lsp4j à écrire. Les autres modes suivent.
+arguments — plus NONE montage lsp4j à écrire. Les autres modes suivent.
 
 Trois modes :
 
@@ -138,9 +138,9 @@ Trois modes :
 
 1. **In-process (embarqué)** : construire le serveur et le brancher sur le
    câble lsp4j de l'hôte — c'est l'assemblage éprouvé par le harnais
-   `BoucleLocale` du cahier (deux lanceurs piped, allers-retours lsp4j
+   `LoopLocale` du cahier (deux lanceurs piped, allers-retours lsp4j
    authentiques). Le SPI du moteur vit en zone `api/`
-   (`ServiceMoteurLangageKotlin`, fiche 042).
+   (`KotlinLanguageEngineService`, fiche 042).
 2. **Pack langue** : le **descripteur de pack** (fiche 001) porte la
    version réelle et le drapeau pack ; le chargement passe par le
    `ChargeurMoteurKotlin` (fiche 001 — 3 comportements verrouillés par le
@@ -157,19 +157,19 @@ pack ; aucune propriété système n'est requise en service.
 
 L'hôte qui reçoit les rappels mémoire de SA plateforme (`onTrimMemory`
 côté Android) les TRADUIT en niveaux neutres et appelle
-`session.reduireMemoire(niveau)` :
+`session.reduireMemory(niveau)` :
 
 | Rappel plateforme (Android) | Niveau neutre |
 |---|---|
-| `TRIM_MEMORY_UI_HIDDEN` | `NiveauMemoireKotlin.UI_MASQUEE` |
-| `TRIM_MEMORY_RUNNING_MODERATE/LOW`, `TRIM_MEMORY_BACKGROUND` | `NiveauMemoireKotlin.FAIBLE` |
-| `TRIM_MEMORY_RUNNING_CRITICAL`, `TRIM_MEMORY_MODERATE` | `NiveauMemoireKotlin.CRITIQUE` |
-| `TRIM_MEMORY_COMPLETE`, `onLowMemory` | `NiveauMemoireKotlin.URGENT` |
+| `TRIM_MEMORY_UI_HIDDEN` | `LevelMemoryKotlin.UI_MASQUEE` |
+| `TRIM_MEMORY_RUNNING_MODERATE/LOW`, `TRIM_MEMORY_BACKGROUND` | `LevelMemoryKotlin.WEAK` |
+| `TRIM_MEMORY_RUNNING_CRITICAL`, `TRIM_MEMORY_MODERATE` | `LevelMemoryKotlin.CRITICAL` |
+| `TRIM_MEMORY_COMPLETE`, `onLowMemory` | `LevelMemoryKotlin.URGENT` |
 
 La réponse est TOUJOURS sûre : les caches de lecture paresseuse du
-classpath se vidangent dès `FAIBLE` (chaque cache porte son plafond
+classpath se vidangent dès `WEAK` (chaque cache porte son plafond
 d'octets estimés — vidange totale au plafond), les annuaires de
-complétion et les gels de classement dès `CRITIQUE` ; les documents
+complétion et les gels de classement dès `CRITICAL` ; les documents
 ouverts, l'époque copy-on-write et les index persistants ne partent
 JAMAIS — la justesse est intacte, seul le coût de relecture revient. Une
 session fermée ignore l'appel (no-op silencieux).

@@ -7,11 +7,11 @@
 // lecture interdite R9.1 — cette implémentation est écrite cahier en main.
 package jo.codeide.lsp.kotlin.resolve
 
-import jo.codeide.lsp.kotlin.api.NaturePropositionKotlin
-import jo.codeide.lsp.kotlin.index.VueAppelables
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.api.NatureProposalKotlin
+import jo.codeide.lsp.kotlin.index.ViewCallables
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import jo.codeide.lsp.kotlin.parse.kt.KtDirectiveImport
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
 
 /**
  * L'univers des preuves d'une requête de diagnostics sémantiques : le
@@ -46,25 +46,25 @@ import jo.codeide.lsp.kotlin.parse.kt.KtFichier
  * sélecteurs sur récepteurs de bibliothèque restent muets).
  */
 internal class UniversPreuves(
-    internal val arbre: KtFichier,
-    internal val paquet: String,
-    internal val modele: ModeleProjet,
-    internal val index: VueAppelables?,
-    internal val etatScan: EtatScan,
+    internal val tree: KtFile,
+    internal val pkg: String,
+    internal val model: ModelProject,
+    internal val index: ViewCallables?,
+    internal val stateScan: StateScan,
     internal val script: Boolean,
-    internal val vueJvm: VueJvmMembres? = null,
+    internal val viewJvm: ViewJvmMembers? = null,
 ) {
 
     /** Les imports du document (calculés une fois). */
-    private val imports: List<KtDirectiveImport> = arbre.imports()
+    private val imports: List<KtDirectiveImport> = tree.imports()
 
     /**
      * V-A — un IMPORT du document amorce-t-il ce segment racine (un FQCN
      * importé commence par `racine.`) ? La racine d'un tel chemin qualifié
      * est un nom de PAQUET, jamais un récepteur inconnu signalable.
      */
-    internal fun importAmorce(racine: String): Boolean =
-        imports.any { it.nomQualifie()?.startsWith("$racine.") == true }
+    internal fun importPrimer(root: String): Boolean =
+        imports.any { it.nameQualifie()?.startsWith("$root.") == true }
 
     /**
      * V-B — les EXTENSIONS de l'index applicables à un récepteur FQCN (le
@@ -81,16 +81,16 @@ internal class UniversPreuves(
      */
     internal fun extensionsApplicables(
         fqcn: String,
-        nom: String,
-    ): List<jo.codeide.lsp.kotlin.index.AppelableKotlin> {
+        name: String,
+    ): List<jo.codeide.lsp.kotlin.index.CallableKotlin> {
         if (index == null) return emptyList()
-        return recepteursExtension(fqcn).flatMap { recepteur ->
-            index.extensionsSur(recepteur).filter { it.nom == nom }
+        return receiversExtension(fqcn).flatMap { receiver ->
+            index.extensionsOn(receiver).filter { it.name == name }
         }
     }
 
     /** Le cache des CLÔTURES d'héritage par FQCN projet (vague 2c). */
-    private val clotures = HashMap<String, ClotureHeritage?>()
+    private val clotures = HashMap<String, ClotureInheritance?>()
 
     /**
      * La CLÔTURE D'HÉRITAGE d'un type du projet (vague 2c — fiches
@@ -101,10 +101,10 @@ internal class UniversPreuves(
      * @return la clôture (membres déclarés + hérités de la chaîne mixte
      * projet/classpath) ; `null` si ouverte.
      */
-    internal fun clotureDe(type: TypeProjet): ClotureHeritage? {
+    internal fun clotureOf(type: TypeProject): ClotureInheritance? {
         synchronized(clotures) {
             if (clotures.containsKey(type.fqcn)) return clotures[type.fqcn]
-            val cloture = Clotures.clotureDuType(this, type)
+            val cloture = Clotures.clotureOfType(this, type)
             clotures[type.fqcn] = cloture
             return cloture
         }
@@ -127,28 +127,28 @@ internal class UniversPreuves(
      * @param nomEcrit le nom écrit dans la clause (`Base`, `Activity`) ;
      * @return le maillon résolu (projet ou bibliothèque) ; `null` sinon.
      */
-    internal fun supertypeResolu(nomEcrit: String): TypeValeur? {
+    internal fun supertypeResolved(nameEcrit: String): TypeValue? {
         // 0. V-E — le nom écrit peut être un FQCN COMPLET (le supertype
         // INJECTÉ `android.os.Parcelable` de Parcelize, ou une clause
         // écrite qualifiée) : le modèle le porte par type(fqcn).
-        if ('.' in nomEcrit) {
-            modele.type(nomEcrit)?.let { return TypeValeur.Projet(it) }
-            return TypeValeur.Jvm(nomEcrit)
+        if ('.' in nameEcrit) {
+            model.type(nameEcrit)?.let { return TypeValue.Project(it) }
+            return TypeValue.Jvm(nameEcrit)
         }
         // 1. Le modèle du projet (package courant d'abord, unique ensuite).
-        modele.typeParNomSimple(nomEcrit, paquet)?.let { return TypeValeur.Projet(it) }
+        model.typePerNameSimple(nameEcrit, pkg)?.let { return TypeValue.Project(it) }
 
         // 2. Les imports EXACTS : le nom effectif (alias compris).
         for (directive in imports) {
-            if (directive.estJoker()) continue
-            if (directive.nomEffectifImport() != nomEcrit) continue
-            val chemin = directive.nomQualifie() ?: continue
-            modele.type(chemin)?.let { return TypeValeur.Projet(it) }
-            return TypeValeur.Jvm(chemin)
+            if (directive.isJoker()) continue
+            if (directive.nameEffectifImport() != nameEcrit) continue
+            val path = directive.nameQualifie() ?: continue
+            model.type(path)?.let { return TypeValue.Project(it) }
+            return TypeValue.Jvm(path)
         }
 
         // 3. Le catalogue KP8 (les types bien connus des paquets par défaut).
-        NOMS_FQCN_DEFAUT[nomEcrit]?.let { return TypeValeur.Jvm(it) }
+        NAMES_FQCN_DEFAUT[nameEcrit]?.let { return TypeValue.Jvm(it) }
         return null
     }
 
@@ -157,7 +157,7 @@ internal class UniversPreuves(
      */
     internal enum class Verdict {
         /** Le nom résout (une preuve de présence existe). */
-        RESOLU,
+        RESOLVED,
 
         /** La preuve d'absence est IMPOSSIBLE (univers ouvert — silence D3). */
         MUET,
@@ -172,13 +172,13 @@ internal class UniversPreuves(
      * @return `true` si les conditions sont réunies (guichet portant, scan
      * non partiel, aucun joker non énumérable).
      */
-    internal val nomsNusProuvables: Boolean
-        get() = index != null && etatScan != EtatScan.PARTIEL && !aUnJokerNonEnumerable
+    internal val namesNusProuvables: Boolean
+        get() = index != null && stateScan != StateScan.PARTIAL && !aUnJokerNonEnumerable
 
     /** Le document porte-t-il un import joker d'un package non énumérable ? */
     private val aUnJokerNonEnumerable: Boolean by lazy {
         imports.any { directive ->
-            directive.estJoker() && directive.nomQualifie()?.let { !estPackageProjet(it) } ?: false
+            directive.isJoker() && directive.nameQualifie()?.let { !isPackageProject(it) } ?: false
         }
     }
 
@@ -205,42 +205,42 @@ internal class UniversPreuves(
      * niveau du document).
      * @return le verdict (RESOLU / MUET / SIGNALABLE).
      */
-    internal fun resoudreNomNu(
-        nom: String,
-        nomsDeclares: Set<String>,
-        liaison: MarcheTypee.Liaison,
-        pile: PileThis = PileThis.VIDE,
+    internal fun resolveNameNu(
+        name: String,
+        namesDeclares: Set<String>,
+        link: MarcheTypee.Link,
+        stack: StackThis = StackThis.VIDE,
     ): Verdict {
         // 1. La garde du document : un nom DÉCLARÉ n'importe où n'est jamais
         //    signalé (fiche 017 — déclaration en cours de frappe comprise).
-        if (nom in nomsDeclares) return Verdict.RESOLU
+        if (name in namesDeclares) return Verdict.RESOLVED
 
         // 2. Les portées locales typées (paramètres, locales, membres) : la
         //    liaison rend le type écrit — sa simple existence résout (les
         //    composants DÉSTRUCTURÉS lient sans type — étage 3d, fiche 038).
-        if (liaison.estLie(nom)) return Verdict.RESOLU
+        if (link.isLie(name)) return Verdict.RESOLVED
 
         // 2-ter. Les MEMBRES HÉRITÉS des couches englobantes (vague 2c —
         //    ADR 0216 : `setContentView(…)` nu dans une classe qui étend
         //    `Activity` résout par la clôture de la chaîne).
-        if (pile.contientMembre(nom)) return Verdict.RESOLU
+        if (stack.containsMember(name)) return Verdict.RESOLVED
 
         // 3. Un type du projet en position d'expression (objet, accès
         //    statique : `Calculatrice.somme(…)`).
-        if (modele.typeParNomSimple(nom, paquet) != null) return Verdict.RESOLU
+        if (model.typePerNameSimple(name, pkg) != null) return Verdict.RESOLVED
 
         // 4. Les imports exacts : le nom effectif (alias compris) résout.
-        if (imports.any { it.nomEffectif() == nom }) return Verdict.RESOLU
+        if (imports.any { it.nameEffectif() == name }) return Verdict.RESOLVED
 
         // 5. Le package courant : appelables de premier niveau du projet.
-        if (modele.appelables(nom, paquet).isNotEmpty()) return Verdict.RESOLU
+        if (model.callables(name, pkg).isNotEmpty()) return Verdict.RESOLVED
 
         // 6. Les appelables du CLASSPATH visibles : package courant et
         //    paquets par DÉFAUT (voie 6 — ADR 0203 : la preuve exige la
         //    visibilité, la seule présence dans l'index ne suffit pas).
         if (index != null) {
-            if (index.topParNom(nom).any { it.paquet == paquet || it.paquet in PAQUETS_DEFAUT }) {
-                return Verdict.RESOLU
+            if (index.topPerName(name).any { it.pkg == pkg || it.pkg in PKGS_DEFAUT }) {
+                return Verdict.RESOLVED
             }
         }
 
@@ -250,7 +250,7 @@ internal class UniversPreuves(
         //    AUCUNE facade `*Kt` ne les porte — le décodeur @Metadata ne
         //    les verra JAMAIS, par conception D4) : le plancher documenté
         //    des appelables, miroir du catalogue KP8 pour les types.
-        if (nom in BUILTINS_REPUTES_MUETS) return Verdict.RESOLU
+        if (name in BUILTINS_REPUTES_MUETS) return Verdict.RESOLVED
 
         // 6-ter. Les CONVENTIONS DE SOURCES GÉNÉRÉES (vague 2e — fiche
         //    035 : la marche du scan EXCLUT `build` — ADR 0212 —, les
@@ -264,16 +264,16 @@ internal class UniversPreuves(
         //    LUE (le modèle projet la porte) RÉSOUT (généré réel >
         //    synthétique) ; la convention ne rend plus MUET qu'un nom
         //    dont la source générée reste INVISIBLE.
-        if (estNomGenere(nom) && modele.typeParNomSimple(nom, paquet) == null) {
+        if (isNameGenerated(name) && model.typePerNameSimple(name, pkg) == null) {
             return Verdict.MUET
         }
 
         // 7. Le catalogue KP8 : les types des paquets par défaut (positions
         //    de types ET d'expressions — un accès statique y est légal).
-        if (nom in CATALOGUE_TYPES_DEFAUT) return Verdict.RESOLU
+        if (name in CATALOG_TYPES_DEFAUT) return Verdict.RESOLVED
 
         // L'univers est-il seulement prouvable ?
-        return if (nomsNusProuvables && !script) Verdict.SIGNALABLE else Verdict.MUET
+        return if (namesNusProuvables && !script) Verdict.SIGNALABLE else Verdict.MUET
     }
 
     /**
@@ -285,8 +285,8 @@ internal class UniversPreuves(
      * preuve d'absence des sélecteurs (seuls les récepteurs PROJET sont
      * prouvables à cet étage).
      */
-    internal fun typeProjetEcrit(nom: String): TypeProjet? {
-        return modele.typeParNomSimple(nom, paquet)
+    internal fun typeProjectEcrit(name: String): TypeProject? {
+        return model.typePerNameSimple(name, pkg)
     }
 
     /**
@@ -302,52 +302,52 @@ internal class UniversPreuves(
      * ni un import, ni un type par défaut connu (récepteur non typable,
      * sélecteur muet — D3).
      */
-    internal fun resoudreTypeEcrit(nomEcrit: String?): TypeValeur? {
-        if (nomEcrit == null) return null
-        val nom = nomEcrit.trim()
+    internal fun resolveTypeEcrit(nameEcrit: String?): TypeValue? {
+        if (nameEcrit == null) return null
+        val name = nameEcrit.trim()
             .removeSuffix("?")
             .substringBefore('<')
             .trim()
-        if (nom.isEmpty()) return null
+        if (name.isEmpty()) return null
 
         // V-B — les ARGUMENTS DE TYPE écrits (`List<Client>`, `Map<K, V>`)
         // : portés par le type rendu (la matière de la substitution des
         // paramètres de type — SPECIFICATION-TYPES.md). Imbrication
         // tolérée par PROFONDEUR de chevrons (`Map<String, List<Int>>`).
-        val arguments = argumentsDeTypeEcrits(nomEcrit.trim())
+        val arguments = argumentsOfTypeEcrits(nameEcrit.trim())
 
         // Un nom QUALIFIÉ (round-trip de la liaison typée — `kotlin.String`
         // rendu par l'initialisateur d'une propriété ; type écrit QUALIFIÉ
         // `Aquarium.Bac` — vague 2c, fiche 029) : FQCN direct du modèle,
         // puis le CHEMIN de segments (projet imbriqué, import + `$`
         // classpath, classe de packages), puis le FQCN brut en repli muet.
-        if ('.' in nom) {
-            modele.type(nom)?.let { return TypeValeur.Projet(it) }
-            val segments = nom.split('.')
+        if ('.' in name) {
+            model.type(name)?.let { return TypeValue.Project(it) }
+            val segments = name.split('.')
             if (segments.size > 1 && segments.all { it.isNotEmpty() }) {
-                cheminClasse(segments)?.let { chemin ->
-                    modele.type(chemin)?.let { return TypeValeur.Projet(it) }
-                    return TypeValeur.Jvm(chemin, arguments)
+                pathClass(segments)?.let { path ->
+                    model.type(path)?.let { return TypeValue.Project(it) }
+                    return TypeValue.Jvm(path, arguments)
                 }
             }
-            return TypeValeur.Jvm(nom, arguments)
+            return TypeValue.Jvm(name, arguments)
         }
 
         // Le PROJET d'abord (même nom simple, même package ou unique).
-        modele.typeParNomSimple(nom, paquet)?.let { return TypeValeur.Projet(it) }
+        model.typePerNameSimple(name, pkg)?.let { return TypeValue.Project(it) }
 
         // Les imports EXACTS : le FQCN écrit — un type DU PROJET sous ce
         // FQCN y prime (l'import d'un type projet est légal).
         for (directive in imports) {
-            if (directive.estJoker()) continue
-            val chemin = directive.nomQualifie() ?: continue
-            if (chemin.substringAfterLast('.') != nom && directive.alias() != nom) continue
-            modele.type(chemin)?.let { return TypeValeur.Projet(it) }
-            return TypeValeur.Jvm(chemin, arguments)
+            if (directive.isJoker()) continue
+            val path = directive.nameQualifie() ?: continue
+            if (path.substringAfterLast('.') != name && directive.alias() != name) continue
+            model.type(path)?.let { return TypeValue.Project(it) }
+            return TypeValue.Jvm(path, arguments)
         }
 
         // Le catalogue KP8 : les types bien connus des paquets par défaut.
-        NOMS_FQCN_DEFAUT[nom]?.let { return TypeValeur.Jvm(it, arguments) }
+        NAMES_FQCN_DEFAUT[name]?.let { return TypeValue.Jvm(it, arguments) }
         return null
     }
 
@@ -358,33 +358,33 @@ internal class UniversPreuves(
      * chevrons, `*` et `out`/`in` conservés tels quels (jamais une
      * inférence — les textes servent la substitution, D3 aux frontières).
      */
-    private fun argumentsDeTypeEcrits(nomEcrit: String): List<String> {
-        val ouverture = nomEcrit.indexOf('<')
-        if (ouverture < 0 || !nomEcrit.endsWith(">")) return emptyList()
-        val corps = nomEcrit.substring(ouverture + 1, nomEcrit.length - 1)
+    private fun argumentsOfTypeEcrits(nameEcrit: String): List<String> {
+        val opening = nameEcrit.indexOf('<')
+        if (opening < 0 || !nameEcrit.endsWith(">")) return emptyList()
+        val body = nameEcrit.substring(opening + 1, nameEcrit.length - 1)
         val arguments = mutableListOf<String>()
-        val courant = StringBuilder()
-        var profondeur = 0
-        for (c in corps) {
+        val current = StringBuilder()
+        var depth = 0
+        for (c in body) {
             when {
                 c == '<' -> {
-                    profondeur++
-                    courant.append(c)
+                    depth++
+                    current.append(c)
                 }
                 c == '>' -> {
-                    if (profondeur == 0) return emptyList() // chevron déséquilibré : rien.
-                    profondeur--
-                    courant.append(c)
+                    if (depth == 0) return emptyList() // chevron déséquilibré : rien.
+                    depth--
+                    current.append(c)
                 }
-                c == ',' && profondeur == 0 -> {
-                    arguments.add(courant.toString().trim())
-                    courant.setLength(0)
+                c == ',' && depth == 0 -> {
+                    arguments.add(current.toString().trim())
+                    current.setLength(0)
                 }
-                else -> courant.append(c)
+                else -> current.append(c)
             }
         }
-        if (profondeur != 0) return emptyList()
-        arguments.add(courant.toString().trim())
+        if (depth != 0) return emptyList()
+        arguments.add(current.toString().trim())
         return arguments.filter { it.isNotEmpty() }
     }
 
@@ -393,24 +393,24 @@ internal class UniversPreuves(
      * la forme paresseuse de la fiche 017, consultée par le typage de
      * l'implicite `it`) ?
      */
-    internal fun possedeNomDeclare(nom: String): Boolean {
-        val declares = nomsDeclaresDuDocument
-        return nom in declares
+    internal fun possedeNameDeclare(name: String): Boolean {
+        val declares = namesDeclaresOfDocument
+        return name in declares
     }
 
     /** Les noms DÉCLARÉS du document (paresseux — garde de l'implicit `it`). */
-    private val nomsDeclaresDuDocument: Set<String> by lazy {
-        val noms = mutableSetOf<String>()
-        fun collecter(noeud: jo.codeide.lsp.kotlin.parse.NoeudArbre) {
-            if (noeud.genre in GENRES_DECLARATION) {
-                noeud.jetonsPropres
-                    .firstOrNull { it.genre == org.jetbrains.kotlin.kmp.lexer.KtTokens.IDENTIFIER }
-                    ?.texte?.let { noms.add(it) }
+    private val namesDeclaresOfDocument: Set<String> by lazy {
+        val names = mutableSetOf<String>()
+        fun collect(node: jo.codeide.lsp.kotlin.parse.NodeTree) {
+            if (node.kind in KINDS_DECLARATION) {
+                node.tokensPropres
+                    .firstOrNull { it.kind == org.jetbrains.kotlin.kmp.lexer.KtTokens.IDENTIFIER }
+                    ?.text?.let { names.add(it) }
             }
-            noeud.enfants.forEach(::collecter)
+            node.children.forEach(::collect)
         }
-        collecter(arbre.noeud)
-        noms
+        collect(tree.node)
+        names
     }
 
     /**
@@ -424,25 +424,25 @@ internal class UniversPreuves(
      * @return RESOLU (projet/import/défaut/alias/hérité), MUET (univers
      * ouvert) ou SIGNALABLE (type introuvable partout).
      */
-    internal fun resoudreNomType(nom: String, pile: PileThis = PileThis.VIDE): Verdict {
+    internal fun resolveNameType(name: String, stack: StackThis = StackThis.VIDE): Verdict {
         // Le projet (document primé, package courant, nom globalement unique).
-        if (modele.typeParNomSimple(nom, paquet) != null) return Verdict.RESOLU
+        if (model.typePerNameSimple(name, pkg) != null) return Verdict.RESOLVED
 
         // Les imports exacts : le nom effectif (alias compris) résout.
-        if (imports.any { it.nomEffectif() == nom }) return Verdict.RESOLU
+        if (imports.any { it.nameEffectif() == name }) return Verdict.RESOLVED
 
         // Les IMBRIQUÉS des couches englobantes (vague 2c — fiche 028 :
         // la clôture porte les imbriquées des supertypes).
-        if (pile.contientMembre(nom)) return Verdict.RESOLU
+        if (stack.containsMember(name)) return Verdict.RESOLVED
 
         // Le catalogue KP8 (types des paquets par défaut).
-        if (nom in CATALOGUE_TYPES_DEFAUT) return Verdict.RESOLU
+        if (name in CATALOG_TYPES_DEFAUT) return Verdict.RESOLVED
 
         // Les TYPEALIAS du classpath visibles : paquets par défaut et
         // package courant (kotlin.collections.ArrayList et compagnie).
         if (index != null) {
-            if (index.aliasTopParNom(nom).any { it.paquet == paquet || it.paquet in PAQUETS_DEFAUT }) {
-                return Verdict.RESOLU
+            if (index.aliasTopPerName(name).any { it.pkg == pkg || it.pkg in PKGS_DEFAUT }) {
+                return Verdict.RESOLVED
             }
         }
 
@@ -453,11 +453,11 @@ internal class UniversPreuves(
         // dédié post-build LIT `build/generated` : un type généré dont la
         // SOURCE est LUE résout ; la convention ne rend muet qu'un nom
         // généré à la source invisible.
-        if (estNomGenere(nom) && modele.typeParNomSimple(nom, paquet) == null) {
+        if (isNameGenerated(name) && model.typePerNameSimple(name, pkg) == null) {
             return Verdict.MUET
         }
 
-        return if (nomsNusProuvables) Verdict.SIGNALABLE else Verdict.MUET
+        return if (namesNusProuvables) Verdict.SIGNALABLE else Verdict.MUET
     }
 
     /**
@@ -488,73 +488,73 @@ internal class UniversPreuves(
      * héritage écrit, enum, extensions non résolues, chaîne illisible) ou
      * SIGNALABLE (ABSENCE PROUVÉE — émission).
      */
-    internal fun verifierSelecteur(recepteur: TypeValeur, nom: String, pile: PileThis = PileThis.VIDE): Verdict {
-        if (recepteur is TypeValeur.Projet) {
-            return verifierSelecteurProjet(recepteur.type, nom, pile)
+    internal fun verifySelector(receiver: TypeValue, name: String, stack: StackThis = StackThis.VIDE): Verdict {
+        if (receiver is TypeValue.Project) {
+            return verifySelectorProject(receiver.type, name, stack)
         }
-        val fqcn = (recepteur as TypeValeur.Jvm).fqcn
+        val fqcn = (receiver as TypeValue.Jvm).fqcn
 
         // Les types mappés NUMÉRIQUES : leurs membres Kotlin (plus, inv…)
         // ne vivent pas dans le bytecode des classes encadrantes — muets.
         if (fqcn in MAPPES_NON_FIABLES) return Verdict.MUET
 
         // Scan partiel ou extensions non résolues : univers ouvert (D3).
-        if (etatScan == EtatScan.PARTIEL) return Verdict.MUET
-        if (modele.extensionsNonResolues) return Verdict.MUET
+        if (stateScan == StateScan.PARTIAL) return Verdict.MUET
+        if (model.extensionsNonResolved) return Verdict.MUET
 
         // La vue JVM : le jeu complet de la chaîne (déclarés + dérivés +
         // implicites) — guichet muet ou maillon manquant = silence ; les
         // IMBRIQUÉES `$` du récepteur résolvent aussi (vague 2c — fiche
         // 028 : `Peinture.Capitaine.ROND` traverse `Peinture$Capitaine`).
-        val jeu = vueJvm?.jeuComplet(MAPPES_JVM[fqcn] ?: fqcn) ?: return Verdict.MUET
-        if (jeu.contient(nom)) return Verdict.RESOLU
+        val set = viewJvm?.setComplet(MAPPES_JVM[fqcn] ?: fqcn) ?: return Verdict.MUET
+        if (set.contains(name)) return Verdict.RESOLVED
         // Les PROPRIÉTÉS BUILTINS des collections (étage 3 vague 3d —
         // fiche 038 : `entries`/`keys`/`values` de kotlin.collections.Map
         // vivent dans les accesseurs entrySet()/keySet()/values() du
         // maillon binaire — la convention des builtins Kotlin, pas une
         // dérivation générique).
-        BUILTINS_PROPRIETES[MAPPES_JVM[fqcn] ?: fqcn]?.forEach { (nomJvm, nomKotlin) ->
-            if (nomKotlin == nom && jeu.contient(nomJvm)) return Verdict.RESOLU
+        BUILTINS_PROPERTIES[MAPPES_JVM[fqcn] ?: fqcn]?.forEach { (nameJvm, nameKotlin) ->
+            if (nameKotlin == name && set.contains(nameJvm)) return Verdict.RESOLVED
         }
-        if (vueJvm.possedeImbrique(MAPPES_JVM[fqcn] ?: fqcn, nom)) return Verdict.RESOLU
+        if (viewJvm.possedeNested(MAPPES_JVM[fqcn] ?: fqcn, name)) return Verdict.RESOLVED
 
         // Les implicites de Any/Object (le socle commun de tout récepteur).
-        if (nom in MEMBRES_IMPLICITS) return Verdict.RESOLU
+        if (name in MEMBERS_IMPLICITS) return Verdict.RESOLVED
 
         // Le COMPAGNON du classpath (vague 2d — fiche 024 : `Regex.escape`
         // vit sur `kotlin.text.Regex$Companion`) : l'entrée compagnon
         // PRÉSENTE et LISIBLE rend ses noms (la classe est close, l'absence
         // y reste prouvable) ; PRÉSENTE mais ILLISIBLE = univers ouvert.
-        val compagnon = vueJvm?.compagnonDe(fqcn)
+        val compagnon = viewJvm?.compagnonOf(fqcn)
         if (compagnon != null) {
             if (compagnon.illisible) return Verdict.MUET
-            if (nom in compagnon.noms) return Verdict.RESOLU
+            if (name in compagnon.names) return Verdict.RESOLVED
         }
 
-        return verdictExtensions(fqcn, nom)
+        return verdictExtensions(fqcn, name)
     }
 
     /** La suite des EXTENSIONS du verdict classpath (récepteur FQCN Kotlin). */
-    private fun verdictExtensions(fqcn: String, nom: String): Verdict {
+    private fun verdictExtensions(fqcn: String, name: String): Verdict {
         if (index == null) return Verdict.MUET
         // Les extensions sur le récepteur EXACT puis sur toute sa CHAÎNE de
         // supertypes (vague 2d — fiche 033 : `collect` sur `SharedFlow` vit
         // sur le maillon DISTANCIÉ `Flow`) — les maillons lus du bytecode
         // portent des noms JVM, les clés de l'index des noms KOTLIN : le
         // miroir inverse des types MAPPÉS est consulté aussi.
-        if (recepteursExtension(fqcn).any { recepteur ->
-                index.extensionsSur(recepteur).any { it.nom == nom }
+        if (receiversExtension(fqcn).any { receiver ->
+                index.extensionsOn(receiver).any { it.name == name }
             }
         ) {
-            return Verdict.RESOLU
+            return Verdict.RESOLVED
         }
         // Les extensions GÉNÉRIQUES (`<T> T.…`) atteignent TOUT récepteur —
         // leur présence MUET la preuve (fiche 026 : let/also/apply/run…).
-        if (index.topParNom(nom).any { it.recepteur == null && it.genre == jo.codeide.lsp.kotlin.index.GenreAppelable.FONCTION }) {
+        if (index.topPerName(name).any { it.receiver == null && it.kind == jo.codeide.lsp.kotlin.index.KindCallable.FUNCTION }) {
             return Verdict.MUET
         }
         // Les extensions de `kotlin.Any` atteignent tout récepteur.
-        if (index.extensionsSur("kotlin.Any").any { it.nom == nom }) return Verdict.MUET
+        if (index.extensionsOn("kotlin.Any").any { it.name == name }) return Verdict.MUET
         return Verdict.SIGNALABLE
     }
 
@@ -565,23 +565,23 @@ internal class UniversPreuves(
      * mappés) ; liste vide si la chaîne ne se lit pas (le jeu complet a
      * déjà fait foi — appelée après lui, jamais seule).
      */
-    private fun recepteursExtension(fqcn: String): List<String> {
-        val recepteurs = LinkedHashSet<String>()
-        recepteurs.add(fqcn)
+    private fun receiversExtension(fqcn: String): List<String> {
+        val receivers = LinkedHashSet<String>()
+        receivers.add(fqcn)
         // V-B — la chaîne se lit du nom MAPPÉ JVM (java.util.List → sa
         // hiérarchie), du nom KOTLIN lui-même (kotlin.collections.List →
         // les interfaces du stdlib) ET de la HIÉRARCHIE DES INTÉGRÉES
         // (HIERARCHIE_BUILTINS — les facades sans class-file, D4) ; les
         // maillons lus portent des noms JVM, le miroir KOTLIN des types
         // mappés est consulté aussi.
-        val maillons = vueJvm?.chainesDe(MAPPES_JVM[fqcn] ?: fqcn).orEmpty() +
-            vueJvm?.chainesDe(fqcn).orEmpty() +
-            HIERARCHIE_BUILTINS[fqcn].orEmpty()
+        val maillons = viewJvm?.chainsOf(MAPPES_JVM[fqcn] ?: fqcn).orEmpty() +
+            viewJvm?.chainsOf(fqcn).orEmpty() +
+            HIERARCHY_BUILTINS[fqcn].orEmpty()
         for (maillon in maillons) {
-            recepteurs.add(maillon)
-            MAPPES_JVM_INVERSE[maillon]?.let { recepteurs.add(it) }
+            receivers.add(maillon)
+            MAPPES_JVM_INVERSE[maillon]?.let { receivers.add(it) }
         }
-        return recepteurs.toList()
+        return receivers.toList()
     }
 
     /**
@@ -596,59 +596,59 @@ internal class UniversPreuves(
      * @return RESOLU (membre/extension connu), MUET (univers ouvert) ou
      * SIGNALABLE (ABSENCE PROUVÉE — émission).
      */
-    internal fun verifierSelecteurProjet(recepteur: TypeProjet, nom: String, pile: PileThis = PileThis.VIDE): Verdict {
+    internal fun verifySelectorProject(receiver: TypeProject, name: String, stack: StackThis = StackThis.VIDE): Verdict {
         // Scan partiel : le modèle du projet n'est pas complet.
-        if (etatScan == EtatScan.PARTIEL) return Verdict.MUET
+        if (stateScan == StateScan.PARTIAL) return Verdict.MUET
 
         // Les membres SOUS-REPORTÉS (vague 2f — fiche 047 : `BuildConfig`)
         // : le jeu n'est PAS complet, l'absence ne se prouve JAMAIS.
-        if (recepteur.membresSousRapportes) return Verdict.MUET
+        if (receiver.membersSubRapportes) return Verdict.MUET
 
         // Une extension à récepteur NON résolu (alias, qualifié) pourrait
         // viser CE récepteur : l'univers est ouvert.
-        if (modele.extensionsNonResolues) return Verdict.MUET
+        if (model.extensionsNonResolved) return Verdict.MUET
 
         // Le jeu de membres : DÉCLARÉS seuls sans clause écrite (le socle
         // 2a — absence-fiable), CLÔTURE complète avec une clause écrite
         // dont la chaîne se ferme (vague 2c) — MUET si la chaîne est
         // ouverte (enum, supertype introuvable, maillon illisible).
-        val cloture: ClotureHeritage? =
-            if (recepteur.absenceFiable) {
-                ClotureHeritage(
-                    recepteur.membres.associate { m -> m.nom to MembreHerite(m.nom, genreHerite(m.genre), m.typeRetourNomme, null, null, recepteur.fqcn) },
+        val cloture: ClotureInheritance? =
+            if (receiver.absenceFiable) {
+                ClotureInheritance(
+                    receiver.members.associate { m -> m.name to MemberInherited(m.name, kindInherited(m.kind), m.typeResultNomme, null, null, receiver.fqcn) },
                 )
             } else {
-                clotureDe(recepteur)
+                clotureOf(receiver)
             }
         if (cloture == null) return Verdict.MUET
-        if (cloture.contient(nom)) return Verdict.RESOLU
+        if (cloture.contains(name)) return Verdict.RESOLVED
 
         // Les implicites de Any/Object (le socle commun de tout récepteur).
-        if (nom in MEMBRES_IMPLICITS) return Verdict.RESOLU
+        if (name in MEMBERS_IMPLICITS) return Verdict.RESOLVED
 
         // Les membres du COMPAGNON du type (vague 2d — fiche 024 :
         // `Boite.creer()` appelle le membre du compagnon par le NOM de la
         // classe) — portée STATIQUE du conteneur, énumérable : l'absence
         // d'un autre nom reste PROUVABLE (garde D3 de la fiche).
-        if (recepteur.membresCompagnon.any { it.nom == nom }) return Verdict.RESOLU
+        if (receiver.membersCompagnon.any { it.name == name }) return Verdict.RESOLVED
 
         // Les extensions du PROJET sur ce récepteur (résolues par FQCN à
         // l'assemblage du modèle — deuxième passe).
-        if (modele.extensionsSur(recepteur.fqcn).any { it.nom == nom }) return Verdict.RESOLU
+        if (model.extensionsOn(receiver.fqcn).any { it.name == name }) return Verdict.RESOLVED
 
         // Les extensions du CLASSPATH sur ce FQCN (l'index porte).
         if (index != null) {
-            if (index.extensionsSur(recepteur.fqcn).any { it.nom == nom }) return Verdict.RESOLU
+            if (index.extensionsOn(receiver.fqcn).any { it.name == name }) return Verdict.RESOLVED
 
             // Les extensions GÉNÉRIQUES (`<T> T.…`) sont indexées SANS
             // récepteur de classe : elles atteignent TOUT récepteur — leur
             // présence MUET la preuve (fiche 026 : let/also/apply/run…).
-            if (index.topParNom(nom).any { it.recepteur == null && it.genre == jo.codeide.lsp.kotlin.index.GenreAppelable.FONCTION }) {
+            if (index.topPerName(name).any { it.receiver == null && it.kind == jo.codeide.lsp.kotlin.index.KindCallable.FUNCTION }) {
                 return Verdict.MUET
             }
 
             // Les extensions de `kotlin.Any` atteignent tout récepteur.
-            if (index.extensionsSur("kotlin.Any").any { it.nom == nom }) return Verdict.MUET
+            if (index.extensionsOn("kotlin.Any").any { it.name == name }) return Verdict.MUET
         }
 
         // Les MEMBER-EXTENSIONS des couches de la pile (étage 3 vague 3d
@@ -657,14 +657,14 @@ internal class UniversPreuves(
         // prêté par la lambda `PorteeMaison.() -> Unit`) : un membre
         // DÉCLARÉ d'une couche PROJET dont le RÉCEPTEUR ÉCRIT résout au
         // type du sélecteur.
-        for (couche in pile.typesDesCouches) {
-            val typeCouche = couche as? TypeValeur.Projet ?: continue
-            for (membre in typeCouche.type.membres) {
-                if (membre.nom != nom) continue
-                val recepteurEcrit = membre.recepteurNomme ?: continue
-                val typeEcrit = resoudreTypeEcrit(recepteurEcrit)
-                if (typeEcrit is TypeValeur.Projet && typeEcrit.type.fqcn == recepteur.fqcn) {
-                    return Verdict.RESOLU
+        for (layer in stack.typesSomeCouches) {
+            val typeLayer = layer as? TypeValue.Project ?: continue
+            for (member in typeLayer.type.members) {
+                if (member.name != name) continue
+                val receiverEcrit = member.receiverNomme ?: continue
+                val typeEcrit = resolveTypeEcrit(receiverEcrit)
+                if (typeEcrit is TypeValue.Project && typeEcrit.type.fqcn == receiver.fqcn) {
+                    return Verdict.RESOLVED
                 }
             }
         }
@@ -684,9 +684,9 @@ internal class UniversPreuves(
      * @param typeNomme le nom ÉCRIT du type (`Boite`, `String`) ;
      * @return le type du projet ; `null` si le nom n'en désigne aucun.
      */
-    internal fun typeProjetDuNomEcrit(typeNomme: String?): TypeProjet? {
+    internal fun typeProjectOfNameEcrit(typeNomme: String?): TypeProject? {
         if (typeNomme == null) return null
-        return modele.typeParNomSimple(typeNomme, paquet)
+        return model.typePerNameSimple(typeNomme, pkg)
     }
 
     /**
@@ -702,56 +702,56 @@ internal class UniversPreuves(
      * @param recepteur le type du récepteur (projet ou classpath) ;
      * @return les libellés proposés (noms nus) ; liste vide si rien.
      */
-    internal fun propositionsMembres(recepteur: TypeValeur): List<String> {
-        val propositions = LinkedHashSet<String>()
-        if (recepteur is TypeValeur.Projet) {
+    internal fun proposalsMembers(receiver: TypeValue): List<String> {
+        val proposals = LinkedHashSet<String>()
+        if (receiver is TypeValue.Project) {
             // La clôture d'abord : les DÉCLARÉS puis les HÉRITÉS de la
             // chaîne mixte (vague 2c) — une chaîne ouverte retombe sur les
             // déclarés seuls (honnête, jamais faux).
-            val cloture = if (recepteur.type.absenceFiable) null else clotureDe(recepteur.type)
+            val cloture = if (receiver.type.absenceFiable) null else clotureOf(receiver.type)
             if (cloture != null) {
-                propositions.addAll(cloture.membres.keys)
+                proposals.addAll(cloture.members.keys)
             } else {
-                for (membre in recepteur.type.membres) {
-                    propositions.add(membre.nom)
+                for (member in receiver.type.members) {
+                    proposals.add(member.name)
                 }
             }
-            if (recepteur.type.genre == GenreTypeProjet.ENUM) {
-                propositions.addAll(recepteur.type.entreesEnum)
+            if (receiver.type.kind == KindTypeProject.ENUM) {
+                proposals.addAll(receiver.type.entriesEnum)
             }
-            propositions.addAll(MEMBRES_IMPLICITS)
+            proposals.addAll(MEMBERS_IMPLICITS)
             // Les membres du COMPAGNON (vague 2d — fiche 024 : `Boite.`
             // propose `creer` — la portée STATIQUE du conteneur).
-            for (membre in recepteur.type.membresCompagnon) {
-                propositions.add(membre.nom)
+            for (member in receiver.type.membersCompagnon) {
+                proposals.add(member.name)
             }
-            for (extension in modele.extensionsSur(recepteur.type.fqcn)) {
-                propositions.add(extension.nom)
+            for (extension in model.extensionsOn(receiver.type.fqcn)) {
+                proposals.add(extension.name)
             }
             if (index != null) {
-                for (extension in index.extensionsSur(recepteur.type.fqcn)) {
-                    propositions.add(extension.nom)
+                for (extension in index.extensionsOn(receiver.type.fqcn)) {
+                    proposals.add(extension.name)
                 }
             }
-            return propositions.toList()
+            return proposals.toList()
         }
-        val fqcn = (recepteur as TypeValeur.Jvm).fqcn
+        val fqcn = (receiver as TypeValue.Jvm).fqcn
         // Le jeu JVM complet de la chaîne (déclarés + dérivés + implicites)
         // — une chaîne illisible rend la complétion VIDE d'entrées (les
         // EXTENSIONS de l'index se proposent encore, D3) ; les IMBRIQUÉES
         // `$` s'offrent aussi (vague 2c).
-        vueJvm?.jeuComplet(MAPPES_JVM[fqcn] ?: fqcn)?.let { propositions.addAll(it.noms) }
-        vueJvm?.let { propositions.addAll(it.imbriquesDe(MAPPES_JVM[fqcn] ?: fqcn)) }
-        propositions.addAll(MEMBRES_IMPLICITS)
+        viewJvm?.setComplet(MAPPES_JVM[fqcn] ?: fqcn)?.let { proposals.addAll(it.names) }
+        viewJvm?.let { proposals.addAll(it.imbriquesOf(MAPPES_JVM[fqcn] ?: fqcn)) }
+        proposals.addAll(MEMBERS_IMPLICITS)
         // Les membres du COMPAGNON du classpath (vague 2d — fiche 024 :
         // `Regex.` propose `escape`) — l'illisible ne propose RIEN (D3).
-        vueJvm?.compagnonDe(fqcn)?.takeIf { !it.illisible }?.let { propositions.addAll(it.noms) }
+        viewJvm?.compagnonOf(fqcn)?.takeIf { !it.illisible }?.let { proposals.addAll(it.names) }
         if (index != null) {
-            for (extension in index.extensionsSur(fqcn)) {
-                propositions.add(extension.nom)
+            for (extension in index.extensionsOn(fqcn)) {
+                proposals.add(extension.name)
             }
         }
-        return propositions.toList()
+        return proposals.toList()
     }
 
     /**
@@ -766,110 +766,110 @@ internal class UniversPreuves(
      * @param recepteur le type du récepteur (projet ou classpath) ;
      * @return les propositions détaillées ; liste vide si rien.
      */
-    internal fun propositionsMembresDetaillees(recepteur: TypeValeur): List<PropositionDetaillee> {
-        val propositions = LinkedHashMap<String, PropositionDetaillee>()
+    internal fun proposalsMembersDetaillees(receiver: TypeValue): List<ProposalDetaillee> {
+        val proposals = LinkedHashMap<String, ProposalDetaillee>()
 
-        fun poser(nom: String, nature: NaturePropositionKotlin, detail: String? = null) {
-            if (nom.isNotEmpty() && nom !in propositions) {
-                propositions[nom] = PropositionDetaillee(nom, nature, detail)
+        fun place(name: String, nature: NatureProposalKotlin, detail: String? = null) {
+            if (name.isNotEmpty() && name !in proposals) {
+                proposals[name] = ProposalDetaillee(name, nature, detail)
             }
         }
 
-        fun poserMembreProjet(membre: MembreProjet) {
-            when (membre.genre) {
-                GenreMembreProjet.FONCTION -> poser(membre.nom, NaturePropositionKotlin.FONCTION)
-                GenreMembreProjet.PROPRIETE ->
-                    poser(membre.nom, NaturePropositionKotlin.PROPRIETE, membre.typeRetourNomme)
-                GenreMembreProjet.TYPE_IMBRIQUE -> poser(membre.nom, NaturePropositionKotlin.CLASSE)
+        fun placeMemberProject(member: MemberProject) {
+            when (member.kind) {
+                KindMemberProject.FUNCTION -> place(member.name, NatureProposalKotlin.FUNCTION)
+                KindMemberProject.PROPERTY ->
+                    place(member.name, NatureProposalKotlin.PROPERTY, member.typeResultNomme)
+                KindMemberProject.TYPE_NESTED -> place(member.name, NatureProposalKotlin.CLASSE)
             }
         }
 
-        if (recepteur is TypeValeur.Projet) {
+        if (receiver is TypeValue.Project) {
             // La clôture d'abord : les DÉCLARÉS puis les HÉRITÉS de la
             // chaîne mixte — une chaîne ouverte retombe sur les déclarés
             // seuls (miroir exact de propositionsMembres).
-            val cloture = if (recepteur.type.absenceFiable) null else clotureDe(recepteur.type)
+            val cloture = if (receiver.type.absenceFiable) null else clotureOf(receiver.type)
             if (cloture != null) {
-                for ((nom, membre) in cloture.membres) {
-                    when (membre.genre) {
-                        GenreMembreHerite.FONCTION -> poser(nom, NaturePropositionKotlin.FONCTION)
-                        GenreMembreHerite.PROPRIETE ->
-                            poser(nom, NaturePropositionKotlin.PROPRIETE, membre.typeEcrit)
-                        GenreMembreHerite.TYPE_IMBRIQUE -> poser(nom, NaturePropositionKotlin.CLASSE)
+                for ((name, member) in cloture.members) {
+                    when (member.kind) {
+                        KindMemberInherited.FUNCTION -> place(name, NatureProposalKotlin.FUNCTION)
+                        KindMemberInherited.PROPERTY ->
+                            place(name, NatureProposalKotlin.PROPERTY, member.typeEcrit)
+                        KindMemberInherited.TYPE_NESTED -> place(name, NatureProposalKotlin.CLASSE)
                     }
                 }
             } else {
-                for (membre in recepteur.type.membres) poserMembreProjet(membre)
+                for (member in receiver.type.members) placeMemberProject(member)
             }
-            if (recepteur.type.genre == GenreTypeProjet.ENUM) {
-                for (entree in recepteur.type.entreesEnum) {
-                    poser(entree, NaturePropositionKotlin.ENUM, recepteur.type.nomSimple)
+            if (receiver.type.kind == KindTypeProject.ENUM) {
+                for (entry in receiver.type.entriesEnum) {
+                    place(entry, NatureProposalKotlin.ENUM, receiver.type.nameSimple)
                 }
             }
-            MEMBRES_IMPLICITS.forEach { poser(it, NaturePropositionKotlin.FONCTION) }
+            MEMBERS_IMPLICITS.forEach { place(it, NatureProposalKotlin.FUNCTION) }
             // Les membres du COMPAGNON (portée STATIQUE du conteneur).
-            for (membre in recepteur.type.membresCompagnon) poserMembreProjet(membre)
-            for (extension in modele.extensionsSur(recepteur.type.fqcn)) {
-                poser(extension.nom, NaturePropositionKotlin.FONCTION, extension.typeRetourNomme)
+            for (member in receiver.type.membersCompagnon) placeMemberProject(member)
+            for (extension in model.extensionsOn(receiver.type.fqcn)) {
+                place(extension.name, NatureProposalKotlin.FUNCTION, extension.typeResultNomme)
             }
             if (index != null) {
-                for (extension in index.extensionsSur(recepteur.type.fqcn)) {
-                    poser(extension.nom, NaturePropositionKotlin.FONCTION, extension.typeRetour)
+                for (extension in index.extensionsOn(receiver.type.fqcn)) {
+                    place(extension.name, NatureProposalKotlin.FUNCTION, extension.typeResult)
                 }
             }
-            return propositions.values.toList()
+            return proposals.values.toList()
         }
-        val fqcn = (recepteur as TypeValeur.Jvm).fqcn
+        val fqcn = (receiver as TypeValue.Jvm).fqcn
         val mappes = MAPPES_JVM[fqcn] ?: fqcn
         // Le jeu DÉTAILLÉ de la chaîne (déclarés + dérivés + implicites) ;
         // une chaîne illISIBLE rend la complétion vide d'entrées membres
         // (les extensions de l'index se proposent encore — D3).
-        val detailles = vueJvm?.jeuDetaille(mappes)
+        val detailles = viewJvm?.setDetaille(mappes)
         if (detailles != null) {
-            for (membre in detailles) {
-                when (membre.genre) {
-                    GenreMembreHerite.FONCTION -> poser(membre.nom, NaturePropositionKotlin.FONCTION)
-                    GenreMembreHerite.PROPRIETE ->
-                        poser(membre.nom, NaturePropositionKotlin.PROPRIETE, membre.typeDetail)
-                    GenreMembreHerite.TYPE_IMBRIQUE -> poser(membre.nom, NaturePropositionKotlin.CLASSE)
+            for (member in detailles) {
+                when (member.kind) {
+                    KindMemberInherited.FUNCTION -> place(member.name, NatureProposalKotlin.FUNCTION)
+                    KindMemberInherited.PROPERTY ->
+                        place(member.name, NatureProposalKotlin.PROPERTY, member.typeDetail)
+                    KindMemberInherited.TYPE_NESTED -> place(member.name, NatureProposalKotlin.CLASSE)
                 }
             }
             // Les PROPRIÉTÉS BUILTINS des collections (étage 3d — fiche 038 :
             // `entries`/`keys`/`values` de Map) : proposées sous leur nom
             // KOTLIN quand l'accesseur JVM vit dans le jeu.
-            BUILTINS_PROPRIETES[mappes]?.forEach { (nomJvm, nomKotlin) ->
-                if (detailles.any { it.nom == nomJvm }) {
-                    poser(nomKotlin, NaturePropositionKotlin.PROPRIETE)
+            BUILTINS_PROPERTIES[mappes]?.forEach { (nameJvm, nameKotlin) ->
+                if (detailles.any { it.name == nameJvm }) {
+                    place(nameKotlin, NatureProposalKotlin.PROPERTY)
                 }
             }
         } else {
-            vueJvm?.jeuComplet(mappes)?.noms?.forEach { poser(it, NaturePropositionKotlin.FONCTION) }
+            viewJvm?.setComplet(mappes)?.names?.forEach { place(it, NatureProposalKotlin.FUNCTION) }
         }
         // Les IMBRIQUÉES `$` du conteneur et de sa chaîne (vague 2c).
-        vueJvm?.imbriquesDe(mappes)?.forEach { poser(it, NaturePropositionKotlin.CLASSE) }
-        MEMBRES_IMPLICITS.forEach { poser(it, NaturePropositionKotlin.FONCTION) }
+        viewJvm?.imbriquesOf(mappes)?.forEach { place(it, NatureProposalKotlin.CLASSE) }
+        MEMBERS_IMPLICITS.forEach { place(it, NatureProposalKotlin.FUNCTION) }
         // Les membres du COMPAGNON du classpath — l'illisible ne propose
         // RIEN (D3) ; les natures se lisent du jeu détaillé du compagnon.
-        val compagnon = vueJvm?.compagnonDe(fqcn)
+        val compagnon = viewJvm?.compagnonOf(fqcn)
         if (compagnon != null && !compagnon.illisible) {
-            val detailsCompagnon = vueJvm?.jeuDetaille(fqcn + "$Companion")
-                ?.associateBy { it.nom }.orEmpty()
-            for (nom in compagnon.noms) {
-                val detail = detailsCompagnon[nom]
-                when (detail?.genre) {
-                    GenreMembreHerite.PROPRIETE ->
-                        poser(nom, NaturePropositionKotlin.PROPRIETE, detail.typeDetail)
-                    GenreMembreHerite.TYPE_IMBRIQUE -> poser(nom, NaturePropositionKotlin.CLASSE)
-                    else -> poser(nom, NaturePropositionKotlin.FONCTION)
+            val detailsCompagnon = viewJvm?.setDetaille(fqcn + "$Companion")
+                ?.associateBy { it.name }.orEmpty()
+            for (name in compagnon.names) {
+                val detail = detailsCompagnon[name]
+                when (detail?.kind) {
+                    KindMemberInherited.PROPERTY ->
+                        place(name, NatureProposalKotlin.PROPERTY, detail.typeDetail)
+                    KindMemberInherited.TYPE_NESTED -> place(name, NatureProposalKotlin.CLASSE)
+                    else -> place(name, NatureProposalKotlin.FUNCTION)
                 }
             }
         }
         if (index != null) {
-            for (extension in index.extensionsSur(fqcn)) {
-                poser(extension.nom, NaturePropositionKotlin.FONCTION, extension.typeRetour)
+            for (extension in index.extensionsOn(fqcn)) {
+                place(extension.name, NatureProposalKotlin.FUNCTION, extension.typeResult)
             }
         }
-        return propositions.values.toList()
+        return proposals.values.toList()
     }
 
     /**
@@ -889,50 +889,50 @@ internal class UniversPreuves(
      * @return le FQCN RÉSOLU (forme interne : pointée pour le projet, `$`
      * pour l'imbriquée classpath) ; `null` si le chemin ne résout pas.
      */
-    internal fun cheminClasse(segments: List<String>): String? {
+    internal fun pathClass(segments: List<String>): String? {
         if (segments.isEmpty()) return null
 
         // (a) Le chemin ABSOLU du projet.
         val absolu = segments.joinToString(".")
-        modele.type(absolu)?.let { return it.fqcn }
+        model.type(absolu)?.let { return it.fqcn }
 
         // (b) Le premier segment dans le MODÈLE, les suivants en imbriquées
         // du modèle (FQCN pointé — `Aquarium.Bac.Couloir` imbriquée de
         // niveau 3, fiche 029 : l'extraction RÉCURSIVE bornée s'y lit).
-        modele.typeParNomSimple(segments.first(), paquet)?.let { racine ->
-            var actuel = racine
+        model.typePerNameSimple(segments.first(), pkg)?.let { root ->
+            var current = root
             for (i in 1 until segments.size) {
-                actuel = modele.imbriquesDu(actuel.fqcn)
-                    .firstOrNull { it.nomSimple == segments[i] } ?: return null
+                current = model.imbriquesOf(current.fqcn)
+                    .firstOrNull { it.nameSimple == segments[i] } ?: return null
             }
-            return actuel.fqcn
+            return current.fqcn
         }
 
         // (c) Le premier segment par IMPORT exact, les suivants en
         // IMBRIQUÉES du modèle (projet) ou `$` du classpath.
         for (directive in imports) {
-            if (directive.estJoker()) continue
-            val chemin = directive.nomQualifie() ?: continue
-            if (directive.nomEffectifImport() != segments.first()) continue
+            if (directive.isJoker()) continue
+            val path = directive.nameQualifie() ?: continue
+            if (directive.nameEffectifImport() != segments.first()) continue
 
             // Racine PROJET : les marches se suivent dans le modèle.
-            modele.type(chemin)?.let { racine ->
-                var actuel = racine
+            model.type(path)?.let { root ->
+                var current = root
                 for (i in 1 until segments.size) {
-                    actuel = modele.imbriquesDu(actuel.fqcn)
-                        .firstOrNull { it.nomSimple == segments[i] } ?: return null
+                    current = model.imbriquesOf(current.fqcn)
+                        .firstOrNull { it.nameSimple == segments[i] } ?: return null
                 }
-                return actuel.fqcn
+                return current.fqcn
             }
 
             // Racine CLASSPATH : la tête doit exister, chaque marche `$`
             // se vérifie (vue JVM — une classe inconnue rend le chemin
             // non résolu).
-            val vue = vueJvm ?: return null
-            var parent = mapeJvm(chemin)
-            if (!vue.possedeClasse(parent)) return null
+            val view = viewJvm ?: return null
+            var parent = mapeJvm(path)
+            if (!view.possedeClass(parent)) return null
             for (i in 1 until segments.size) {
-                if (!vue.possedeImbrique(parent, segments[i])) return null
+                if (!view.possedeNested(parent, segments[i])) return null
                 parent = "$parent\$${segments[i]}"
             }
             return parent
@@ -940,14 +940,14 @@ internal class UniversPreuves(
 
         // (d) Le chemin complet comme classe CLASSPATH (les amont sont des
         // packages — `android.os.Bundle`, fiche 044 E4).
-        val vueJvmLocale = vueJvm ?: return null
-        if (vueJvmLocale.possedeClasse(absolu)) return absolu
+        val viewJvmLocale = viewJvm ?: return null
+        if (viewJvmLocale.possedeClass(absolu)) return absolu
 
         // (d-bis) Le chemin complet comme TYPEALIAS PUBLIC du classpath
         // (vague 2d — fiche 037 : `kotlinx.datetime.DayOfWeek` — AUCUN
         // miroir bytecode, la facade `*Kt` est sa seule existence) : le
         // dernier segment reste MUET en type qualifié.
-        if (index?.estTypeAliasConnu(absolu) == true) return absolu
+        if (index?.isTypeAliasKnown(absolu) == true) return absolu
         return null
     }
 
@@ -960,29 +960,29 @@ internal class UniversPreuves(
      * @param nom le nom écrit (`Peinture`, `String`) ;
      * @return le type ; `null` si le nom n'y désigne aucune classe.
      */
-    internal fun typeImporteOuDefaut(nom: String): TypeValeur? {
-        modele.typeParNomSimple(nom, paquet)?.let { return TypeValeur.Projet(it) }
+    internal fun typeImportedOrDefaut(name: String): TypeValue? {
+        model.typePerNameSimple(name, pkg)?.let { return TypeValue.Project(it) }
         for (directive in imports) {
-            if (directive.estJoker()) continue
-            if (directive.nomEffectifImport() != nom) continue
-            val chemin = directive.nomQualifie() ?: continue
-            modele.type(chemin)?.let { return TypeValeur.Projet(it) }
-            return TypeValeur.Jvm(chemin)
+            if (directive.isJoker()) continue
+            if (directive.nameEffectifImport() != name) continue
+            val path = directive.nameQualifie() ?: continue
+            model.type(path)?.let { return TypeValue.Project(it) }
+            return TypeValue.Jvm(path)
         }
-        NOMS_FQCN_DEFAUT[nom]?.let { return TypeValeur.Jvm(it) }
+        NAMES_FQCN_DEFAUT[name]?.let { return TypeValue.Jvm(it) }
         return null
     }
 
     /** Le genre de clôture d'un genre de membre projet. */
-    private fun genreHerite(genre: GenreMembreProjet): GenreMembreHerite = when (genre) {
-        GenreMembreProjet.FONCTION -> GenreMembreHerite.FONCTION
-        GenreMembreProjet.PROPRIETE -> GenreMembreHerite.PROPRIETE
-        GenreMembreProjet.TYPE_IMBRIQUE -> GenreMembreHerite.TYPE_IMBRIQUE
+    private fun kindInherited(kind: KindMemberProject): KindMemberInherited = when (kind) {
+        KindMemberProject.FUNCTION -> KindMemberInherited.FUNCTION
+        KindMemberProject.PROPERTY -> KindMemberInherited.PROPERTY
+        KindMemberProject.TYPE_NESTED -> KindMemberInherited.TYPE_NESTED
     }
 
     /** Le package importé est-il un package du PROJET (énumérable) ? */
-    private fun estPackageProjet(nomPackage: String): Boolean {
-        return nomPackage in modele.paquetsConnus()
+    private fun isPackageProject(namePackage: String): Boolean {
+        return namePackage in model.pkgsKnown()
     }
 
     internal companion object {
@@ -990,7 +990,7 @@ internal class UniversPreuves(
          * Les paquets IMPORTÉS PAR DÉFAUT (spécification Kotlin — les
          * déclarations y sont en portée sans import écrit).
          */
-        internal val PAQUETS_DEFAUT: Set<String> = setOf(
+        internal val PKGS_DEFAUT: Set<String> = setOf(
             "kotlin",
             "kotlin.annotation",
             "kotlin.collections",
@@ -1010,7 +1010,7 @@ internal class UniversPreuves(
          * Les APPELABLES (`println`, `emptyList`…) n'y vivent PAS : ils
          * relèvent de l'index du classpath réel (voie 6, ADR 0203).
          */
-        internal val CATALOGUE_TYPES_DEFAUT: Set<String> = setOf(
+        internal val CATALOG_TYPES_DEFAUT: Set<String> = setOf(
             // kotlin — basiques et exceptions.
             "Any", "Nothing", "Unit", "Int", "Long", "Short", "Byte", "Double", "Float",
             "Char", "Boolean", "String", "Array", "Number", "CharSequence", "Enum",
@@ -1065,7 +1065,7 @@ internal class UniversPreuves(
          * récepteur — conservateur : les membres protégés compris, un
          * sélecteur les visant n'est JAMAIS prouvable absent).
          */
-        internal val MEMBRES_IMPLICITS: Set<String> = setOf(
+        internal val MEMBERS_IMPLICITS: Set<String> = setOf(
             "equals", "hashCode", "toString", "getClass", "wait", "notify", "notifyAll",
             "clone", "finalize",
         )
@@ -1074,7 +1074,7 @@ internal class UniversPreuves(
          * Les genres de nœuds qui DÉCLARENT un nom (la garde documentaire
          * de la fiche 017 — partagée avec la passe sémantique).
          */
-        internal val GENRES_DECLARATION: Set<com.intellij.platform.syntax.SyntaxElementType> = setOf(
+        internal val KINDS_DECLARATION: Set<com.intellij.platform.syntax.SyntaxElementType> = setOf(
             org.jetbrains.kotlin.kmp.parser.KtNodeTypes.FUN,
             org.jetbrains.kotlin.kmp.parser.KtNodeTypes.CLASS,
             org.jetbrains.kotlin.kmp.parser.KtNodeTypes.OBJECT_DECLARATION,
@@ -1092,7 +1092,7 @@ internal class UniversPreuves(
          * en type de valeur ; `kotlin.String` est le nom KOTLIN, les
          * membres se lisent du MAPPÉ JVM [MAPPES_JVM]).
          */
-        internal val NOMS_FQCN_DEFAUT: Map<String, String> = mapOf(
+        internal val NAMES_FQCN_DEFAUT: Map<String, String> = mapOf(
             "Any" to "kotlin.Any", "Nothing" to "kotlin.Nothing", "Unit" to "kotlin.Unit",
             "Int" to "kotlin.Int", "Long" to "kotlin.Long", "Short" to "kotlin.Short",
             "Byte" to "kotlin.Byte", "Double" to "kotlin.Double", "Float" to "kotlin.Float",
@@ -1189,7 +1189,7 @@ internal class UniversPreuves(
          * dérivation générique : `keySet()` ne donne pas `keySet` mais
          * `keys`).
          */
-        internal val BUILTINS_PROPRIETES: Map<String, Map<String, String>> = mapOf(
+        internal val BUILTINS_PROPERTIES: Map<String, Map<String, String>> = mapOf(
             "java.util.Map" to mapOf("entrySet" to "entries", "keySet" to "keys", "values" to "values"),
         )
 
@@ -1204,7 +1204,7 @@ internal class UniversPreuves(
          * d'EXTENSIONS par récepteur (`Iterable<T>.map` atteint un
          * récepteur `List<T>`).
          */
-        internal val HIERARCHIE_BUILTINS: Map<String, List<String>> = mapOf(
+        internal val HIERARCHY_BUILTINS: Map<String, List<String>> = mapOf(
             "kotlin.collections.Iterable" to emptyList(),
             "kotlin.collections.Collection" to listOf("kotlin.collections.Iterable"),
             "kotlin.collections.MutableIterable" to listOf("kotlin.collections.Iterable"),
@@ -1265,8 +1265,8 @@ internal class UniversPreuves(
         private val SUFFIXES_GENERES: List<String> = listOf("_Impl", "BindingImpl")
 
         /** Le nom porte-t-il une CONVENTION DE SOURCE GÉNÉRÉE (fiche 035) ? */
-        internal fun estNomGenere(nom: String): Boolean =
-            PREFIXES_GENERES.any { nom.startsWith(it) } || SUFFIXES_GENERES.any { nom.endsWith(it) }
+        internal fun isNameGenerated(name: String): Boolean =
+            PREFIXES_GENERES.any { name.startsWith(it) } || SUFFIXES_GENERES.any { name.endsWith(it) }
 
         /**
          * Le MIROIR INVERSE des types mappés (vague 2d — `java.lang.String`
@@ -1296,10 +1296,10 @@ internal class UniversPreuves(
  * dernier segment du chemin) — l'extension conservatrice de la façade,
  * miroir du calcul des imports inutilisés de la session (fiche 049).
  */
-private fun KtDirectiveImport.nomEffectif(): String? {
+private fun KtDirectiveImport.nameEffectif(): String? {
     alias()?.let { return it }
-    val chemin = nomQualifie() ?: return null
-    val segment = chemin.substringAfterLast('.')
+    val path = nameQualifie() ?: return null
+    val segment = path.substringAfterLast('.')
     return segment.ifEmpty { null }
 }
 
@@ -1314,8 +1314,8 @@ private fun KtDirectiveImport.nomEffectif(): String? {
  * @property detail le détail de présentation (type écrit, type du champ,
  * type de retour d'extension), `null` sans détail démontrable.
  */
-internal class PropositionDetaillee(
-    internal val nom: String,
-    internal val nature: NaturePropositionKotlin,
+internal class ProposalDetaillee(
+    internal val name: String,
+    internal val nature: NatureProposalKotlin,
     internal val detail: String?,
 )

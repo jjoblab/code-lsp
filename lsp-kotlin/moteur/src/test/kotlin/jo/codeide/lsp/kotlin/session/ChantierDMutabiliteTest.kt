@@ -25,15 +25,15 @@ import kotlin.test.assertTrue
 class ChantierDMutabiliteTest {
 
     /** Une session de documents SANS classpath (les actions vivent de l'arbre seul). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur =
-            (jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin.unique)
-                as MoteurLangageKotlinNoyau
-        return moteur.creerSession() as SessionLangageKotlinDocuments
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine =
+            (jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService.unique)
+                as KotlinLanguageEngineCore
+        return engine.createSession() as SessionLanguageKotlinDocuments
     }
 
     @Test
-    fun `chantierD---val-au-caret-rend-le-plan-convertir-en-var`() {
+    fun `chantierD---val-au-caret-rend-the-plan-convert-en-var`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -42,26 +42,26 @@ class ChantierDMutabiliteTest {
                 "    return compteur + 1\n" +
                 "}\n"
         val uri = "file:///cd1.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le caret sur le NOM de la déclaration.
         val plans = session.actions(uri, source.indexOf("compteur"))
-        val plan = plans.firstOrNull { it.titre.startsWith("Convertir") }
-        assertNotNull(plan, "le plan de conversion devait exister ; rendu : ${plans.map { it.titre }}")
-        assertEquals("Convertir 'compteur' en var", plan.titre)
+        val plan = plans.firstOrNull { it.title.startsWith("Convertir") }
+        assertNotNull(plan, "le plan de conversion devait exister ; rendu : ${plans.map { it.title }}")
+        assertEquals("Convertir 'compteur' en var", plan.title)
         // L'édition remplace EXACTEMENT le jeton `val` de la déclaration —
         // la preuve sémantique : le texte de la plage REMPLACÉE est `val`.
-        val edition = plan.editions.single().editions.single()
-        assertEquals("var", edition.texte)
+        val edit = plan.edits.single().edits.single()
+        assertEquals("var", edit.text)
         assertEquals(
             "val",
-            source.substring(edition.plage.debut, edition.plage.fin),
+            source.substring(edit.range.start, edit.range.end),
             "la plage remplacée doit être le jeton val de la déclaration",
         )
         session.close()
     }
 
     @Test
-    fun `chantierD---var-ne-rend-aucun-plan-de-mutabilite`() {
+    fun `chantierD---var-ne-rend-none-plan-of-mutabilite`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -71,17 +71,17 @@ class ChantierDMutabiliteTest {
                 "    return compteur\n" +
                 "}\n"
         val uri = "file:///cd2.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         val plans = session.actions(uri, source.indexOf("compteur"))
         assertNull(
-            plans.firstOrNull { it.titre.startsWith("Convertir") },
-            "une var ne devait PAS recevoir de conversion (preuve de non-réécriture indémontrable) ; rendu : ${plans.map { it.titre }}",
+            plans.firstOrNull { it.title.startsWith("Convertir") },
+            "une var ne devait PAS recevoir de conversion (preuve de non-réécriture indémontrable) ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }
 
     @Test
-    fun `chantierD---usage-hors-declaration-ne-rend-rien`() {
+    fun `chantierD---usage-outside-declaration-ne-rend-nothing`() {
         val session = session()
         val source =
             "package demo\n" +
@@ -90,13 +90,13 @@ class ChantierDMutabiliteTest {
                 "    return compteur + 1\n" +
                 "}\n"
         val uri = "file:///cd3.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le caret sur l'USAGE de retour (pas la déclaration).
         val usage = source.indexOf("compteur", source.indexOf("return"))
         val plans = session.actions(uri, usage)
         assertTrue(
-            plans.none { it.titre.startsWith("Convertir") },
-            "un usage hors déclaration ne devait rien rendre ; rendu : ${plans.map { it.titre }}",
+            plans.none { it.title.startsWith("Convertir") },
+            "un usage hors déclaration ne devait rien rendre ; rendu : ${plans.map { it.title }}",
         )
         session.close()
     }

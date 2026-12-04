@@ -8,18 +8,18 @@ package jo.codeide.lsp.kotlin.session
 import jo.codeide.lsp.kotlin.api.AideSignatureKotlin
 import jo.codeide.lsp.kotlin.api.SignatureKotlin
 import jo.codeide.lsp.kotlin.documentation.DocumentationKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtClasse
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtClass
 import jo.codeide.lsp.kotlin.parse.kt.KtDeclaration
-import jo.codeide.lsp.kotlin.parse.kt.KtFonction
-import jo.codeide.lsp.kotlin.parse.kt.KtObjet
-import jo.codeide.lsp.kotlin.resolve.AppelableProjet
-import jo.codeide.lsp.kotlin.resolve.DescripteursJvm
+import jo.codeide.lsp.kotlin.parse.kt.KtFunction
+import jo.codeide.lsp.kotlin.parse.kt.KtObject
+import jo.codeide.lsp.kotlin.resolve.CallableProject
+import jo.codeide.lsp.kotlin.resolve.DescriptorsJvm
 import jo.codeide.lsp.kotlin.resolve.Couches
 import jo.codeide.lsp.kotlin.resolve.MarcheTypee
-import jo.codeide.lsp.kotlin.resolve.MembreChaineJvm
-import jo.codeide.lsp.kotlin.resolve.TypeValeur
-import jo.codeide.lsp.kotlin.resolve.TypageBorne
+import jo.codeide.lsp.kotlin.resolve.MemberChainJvm
+import jo.codeide.lsp.kotlin.resolve.TypeValue
+import jo.codeide.lsp.kotlin.resolve.TypingBound
 import jo.codeide.lsp.kotlin.resolve.UniversPreuves
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
@@ -74,25 +74,25 @@ internal object SignatureDocuments {
      * @return l'aide ; `null` hors appel ou sans candidate (silence D3).
      */
     internal fun signature(
-        cible: DocumentOuvert,
-        autres: List<Pair<String, DocumentOuvert>>,
+        target: DocumentOpened,
+        others: List<Pair<String, DocumentOpened>>,
         scan: ScanSources?,
-        deplacement: Int,
+        move: Int,
         univers: UniversPreuves?,
     ): AideSignatureKotlin? {
         // La chaîne des ancêtres du caret, du plus profond à la racine :
         // les APPELS s'y lisent dans l'ordre de priorité (le niché gagne).
-        val chaine = chaineAncetres(cible.arbre.noeud, deplacement).asReversed()
-        for (noeud in chaine) {
-            if (noeud.genre != KtNodeTypes.CALL_EXPRESSION) continue
-            val actif = parametreActif(noeud, deplacement) ?: continue
-            val candidates = candidates(cible, autres, scan, noeud, univers) ?: continue
+        val chain = chainAncestors(target.tree.node, move).asReversed()
+        for (node in chain) {
+            if (node.kind != KtNodeTypes.CALL_EXPRESSION) continue
+            val activeParam = parameterActive(node, move) ?: continue
+            val candidates = candidates(target, others, scan, node, univers) ?: continue
             if (candidates.isEmpty()) continue
-            val active = candidates.indexOfFirst { it.parametres.size > actif }.takeIf { it >= 0 } ?: 0
+            val active = candidates.indexOfFirst { it.parameters.size > activeParam }.takeIf { it >= 0 } ?: 0
             return AideSignatureKotlin(
                 signatures = candidates,
                 signatureActive = active,
-                parametreActif = actif,
+                parameterActive = activeParam,
             )
         }
         return null
@@ -110,24 +110,24 @@ internal object SignatureDocuments {
      * @return l'index du paramètre actif ; `null` si le caret est HORS de
      * la liste (avant la parenthèse, après l'appel fermé).
      */
-    private fun parametreActif(appel: NoeudArbre, deplacement: Int): Int? {
-        val liste = appel.enfants.firstOrNull { it.genre == KtNodeTypes.VALUE_ARGUMENT_LIST } ?: return null
-        val callee = appel.enfants.firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
-        val finCallee = callee?.fin ?: appel.debut
-        val lambda = appel.enfants.firstOrNull { it.genre == KtNodeTypes.LAMBDA_ARGUMENT }
+    private fun parameterActive(call: NodeTree, move: Int): Int? {
+        val list = call.children.firstOrNull { it.kind == KtNodeTypes.VALUE_ARGUMENT_LIST } ?: return null
+        val callee = call.children.firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
+        val endCallee = callee?.end ?: call.start
+        val lambda = call.children.firstOrNull { it.kind == KtNodeTypes.LAMBDA_ARGUMENT }
         // La liste est OUVERTE en (finCallee, fin) — le caret sur la
         // parenthèse fermante désigne ENCORE la dernière place, le caret
         // APRÈS l'appel fermé ne désigne plus rien (fiche 051 : silence).
-        val dansListe = deplacement > finCallee && deplacement < liste.fin
-        val dansLambda = lambda != null && deplacement >= lambda.debut && deplacement < lambda.fin
-        if (!dansListe && !dansLambda) return null
-        val arguments = liste.enfants.filter { it.genre == KtNodeTypes.VALUE_ARGUMENT }
-        return if (dansLambda && !dansListe) {
+        val inList = move > endCallee && move < list.end
+        val inLambda = lambda != null && move >= lambda.start && move < lambda.end
+        if (!inList && !inLambda) return null
+        val arguments = list.children.filter { it.kind == KtNodeTypes.VALUE_ARGUMENT }
+        return if (inLambda && !inList) {
             // Le lambda FINAL compte pour l'argument SUIVANT : la place
             // active est celle d'après les arguments de la liste.
             arguments.size
         } else {
-            arguments.count { it.fin <= deplacement }
+            arguments.count { it.end <= move }
         }
     }
 
@@ -142,57 +142,57 @@ internal object SignatureDocuments {
      * constructeur primaire, l'appelable de premier niveau du classpath).
      */
     private fun candidates(
-        cible: DocumentOuvert,
-        autres: List<Pair<String, DocumentOuvert>>,
+        target: DocumentOpened,
+        others: List<Pair<String, DocumentOpened>>,
         scan: ScanSources?,
-        appel: NoeudArbre,
+        call: NodeTree,
         univers: UniversPreuves?,
     ): List<SignatureKotlin>? {
-        val nom = appel.enfants
-            .firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
-            ?.texteCanonique.orEmpty()
-        if (nom.isEmpty()) return null
+        val name = call.children
+            .firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
+            ?.textCanonique.orEmpty()
+        if (name.isEmpty()) return null
         if (univers == null) return null
 
         // Un appel QUALIFIÉ : le sélecteur d'une expression qualifiée — le
         // RÉCEPTEUR marche (son type porte la candidate).
-        val qualifie = qualifieeCouvrante(cible.arbre.noeud, appel)
+        val qualifie = qualifieeCouvrante(target.tree.node, call)
         if (qualifie != null) {
-            candidatsQualifies(cible, appel, nom, qualifie, univers)?.let { return it }
+            candidatesQualifies(target, call, name, qualifie, univers)?.let { return it }
         }
 
         // Le MEMBRE VIF de la classe englobante (le membre ombrage le
         // premier niveau — `ranger()` dans sa classe).
-        membresEnglobants(cible, univers, appel, nom)?.let { return it }
+        membersEnglobants(target, univers, call, name)?.let { return it }
 
         // Les FONCTIONS du projet (surcharges comprises).
-        val fonctions = univers.modele.appelables(nom, univers.paquet)
-        if (fonctions.isNotEmpty()) {
-            return fonctions.map { appelable ->
+        val functions = univers.model.callables(name, univers.pkg)
+        if (functions.isNotEmpty()) {
+            return functions.map { callable ->
                 SignatureKotlin(
-                    etiquette = etiquetteProjet(nom, appelable.parametres.map(::renduParametre), appelable.typeRetourNomme),
-                    parametres = appelable.parametres.map(::renduParametre),
-                    documentation = kdocCandidate(cible, autres, scan, appelable.nom, appelable.uri, appelable.estFonction),
+                    label = labelProject(name, callable.parameters.map(::renderedParameter), callable.typeResultNomme),
+                    parameters = callable.parameters.map(::renderedParameter),
+                    documentation = kdocCandidate(target, others, scan, callable.name, callable.uri, callable.isFunction),
                 )
             }
         }
 
         // Le CONSTRUCTEUR PRIMAIRE d'une classe du projet.
-        val type = univers.typeProjetEcrit(nom)
-        if (type != null && type.parametresPrimaire.isNotEmpty()) {
-            val parametres = type.parametresPrimaire.map(::renduParametre)
+        val type = univers.typeProjectEcrit(name)
+        if (type != null && type.parametersPrimaire.isNotEmpty()) {
+            val parameters = type.parametersPrimaire.map(::renderedParameter)
             return listOf(
                 SignatureKotlin(
-                    etiquette = etiquetteProjet(nom, parametres, null),
-                    parametres = parametres,
+                    label = labelProject(name, parameters, null),
+                    parameters = parameters,
                     documentation = null,
                 ),
             )
         }
         if (type != null) {
-            val parametres = type.parametresPrimaire.map(::renduParametre)
+            val parameters = type.parametersPrimaire.map(::renderedParameter)
             return listOf(
-                SignatureKotlin(etiquette = etiquetteProjet(nom, parametres, null), parametres = parametres, documentation = null),
+                SignatureKotlin(label = labelProject(name, parameters, null), parameters = parameters, documentation = null),
             )
         }
 
@@ -202,22 +202,22 @@ internal object SignatureDocuments {
         // les paquets IMPORTÉS par le document (`androidx.compose
         // .material3.Text` — l'import écrit rend l'appelable visible,
         // miroir du comportement IDE) et les paquets par défaut.
-        val visibles = paquetsVisibles(cible, univers)
-        val top = univers.index?.topParNom(nom)
-            ?.filter { it.paquet in visibles }
+        val visible = pkgsVisible(target, univers)
+        val top = univers.index?.topPerName(name)
+            ?.filter { it.pkg in visible }
             .orEmpty()
         if (top.isNotEmpty()) {
-            return top.map { appelable ->
-                val parametres = appelable.parametres.map { parametre ->
+            return top.map { callable ->
+                val parameters = callable.parameters.map { parameter ->
                     when {
-                        parametre.nom != null && parametre.type != null -> "${parametre.nom}: ${parametre.type}"
-                        parametre.type != null -> parametre.type
-                        else -> parametre.nom.orEmpty()
+                        parameter.name != null && parameter.type != null -> "${parameter.name}: ${parameter.type}"
+                        parameter.type != null -> parameter.type
+                        else -> parameter.name.orEmpty()
                     }
                 }
                 SignatureKotlin(
-                    etiquette = etiquetteProjet(nom, parametres, appelable.typeRetour),
-                    parametres = parametres,
+                    label = labelProject(name, parameters, callable.typeResult),
+                    parameters = parameters,
                     documentation = null,
                 )
             }
@@ -230,61 +230,61 @@ internal object SignatureDocuments {
      * candidate — projet (la clôture d'héritage) ou bibliothèque (la vue
      * JVM, descripteurs seuls).
      */
-    private fun candidatsQualifies(
-        cible: DocumentOuvert,
-        appel: NoeudArbre,
-        nom: String,
-        qualifie: NoeudArbre,
+    private fun candidatesQualifies(
+        target: DocumentOpened,
+        call: NodeTree,
+        name: String,
+        qualifie: NodeTree,
         univers: UniversPreuves,
     ): List<SignatureKotlin>? {
-        val recepteur = qualifie.enfants.firstOrNull() ?: return null
-        if (recepteur.fin > appel.debut) return null
-        val region = regionContenant(cible.arbre.noeud, appel.debut)
-        val liaison = MarcheTypee.Liaison(arbre = cible.arbre, univers = univers, region = region)
-        val pile = Couches.aPosition(cible.arbre, univers, liaison, appel.debut)
-        val type = TypageBorne.typeDeLexpression(recepteur, univers, liaison, pile) ?: return null
+        val receiver = qualifie.children.firstOrNull() ?: return null
+        if (receiver.end > call.start) return null
+        val region = regionContenant(target.tree.node, call.start)
+        val link = MarcheTypee.Link(tree = target.tree, univers = univers, region = region)
+        val stack = Couches.aPosition(target.tree, univers, link, call.start)
+        val type = TypingBound.typeOfLexpression(receiver, univers, link, stack) ?: return null
         return when (type) {
-            is TypeValeur.Projet -> {
+            is TypeValue.Project -> {
                 // Le membre DÉCLARÉ du type du projet (les paramètres y
                 // sont portés) ; un membre seulement HÉRITÉ (clôture sans
                 // paramètres lisibles) reste muet — jamais une signature
                 // inventée (D3).
-                val membre = type.type.membre(nom) ?: return null
-                if (membre.genre != jo.codeide.lsp.kotlin.resolve.GenreMembreProjet.FONCTION) return null
-                val parametres = membre.parametres.map(::renduParametre)
+                val member = type.type.member(name) ?: return null
+                if (member.kind != jo.codeide.lsp.kotlin.resolve.KindMemberProject.FUNCTION) return null
+                val parameters = member.parameters.map(::renderedParameter)
                 listOf(
                     SignatureKotlin(
-                        etiquette = etiquetteProjet(nom, parametres, membre.typeRetourNomme),
-                        parametres = parametres,
-                        documentation = kdocDuDocument(cible, nom),
+                        label = labelProject(name, parameters, member.typeResultNomme),
+                        parameters = parameters,
+                        documentation = kdocOfDocument(target, name),
                     ),
                 )
             }
-            is TypeValeur.Jvm -> {
-                val vue = univers.vueJvm ?: return null
-                val chaine = vue.membreChaine(univers.mapeJvm(type.fqcn), nom) ?: return null
+            is TypeValue.Jvm -> {
+                val view = univers.viewJvm ?: return null
+                val chain = view.memberChain(univers.mapeJvm(type.fqcn), name) ?: return null
                 // Le rendu EXACT depuis les descripteurs BRUTS du
                 // PROPRIÉTAIRE DÉCLARANT : le `V` du void s'y rend
                 // `Unit` (fiche 018 : `setText(CharSequence): Unit`) —
                 // le dépouillement standard muet le void, la signature
                 // ne se tait jamais sur lui.
-                val methodes = vue.membresDeclares(chaine.proprietaire)
-                    ?.membres
-                    ?.filter { !it.estChamp && it.nom == nom }
+                val methods = view.membersDeclares(chain.owner)
+                    ?.members
+                    ?.filter { !it.isField && it.name == name }
                     .orEmpty()
-                if (methodes.isNotEmpty()) {
-                    return methodes.map { methode ->
-                        val parametres = methode.parametres().orEmpty().map(::nomSimple)
-                        val retour = retourJvm(methode.descripteur)
+                if (methods.isNotEmpty()) {
+                    return methods.map { method ->
+                        val parameters = method.parameters().orEmpty().map(::nameSimple)
+                        val result = resultJvm(method.descriptor)
                         SignatureKotlin(
-                            etiquette = "$nom(${parametres.joinToString(", ")})" +
-                                (retour?.let { ": $it" } ?: ""),
-                            parametres = parametres,
+                            label = "$name(${parameters.joinToString(", ")})" +
+                                (result?.let { ": $it" } ?: ""),
+                            parameters = parameters,
                             documentation = null,
                         )
                     }
                 }
-                listOf(renduJvm(chaine, nom))
+                listOf(renderedJvm(chain, name))
             }
         }
     }
@@ -294,23 +294,23 @@ internal object SignatureDocuments {
      * (fiche 018), un type d'objet son nom simple, un TABLEAU reste muet
      * (D3 — jamais un type inventé).
      */
-    private fun retourJvm(descripteur: String): String? {
-        val fermeture = descripteur.indexOf(')')
-        if (fermeture < 0) return null
-        return when (val reste = descripteur.substring(fermeture + 1)) {
+    private fun resultJvm(descriptor: String): String? {
+        val closing = descriptor.indexOf(')')
+        if (closing < 0) return null
+        return when (val reste = descriptor.substring(closing + 1)) {
             "V" -> "Unit"
             "" -> null
-            else -> DescripteursJvm.typeNu(reste)?.let(::nomSimple)
+            else -> DescriptorsJvm.typeNu(reste)?.let(::nameSimple)
         }
     }
 
     /** Le rendu d'une méthode JVM : types SEULS (le bytecode ne nomme pas). */
-    private fun renduJvm(chaine: MembreChaineJvm, nom: String): SignatureKotlin {
-        val premiere = chaine.signatures.firstOrNull() ?: return SignatureKotlin(nom, emptyList(), null)
-        val parametres = premiere.parametres.orEmpty().map(::nomSimple)
-        val retour = premiere.retour?.let(::nomSimple)
-        val etiquette = "$nom(${parametres.joinToString(", ")})" + (retour?.let { ": $it" } ?: "")
-        return SignatureKotlin(etiquette = etiquette, parametres = parametres, documentation = null)
+    private fun renderedJvm(chain: MemberChainJvm, name: String): SignatureKotlin {
+        val first = chain.signatures.firstOrNull() ?: return SignatureKotlin(name, emptyList(), null)
+        val parameters = first.parameters.orEmpty().map(::nameSimple)
+        val result = first.result?.let(::nameSimple)
+        val label = "$name(${parameters.joinToString(", ")})" + (result?.let { ": $it" } ?: "")
+        return SignatureKotlin(label = label, parameters = parameters, documentation = null)
     }
 
     /**
@@ -318,25 +318,25 @@ internal object SignatureDocuments {
      * l'objet) la plus proche dans la chaîne des ancêtres porte le membre
      * du nom — le membre ombrage le premier niveau.
      */
-    private fun membresEnglobants(
-        cible: DocumentOuvert,
+    private fun membersEnglobants(
+        target: DocumentOpened,
         univers: UniversPreuves,
-        appel: NoeudArbre,
-        nom: String,
+        call: NodeTree,
+        name: String,
     ): List<SignatureKotlin>? {
-        val englobante = chaineAncetres(cible.arbre.noeud, appel.debut)
-            .lastOrNull { it.genre == KtNodeTypes.CLASS || it.genre == KtNodeTypes.OBJECT_DECLARATION }
+        val englobante = chainAncestors(target.tree.node, call.start)
+            .lastOrNull { it.kind == KtNodeTypes.CLASS || it.kind == KtNodeTypes.OBJECT_DECLARATION }
             ?: return null
-        val nomClasse = englobante.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte ?: return null
-        val type = univers.typeProjetEcrit(nomClasse) ?: return null
-        val membres = type.membres.filter { it.nom == nom && it.genre == jo.codeide.lsp.kotlin.resolve.GenreMembreProjet.FONCTION }
-        if (membres.isEmpty()) return null
-        return membres.map { membre ->
-            val parametres = membre.parametres.map(::renduParametre)
+        val nameClass = englobante.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text ?: return null
+        val type = univers.typeProjectEcrit(nameClass) ?: return null
+        val members = type.members.filter { it.name == name && it.kind == jo.codeide.lsp.kotlin.resolve.KindMemberProject.FUNCTION }
+        if (members.isEmpty()) return null
+        return members.map { member ->
+            val parameters = member.parameters.map(::renderedParameter)
             SignatureKotlin(
-                etiquette = etiquetteProjet(nom, parametres, membre.typeRetourNomme),
-                parametres = parametres,
-                documentation = kdocMembreEnglobant(cible, nom),
+                label = labelProject(name, parameters, member.typeResultNomme),
+                parameters = parameters,
+                documentation = kdocMemberEnglobant(target, name),
             )
         }
     }
@@ -346,19 +346,19 @@ internal object SignatureDocuments {
     // ------------------------------------------------------------------
 
     /** L'étiquette d'une candidate du projet : `nom(params): Retour?`. */
-    private fun etiquetteProjet(nom: String, parametres: List<String>, retour: String?): String =
-        "$nom(${parametres.joinToString(", ")})" + (retour?.let { ": $it" } ?: "")
+    private fun labelProject(name: String, parameters: List<String>, result: String?): String =
+        "$name(${parameters.joinToString(", ")})" + (result?.let { ": $it" } ?: "")
 
     /** Le rendu d'un paramètre du projet : `nom: Type` (le type écrit seul sinon). */
-    private fun renduParametre(parametre: jo.codeide.lsp.kotlin.resolve.ParametreProjet): String = when {
-        parametre.nom != null && parametre.typeEcrit != null -> "${parametre.nom}: ${parametre.typeEcrit}"
-        parametre.typeEcrit != null -> parametre.typeEcrit
-        parametre.nom != null -> parametre.nom
+    private fun renderedParameter(parameter: jo.codeide.lsp.kotlin.resolve.ParameterProject): String = when {
+        parameter.name != null && parameter.typeEcrit != null -> "${parameter.name}: ${parameter.typeEcrit}"
+        parameter.typeEcrit != null -> parameter.typeEcrit
+        parameter.name != null -> parameter.name
         else -> ""
     }
 
     /** Le nom SIMPLE d'un FQCN (`java.lang.CharSequence` → `CharSequence`). */
-    private fun nomSimple(fqcn: String): String =
+    private fun nameSimple(fqcn: String): String =
         fqcn.substringAfterLast('.').substringAfterLast('$')
 
     // ------------------------------------------------------------------
@@ -377,24 +377,24 @@ internal object SignatureDocuments {
      * @param univers l'univers des preuves (le paquet du document) ;
      * @return l'ensemble des paquets où un appelable est visible.
      */
-    private fun paquetsVisibles(cible: DocumentOuvert, univers: UniversPreuves): Set<String> {
-        val visibles = HashSet<String>(UniversPreuves.PAQUETS_DEFAUT)
-        visibles.add(univers.paquet)
-        for (directive in cible.arbre.imports()) {
-            val chemin = directive.nomQualifie() ?: continue
-            if (directive.estJoker()) {
+    private fun pkgsVisible(target: DocumentOpened, univers: UniversPreuves): Set<String> {
+        val visible = HashSet<String>(UniversPreuves.PKGS_DEFAUT)
+        visible.add(univers.pkg)
+        for (directive in target.tree.imports()) {
+            val path = directive.nameQualifie() ?: continue
+            if (directive.isJoker()) {
                 // `import androidx.compose.material3.*` : le PAQUET est
                 // visible tout entier.
-                visibles.add(chemin)
+                visible.add(path)
             } else {
                 // `import androidx.compose.material3.Text` : le paquet
                 // PORTEUR (le chemin moins la feuille) devient visible
                 // pour SES appelables — la feuille peut être une fonction
                 // top-level (`Text`), pas seulement un type.
-                visibles.add(chemin.substringBeforeLast('.', ""))
+                visible.add(path.substringBeforeLast('.', ""))
             }
         }
-        return visibles
+        return visible
     }
 
     // ------------------------------------------------------------------
@@ -408,31 +408,31 @@ internal object SignatureDocuments {
      * du scan).
      */
     private fun kdocCandidate(
-        cible: DocumentOuvert,
-        autres: List<Pair<String, DocumentOuvert>>,
+        target: DocumentOpened,
+        others: List<Pair<String, DocumentOpened>>,
         scan: ScanSources?,
-        nom: String,
+        name: String,
         uri: String,
-        estFonction: Boolean,
+        isFunction: Boolean,
     ): String? {
-        if (!estFonction) return null
+        if (!isFunction) return null
         // Le document COURANT (l'URI vide de sa contribution).
-        if (uri.isEmpty()) return kdocDuDocument(cible, nom)
+        if (uri.isEmpty()) return kdocOfDocument(target, name)
         // Un fichier tiers OUVERT : l'arbre VIVANT évince le disque
         // périmé (fiche 018 — la KDoc vient de l'arbre vif).
-        val tiers = autres.firstOrNull { (uriDocument, _) -> uriDocument == uri }
-        if (tiers != null) return kdocDuDocument(tiers.second, nom)
+        val tiers = others.firstOrNull { (uriDocument, _) -> uriDocument == uri }
+        if (tiers != null) return kdocOfDocument(tiers.second, name)
         // Un fichier FERMÉ : la KDoc du PORT (lecture bornée au scan).
-        return scan?.declaration(nom)?.documentation
+        return scan?.declaration(name)?.documentation
     }
 
     /** La KDoc d'une FONCTION NOMMÉE d'un arbre VIVANT (la plus proche). */
-    private fun kdocDuDocument(document: DocumentOuvert, nom: String): String? {
-        val declaration = SurvolDocuments.declarationsRecursives(document.arbre)
-            .filterIsInstance<KtFonction>()
-            .firstOrNull { it.nom() == nom }
+    private fun kdocOfDocument(document: DocumentOpened, name: String): String? {
+        val declaration = HoverDocuments.declarationsRecursives(document.tree)
+            .filterIsInstance<KtFunction>()
+            .firstOrNull { it.name() == name }
             ?: return null
-        return DocumentationKotlin.kdocDe(declaration, document.arbre.noeud.commentaires)
+        return DocumentationKotlin.kdocOf(declaration, document.tree.node.comments)
     }
 
     /**
@@ -440,8 +440,8 @@ internal object SignatureDocuments {
      * la fonction nommée dans le document courant (la classe la plus
      * proche porte le membre — la KDoc vive de la fiche 018).
      */
-    private fun kdocMembreEnglobant(cible: DocumentOuvert, nom: String): String? =
-        kdocDuDocument(cible, nom)
+    private fun kdocMemberEnglobant(target: DocumentOpened, name: String): String? =
+        kdocOfDocument(target, name)
 
     // ------------------------------------------------------------------
     // La navigation.
@@ -450,18 +450,18 @@ internal object SignatureDocuments {
     /**
      * La chaîne des ancêtres du point (de la racine au plus profond).
      */
-    private fun chaineAncetres(racine: NoeudArbre, position: Int): List<NoeudArbre> {
-        val chaine = mutableListOf<NoeudArbre>()
-        var courant: NoeudArbre = racine
-        chaine.add(courant)
-        while (position >= courant.debut && position < courant.fin) {
-            val enfant = courant.enfants.firstOrNull {
-                it.debut <= position && position < it.fin
+    private fun chainAncestors(root: NodeTree, position: Int): List<NodeTree> {
+        val chain = mutableListOf<NodeTree>()
+        var current: NodeTree = root
+        chain.add(current)
+        while (position >= current.start && position < current.end) {
+            val child = current.children.firstOrNull {
+                it.start <= position && position < it.end
             } ?: break
-            chaine.add(enfant)
-            courant = enfant
+            chain.add(child)
+            current = child
         }
-        return chaine
+        return chain
     }
 
     /**
@@ -469,17 +469,17 @@ internal object SignatureDocuments {
      * DERNIER enfant d'un `DOT_QUALIFIED_EXPRESSION`/
      * `SAFE_ACCESS_EXPRESSION`).
      */
-    private fun qualifieeCouvrante(racine: NoeudArbre, appel: NoeudArbre): NoeudArbre? {
-        val chaine = chaineAncetres(racine, appel.debut)
-        val index = chaine.indexOf(appel)
+    private fun qualifieeCouvrante(root: NodeTree, call: NodeTree): NodeTree? {
+        val chain = chainAncestors(root, call.start)
+        val index = chain.indexOf(call)
         if (index <= 0) return null
-        val parent = chaine[index - 1]
-        if (parent.genre != KtNodeTypes.DOT_QUALIFIED_EXPRESSION &&
-            parent.genre != KtNodeTypes.SAFE_ACCESS_EXPRESSION
+        val parent = chain[index - 1]
+        if (parent.kind != KtNodeTypes.DOT_QUALIFIED_EXPRESSION &&
+            parent.kind != KtNodeTypes.SAFE_ACCESS_EXPRESSION
         ) {
             return null
         }
-        if (parent.enfants.lastOrNull() != appel) return null
+        if (parent.children.lastOrNull() != call) return null
         return parent
     }
 
@@ -487,6 +487,6 @@ internal object SignatureDocuments {
      * La RÉGION de portée contenant le point (miroir de la marche typée —
      * la fonction englobante dont les locales lient).
      */
-    private fun regionContenant(racine: NoeudArbre, position: Int): NoeudArbre? =
-        chaineAncetres(racine, position).lastOrNull { it.genre == KtNodeTypes.FUN }
+    private fun regionContenant(root: NodeTree, position: Int): NodeTree? =
+        chainAncestors(root, position).lastOrNull { it.kind == KtNodeTypes.FUN }
 }

@@ -1,9 +1,9 @@
 // CodeIDE — banc de cohérence P6 : complétion résoluble et couverture
 // typée (module :kotlin, vague 0). Code NEUF jjoblab (banc de MESURE).
-package jo.codeide.lsp.kotlin.coherence
+package jo.codeide.lsp.kotlin.consistency
 
 import java.nio.file.Files
-import jo.codeide.lsp.kotlin.api.SeveriteKotlin
+import jo.codeide.lsp.kotlin.api.SeverityKotlin
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -34,11 +34,11 @@ import org.junit.jupiter.api.Test
 class P6CompletionResolubleTest {
 
     @Test
-    fun `les-suggestions-insérées-ne-cassent-pas-le-document-et-la-classification-tient`() {
-        val racine = Files.createTempDirectory("p6-completion")
-        val jars = SocleCoherence.assurerPlancherStdlib(SocleCoherence.jarsAutoCorpus())
-        val document = racine.resolve("positions.kt")
-        val texte = listOf(
+    fun `all-suggestions-insérées-ne-cassent-pas-the-document-and-the-classification-tient`() {
+        val root = Files.createTempDirectory("p6-completion")
+        val jars = SocleConsistency.assurerPlancherStdlib(SocleConsistency.jarsAutoCorpus())
+        val document = root.resolve("positions.kt")
+        val text = listOf(
             "package p6",
             "",
             "import java.util.ArrayList",
@@ -54,80 +54,80 @@ class P6CompletionResolubleTest {
             "    }",
             "}",
         ).joinToString("\n") + "\n"
-        Files.writeString(document, texte)
+        Files.writeString(document, text)
         val uri = document.toUri().toString()
 
-        val session = SocleCoherence.monterSession(listOf(racine), jars)
+        val session = SocleConsistency.monterSession(listOf(root), jars)
         try {
-            session.rafraichirSources()
-            session.ouvrir(uri, texte)
+            session.refreshSources()
+            session.open(uri, text)
 
             // Position MEMBRE certaine : après « nombres. » (miroir du
             // cahier : recepteur.prefixe| → MEMBRE, classification
             // syntaxique).
-            val pointMembre = texte.indexOf("nombres.") + "nombres.".length
-            val reponseMembre = session.completionArrangee(uri, pointMembre)
+            val pointMember = text.indexOf("nombres.") + "nombres.".length
+            val responseMember = session.completionArrangee(uri, pointMember)
             assertTrue(
-                reponseMembre.genre == jo.codeide.lsp.kotlin.api.GenreContexteKotlin.MEMBRE,
-                "la position recepteur.| doit se classifier MEMBRE (contrat du cahier) — reçu : ${reponseMembre.genre}",
+                responseMember.kind == jo.codeide.lsp.kotlin.api.KindContextKotlin.MEMBER,
+                "la position recepteur.| doit se classifier MEMBRE (contrat du cahier) — reçu : ${responseMember.kind}",
             )
             println(
-                "P6 position membre: genre=${reponseMembre.genre}, propositions=${reponseMembre.propositions.size}, " +
-                    "totalDisponible=${reponseMembre.totalDisponible}, tronquee=${reponseMembre.tronquee}",
+                "P6 position membre: genre=${responseMember.kind}, propositions=${responseMember.proposals.size}, " +
+                    "totalDisponible=${responseMember.totalAvailable}, tronquee=${responseMember.tronquee}",
             )
 
             // Positions de mesure : membre (nombres.), membre (etiquettes.),
             // nom (après « val s: String = »), import (après java.util.).
             val positions = listOf(
-                "membre-nombres" to pointMembre,
-                "membre-etiquettes" to texte.indexOf("etiquettes.add") + "etiquettes.".length,
-                "nom-attendu" to texte.indexOf("return nombres.size"),
-                "import-java-util" to texte.indexOf("java.util.ArrayList") + "java.util.".length,
+                "membre-nombres" to pointMember,
+                "membre-etiquettes" to text.indexOf("etiquettes.add") + "etiquettes.".length,
+                "nom-attendu" to text.indexOf("return nombres.size"),
+                "import-java-util" to text.indexOf("java.util.ArrayList") + "java.util.".length,
             )
             var classees = 0
             var nonVides = 0
-            var membresNonVides = 0
-            var membres = 0
+            var membersNonVides = 0
+            var members = 0
             var insertionsPropres = 0
             var insertions = 0
-            for ((nom, point) in positions) {
-                val reponse = session.completionArrangee(uri, point)
-                if (reponse.genre != jo.codeide.lsp.kotlin.api.GenreContexteKotlin.INCONNU) classees++
-                if (reponse.propositions.isNotEmpty()) nonVides++
-                if (reponse.genre == jo.codeide.lsp.kotlin.api.GenreContexteKotlin.MEMBRE) {
-                    membres++
-                    if (reponse.propositions.isNotEmpty()) membresNonVides++
+            for ((name, point) in positions) {
+                val response = session.completionArrangee(uri, point)
+                if (response.kind != jo.codeide.lsp.kotlin.api.KindContextKotlin.UNKNOWN) classees++
+                if (response.proposals.isNotEmpty()) nonVides++
+                if (response.kind == jo.codeide.lsp.kotlin.api.KindContextKotlin.MEMBER) {
+                    members++
+                    if (response.proposals.isNotEmpty()) membersNonVides++
                 }
                 println(
-                    "P6 [$nom]: genre=${reponse.genre}, propositions=${reponse.propositions.size}, " +
-                        "total=${reponse.totalDisponible}",
+                    "P6 [$name]: genre=${response.kind}, propositions=${response.proposals.size}, " +
+                        "total=${response.totalAvailable}",
                 )
                 // Résolubilité : insertion de la première proposition au caret,
                 // le document ne doit pas gagner d'ERREUR sur la ligne du caret.
-                val premiere = reponse.propositions.firstOrNull() ?: continue
+                val first = response.proposals.firstOrNull() ?: continue
                 insertions++
-                val insertion = premiere.texteInsertion ?: premiere.libelle
-                val muté = texte.substring(0, point) + insertion + texte.substring(point)
+                val insertion = first.textInsertion ?: first.label
+                val muté = text.substring(0, point) + insertion + text.substring(point)
                 session.modifier(uri, muté)
-                val ligneCaret = 1 + muté.substring(0, point).count { it == '\n' }
-                val nouvellesErreurs = session.diagnostics(uri)
-                    .filter { it.severite == SeveriteKotlin.ERREUR }
+                val lineCaret = 1 + muté.substring(0, point).count { it == '\n' }
+                val newErrors = session.diagnostics(uri)
+                    .filter { it.severity == SeverityKotlin.ERROR }
                     .filter {
-                        1 + muté.substring(0, it.plage.debut.coerceAtMost(muté.length)).count { c -> c == '\n' } == ligneCaret
+                        1 + muté.substring(0, it.range.start.coerceAtMost(muté.length)).count { c -> c == '\n' } == lineCaret
                     }
-                if (nouvellesErreurs.isEmpty()) insertionsPropres++
-                else println("P6 [$nom]: insertion « $insertion » → ${nouvellesErreurs.size} erreur(s) sur la ligne")
-                session.modifier(uri, texte)
+                if (newErrors.isEmpty()) insertionsPropres++
+                else println("P6 [$name]: insertion « $insertion » → ${newErrors.size} erreur(s) sur la ligne")
+                session.modifier(uri, text)
             }
-            val tauxClassification = classees * 100.0 / positions.size
-            val couvertureTypée = if (membres == 0) 0.0 else membresNonVides * 100.0 / membres
-            val tauxResoluble = if (insertions == 0) 0.0 else insertionsPropres * 100.0 / insertions
+            val rateClassification = classees * 100.0 / positions.size
+            val couvertureTypée = if (members == 0) 0.0 else membersNonVides * 100.0 / members
+            val rateResoluble = if (insertions == 0) 0.0 else insertionsPropres * 100.0 / insertions
             println(
-                "P6 BILAN: classification=${String.format("%.0f", tauxClassification)} %, " +
-                    "couvertureTypéeMembre(H1-proxy)=${String.format("%.0f", couvertureTypée)} % ($membresNonVides/$membres), " +
-                    "résoluble=${String.format("%.0f", tauxResoluble)} % ($insertionsPropres/$insertions)",
+                "P6 BILAN: classification=${String.format("%.0f", rateClassification)} %, " +
+                    "couvertureTypéeMembre(H1-proxy)=${String.format("%.0f", couvertureTypée)} % ($membersNonVides/$members), " +
+                    "résoluble=${String.format("%.0f", rateResoluble)} % ($insertionsPropres/$insertions)",
             )
-            if (SocleCoherence.STRICT) {
+            if (SocleConsistency.STRICT) {
                 assertTrue(classees == positions.size, "P6 strict : classification ${classees}/${positions.size}")
                 assertTrue(insertionsPropres == insertions, "P6 strict : résolubilité ${insertionsPropres}/${insertions}")
             }

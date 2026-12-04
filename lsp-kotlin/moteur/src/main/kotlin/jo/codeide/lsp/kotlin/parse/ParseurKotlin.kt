@@ -10,7 +10,7 @@ import com.intellij.platform.syntax.parser.SyntaxTreeBuilderFactory
 import com.intellij.platform.syntax.parser.prepareProduction
 import com.intellij.platform.syntax.util.lexer.LexerBase
 import java.security.MessageDigest
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
 import org.jetbrains.kotlin.kmp.lexer.KotlinLexer
 import org.jetbrains.kotlin.kmp.parser.AbstractParser
 import org.jetbrains.kotlin.kmp.parser.KotlinParser
@@ -57,41 +57,41 @@ public class ParseurKotlin {
      * construction sous-jacent n'est pas retenu : l'instantané se copie et
      * se compare (fiches 010/012) sans porter la mémoire de l'arbre.
      */
-    public fun analyse(texte: CharSequence, script: Boolean = false): ResultatAnalyse {
-        val (constructeur, parseur) = assembler(texte, script)
+    public fun analysis(text: CharSequence, script: Boolean = false): ResultAnalysis {
+        val (constructor, parseur) = assembler(text, script)
 
-        val productions = prepareProduction(constructeur).productionMarkers
-        val jetons = constructeur.tokens
+        val productions = prepareProduction(constructor).productionMarkers
+        val tokens = constructor.tokens
 
         // --- Marqueurs d'erreur + production racine (plus grande envergure) ---
-        var marqueursErreur = 0
-        var racine: SyntaxTreeBuilder.Production? = null
-        var envergureRacine = -1
+        var markersError = 0
+        var root: SyntaxTreeBuilder.Production? = null
+        var envergureRoot = -1
         for (index in 0 until productions.size) {
-            val marqueur = productions.getMarker(index)
+            val marker = productions.getMarker(index)
             if (productions.isDoneMarker(index)) {
-                val envergure = marqueur.getEndOffset() - marqueur.getStartOffset()
-                if (envergure >= envergureRacine) {
-                    envergureRacine = envergure
-                    racine = marqueur
+                val envergure = marker.getEndOffset() - marker.getStartOffset()
+                if (envergure >= envergureRoot) {
+                    envergureRoot = envergure
+                    root = marker
                 }
-            } else if (marqueur.isErrorMarker()) {
-                marqueursErreur++
+            } else if (marker.isErrorMarker()) {
+                markersError++
             }
         }
 
         // --- Jetons non blancs (la fiche 012 épinglage texte + positions) ---
-        val jetonsNonBlancs = buildList {
-            for (index in 0 until jetons.tokenCount) {
-                val genre = checkNotNull(jetons.getTokenType(index))
-                if (parseur.whitespaces.contains(genre)) continue
-                if (parseur.comments.contains(genre)) continue
+        val tokensNonBlancs = buildList {
+            for (index in 0 until tokens.tokenCount) {
+                val kind = checkNotNull(tokens.getTokenType(index))
+                if (parseur.whitespaces.contains(kind)) continue
+                if (parseur.comments.contains(kind)) continue
                 add(
-                    JetonAnalyse(
-                        genre = genre.toString(),
-                        texte = jetons.getTokenText(index)!!.toString(),
-                        debut = jetons.getTokenStart(index),
-                        fin = jetons.getTokenEnd(index),
+                    TokenAnalysis(
+                        kind = kind.toString(),
+                        text = tokens.getTokenText(index)!!.toString(),
+                        start = tokens.getTokenStart(index),
+                        end = tokens.getTokenEnd(index),
                     ),
                 )
             }
@@ -100,28 +100,28 @@ public class ParseurKotlin {
         // --- Digeste structurel (déterminisme + baseline de parité, fiche 010) ---
         val canonique = buildString {
             for (index in 0 until productions.size) {
-                val marqueur = productions.getMarker(index)
+                val marker = productions.getMarker(index)
                 if (productions.isDoneMarker(index)) {
-                    append('D').append(':').append(marqueur.getNodeType())
-                        .append(':').append(if (marqueur.isCollapsed()) 1 else 0).append('\n')
-                } else if (marqueur.isErrorMarker()) {
+                    append('D').append(':').append(marker.getNodeType())
+                        .append(':').append(if (marker.isCollapsed()) 1 else 0).append('\n')
+                } else if (marker.isErrorMarker()) {
                     append("E\n")
                 }
             }
-            for (index in 0 until jetons.tokenCount) {
-                append('T').append(':').append(jetons.getTokenType(index)).append('\n')
+            for (index in 0 until tokens.tokenCount) {
+                append('T').append(':').append(tokens.getTokenType(index)).append('\n')
             }
         }
         val digeste = MessageDigest.getInstance("SHA-256")
             .digest(canonique.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-        return ResultatAnalyse(
-            genreRacine = racine?.getNodeType()?.toString() ?: "(aucune)",
-            nombreMarqueursErreur = marqueursErreur,
+        return ResultAnalysis(
+            kindRoot = root?.getNodeType()?.toString() ?: "(aucune)",
+            nombreMarkersError = markersError,
             nombreProductions = productions.size,
-            nombreJetons = jetons.tokenCount,
-            jetonsNonBlancs = jetonsNonBlancs,
+            nombreTokens = tokens.tokenCount,
+            tokensNonBlancs = tokensNonBlancs,
             digesteStructurel = digeste,
         )
     }
@@ -142,10 +142,10 @@ public class ParseurKotlin {
      * `SCRIPT` ([KtFichier.estScript] le distingue) ;
      * @return la racine de la façade — jamais nulle.
      */
-    public fun arbre(texte: CharSequence, script: Boolean = false): KtFichier {
-        val (constructeur, parseur) = assembler(texte, script)
-        val racine = ArbreSyntaxique.construire(constructeur, parseur)
-        return KtFichier(racine, texte)
+    public fun tree(text: CharSequence, script: Boolean = false): KtFile {
+        val (constructor, parseur) = assembler(text, script)
+        val root = TreeSyntaxique.build(constructor, parseur)
+        return KtFile(root, text)
     }
 
     /**
@@ -159,21 +159,21 @@ public class ParseurKotlin {
      * lisent) et le parseur amont (ensembles de blancs/commentaires).
      */
     private fun assembler(
-        texte: CharSequence,
+        text: CharSequence,
         script: Boolean,
     ): Pair<SyntaxTreeBuilder, AbstractParser> {
         val parseur: AbstractParser = KotlinParser(isScript = script, isLazy = false)
-        val lexeur: LexerBase = KotlinLexer()
-        val constructeur: SyntaxTreeBuilder = SyntaxTreeBuilderFactory.builder(
-            texte,
-            performLexing(texte, lexeur, cancellationProvider = null, logger = null),
+        val lexer: LexerBase = KotlinLexer()
+        val constructor: SyntaxTreeBuilder = SyntaxTreeBuilderFactory.builder(
+            text,
+            performLexing(text, lexer, cancellationProvider = null, logger = null),
             whitespaces = parseur.whitespaces,
             comments = parseur.comments,
         ).withStartOffset(0)
             .withWhitespaceOrCommentBindingPolicy(parseur.whitespaceOrCommentBindingPolicy)
             .build()
-        parseur.parse(constructeur)
-        return Pair(constructeur, parseur)
+        parseur.parse(constructor)
+        return Pair(constructor, parseur)
     }
 }
 
@@ -198,12 +198,12 @@ public class ParseurKotlin {
  * (re-sync amont, régression locale) déplace les digests du corpus (fiche
  * 010, baseline versionnée).
  */
-public class ResultatAnalyse(
-    public val genreRacine: String,
-    public val nombreMarqueursErreur: Int,
+public class ResultAnalysis(
+    public val kindRoot: String,
+    public val nombreMarkersError: Int,
     public val nombreProductions: Int,
-    public val nombreJetons: Int,
-    public val jetonsNonBlancs: List<JetonAnalyse>,
+    public val nombreTokens: Int,
+    public val tokensNonBlancs: List<TokenAnalysis>,
     public val digesteStructurel: String,
 )
 
@@ -216,9 +216,9 @@ public class ResultatAnalyse(
  * @property debut l'offset (inclus) du début du jeton dans le texte source ;
  * @property fin l'offset (exclu) de la fin du jeton dans le texte source.
  */
-public class JetonAnalyse(
-    public val genre: String,
-    public val texte: String,
-    public val debut: Int,
-    public val fin: Int,
+public class TokenAnalysis(
+    public val kind: String,
+    public val text: String,
+    public val start: Int,
+    public val end: Int,
 )

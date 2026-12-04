@@ -12,19 +12,19 @@ package jo.codeide.lsp.kotlin.api
  * KC-10), [EXTRAIRE_VARIABLE] vers `refactor.extract` (V-F — KC-11),
  * [REECRIRE] vers `refactor.rewrite` (chantier D — la mutabilité).
  */
-public enum class GenreActionKotlin {
+public enum class KindActionKotlin {
 
     /** Un correctif rapide proposé SUR un diagnostic (quick-fix). */
-    RAPIDE,
+    FAST,
 
     /** Une action de source proposée sur le document (organiser, générer). */
     SOURCE,
 
     /** V-F — l'organisation des imports (KC-10 : `source.organizeImports`). */
-    ORGANISER_IMPORTS,
+    ORGANIZE_IMPORTS,
 
     /** V-F — l'extraction de variable (KC-11 Q1/Q5 : `refactor.extract`). */
-    EXTRAIRE_VARIABLE,
+    EXTRACT_VARIABLE,
 
     /**
      * Chantier D — la RÉÉCRITURE de la mutabilité (`refactor.rewrite` —
@@ -42,7 +42,7 @@ public enum class GenreActionKotlin {
      * Chantier H — l'extraction de FONCTION (`refactor.extract` — le
      * complément fonction de KC-11).
      */
-    EXTRAIRE_FONCTION,
+    EXTRACT_FUNCTION,
 }
 
 /**
@@ -52,9 +52,9 @@ public enum class GenreActionKotlin {
  * @property uri l'identifiant du fichier édité ;
  * @property editions les éditions du fichier, en ordre du document.
  */
-public class EditionFichierKotlin(
+public class EditFileKotlin(
     public val uri: String,
-    public val editions: List<EditionTexteKotlin>,
+    public val edits: List<EditTextKotlin>,
 )
 
 /**
@@ -78,7 +78,7 @@ public class EditionFichierKotlin(
  * le plus souvent une seule : le document courant).
  */
 public class PlanActionKotlin(
-    public val titre: String,
-    public val genre: GenreActionKotlin,
-    public val editions: List<EditionFichierKotlin>,
+    public val title: String,
+    public val kind: KindActionKotlin,
+    public val edits: List<EditFileKotlin>,
 )

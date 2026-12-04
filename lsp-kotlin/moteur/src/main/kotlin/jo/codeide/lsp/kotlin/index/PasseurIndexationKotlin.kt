@@ -14,17 +14,17 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.logging.Level
 import java.util.logging.Logger
-import jo.codeide.lsp.kotlin.api.BilanDernierPassageKotlin
+import jo.codeide.lsp.kotlin.api.BilanLastPassageKotlin
 import jo.codeide.lsp.kotlin.api.BreakdownIndexeurKotlin
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.DureesPhasesKotlin
-import jo.codeide.lsp.kotlin.api.EntreeTravailKotlin
-import jo.codeide.lsp.kotlin.api.EtatEntreeTravailKotlin
-import jo.codeide.lsp.kotlin.api.EvenementIndexationKotlin
-import jo.codeide.lsp.kotlin.api.ObservateurIndexationKotlin
+import jo.codeide.lsp.kotlin.api.DurationsPhasesKotlin
+import jo.codeide.lsp.kotlin.api.EntryWorkKotlin
+import jo.codeide.lsp.kotlin.api.StateEntryWorkKotlin
+import jo.codeide.lsp.kotlin.api.EventIndexationKotlin
+import jo.codeide.lsp.kotlin.api.ObserverIndexationKotlin
 import jo.codeide.lsp.kotlin.api.PhaseDetailleeIndexationKotlin
 import jo.codeide.lsp.kotlin.api.PhaseIndexationKotlin
-import jo.codeide.lsp.kotlin.session.ScanProjetParesseux
+import jo.codeide.lsp.kotlin.session.ScanProjectParesseux
 
 /**
  * Le PILOTE des passages d'indexation : UNE fois par sync, sur un fil
@@ -65,27 +65,27 @@ import jo.codeide.lsp.kotlin.session.ScanProjetParesseux
  */
 @Suppress("TooManyFunctions")
 internal class PasseurIndexationKotlin(
-    private val index: IndexAppelablesKotlin,
-    private val scan: ScanProjetParesseux,
+    private val index: IndexCallablesKotlin,
+    private val scan: ScanProjectParesseux,
     private val publication: (ClasspathKotlin) -> Unit = {},
 ) {
 
     /** Le fil UNIQUE des passages (démon — la JVM ne l'attend pas). */
-    private val executeur: ExecutorService =
-        Executors.newSingleThreadExecutor { tache ->
-            Thread(tache, "indexation-kotlin").apply { isDaemon = true }
+    private val executor: ExecutorService =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "indexation-kotlin").apply { isDaemon = true }
         }
 
     /** Les observateurs enregistrés (façades hôte — ADR 0213 ancien). */
-    private val observateurs = CopyOnWriteArrayList<ObservateurIndexationKotlin>()
+    private val observers = CopyOnWriteArrayList<ObserverIndexationKotlin>()
 
     /** Le dernier classpath poussé par la sync (l'identité du passage). */
     @Volatile
-    private var classpathCourant: ClasspathKotlin? = null
+    private var classpathCurrent: ClasspathKotlin? = null
 
     /** La génération courante — un passage PÉRIMÉ s'arrête à la prochaine unité. */
     @Volatile
-    private var generation: Long = 0
+    private var generated: Long = 0
 
     /** Un passage est-il en vol (annulation possible) ? */
     @Volatile
@@ -93,19 +93,19 @@ internal class PasseurIndexationKotlin(
 
     /** Annulation demandée pour le passage en vol. */
     @Volatile
-    private var annulationDemandee: Boolean = false
+    private var cancellationDemandee: Boolean = false
 
     /** Les chemins ÉCARTÉS du dernier passage (reprise ciblée). */
     @Volatile
-    private var ecartsDernierPassage: List<String> = emptyList()
+    private var deviationsLastPassage: List<String> = emptyList()
 
     /** Les entrées NON TRAITÉES du dernier passage (pendances d'annulation). */
     @Volatile
-    private var pendancesDernierPassage: Int = 0
+    private var pendancesLastPassage: Int = 0
 
     /** Le scan du dernier passage a-t-il été ANNULÉ en route ? */
     @Volatile
-    private var scanAnnuleDernierPassage: Boolean = false
+    private var scanCancelledLastPassage: Boolean = false
 
     /**
      * Enregistre un observateur des événements du passage.
@@ -113,9 +113,9 @@ internal class PasseurIndexationKotlin(
      * @param observateur l'observateur (façade hôte) ;
      * @return la poignée de désinscription (fermeture silencieuse).
      */
-    internal fun enregistrer(observateur: ObservateurIndexationKotlin): Closeable {
-        observateurs.add(observateur)
-        return Closeable { observateurs.remove(observateur) }
+    internal fun record(observer: ObserverIndexationKotlin): Closeable {
+        observers.add(observer)
+        return Closeable { observers.remove(observer) }
     }
 
     /**
@@ -128,9 +128,9 @@ internal class PasseurIndexationKotlin(
      * @return toujours `true` — la demande est prise en charge.
      */
     internal fun definirClasspath(classpath: ClasspathKotlin): Boolean {
-        classpathCourant = classpath
-        generation++
-        executeur.execute { passer() }
+        classpathCurrent = classpath
+        generated++
+        executor.execute { passer() }
         return true
     }
 
@@ -140,9 +140,9 @@ internal class PasseurIndexationKotlin(
      *
      * @return `true` si un passage était en vol ; `false` honnête sinon.
      */
-    internal fun annulerPassage(): Boolean {
+    internal fun cancelPassage(): Boolean {
         if (!enVol) return false
-        annulationDemandee = true
+        cancellationDemandee = true
         return true
     }
 
@@ -154,12 +154,12 @@ internal class PasseurIndexationKotlin(
      * @return `true` si un nouveau passage est parti ; `false` quand il
      * n'y a rien à retenter.
      */
-    internal fun reesayerEchecs(): Boolean {
-        if (ecartsDernierPassage.isEmpty() && pendancesDernierPassage == 0 && !scanAnnuleDernierPassage) {
+    internal fun reesayerFailures(): Boolean {
+        if (deviationsLastPassage.isEmpty() && pendancesLastPassage == 0 && !scanCancelledLastPassage) {
             return false
         }
-        generation++
-        executeur.execute { passer() }
+        generated++
+        executor.execute { passer() }
         return true
     }
 
@@ -175,56 +175,56 @@ internal class PasseurIndexationKotlin(
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LoopWithTooManyJumpStatements")
     private fun passer() {
-        val classpath = classpathCourant ?: return
-        val maGeneration = generation
-        val debutPassage = System.currentTimeMillis()
+        val classpath = classpathCurrent ?: return
+        val maGenerated = generated
+        val startPassage = System.currentTimeMillis()
         enVol = true
-        annulationDemandee = false
-        val etats = LinkedHashMap<String, EtatEntreeTravailKotlin>()
-        val avertissements = mutableListOf<String>()
+        cancellationDemandee = false
+        val states = LinkedHashMap<String, StateEntryWorkKotlin>()
+        val warnings = mutableListOf<String>()
         var faits = 0
         var reprises = 0
-        val ecarts = mutableListOf<String>()
+        val deviations = mutableListOf<String>()
         var pendances = 0
-        var annule = false
+        var cancelled = false
         try {
-            val entrees = classpath.entrees
-            entrees.forEach { etats[it.chemin] = EtatEntreeTravailKotlin.EN_ATTENTE }
-            publier(
-                evenement(
+            val entries = classpath.entries
+            entries.forEach { states[it.path] = StateEntryWorkKotlin.EN_WAIT }
+            publish(
+                event(
                     phase = PhaseIndexationKotlin.CONSTRUCTION,
                     faits = 0,
-                    total = entrees.size,
-                    entreeCourante = null,
-                    avertissements = avertissements,
-                    phaseDetaillee = PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES,
-                    etats = etats,
+                    total = entries.size,
+                    entryCurrent = null,
+                    warnings = warnings,
+                    phaseDetaillee = PhaseDetailleeIndexationKotlin.LIBRARIES,
+                    states = states,
                     reprises = 0,
-                    durees = null,
+                    durations = null,
                     breakdown = emptyList(),
                     bilan = null,
                     settled = false,
                 ),
             )
             // ── Phase SEGMENTS : les bibliothèques, entrée par entrée ──
-            val debutSegments = System.currentTimeMillis()
+            val startSegments = System.currentTimeMillis()
             val observation =
-                IndexAppelablesKotlin.ObservationPassage { entree, issue ->
+                IndexCallablesKotlin.ObservationPassage { entry, issue ->
                     if (issue == null) {
                         // Entrée ACTIVE : l'écran montre l'entrée en cours
                         // (un décodage à froid peut durer des secondes).
-                        etats[entree.chemin] = EtatEntreeTravailKotlin.ACTIF
-                        publier(
-                            evenement(
+                        states[entry.path] = StateEntryWorkKotlin.ACTIVE
+                        publish(
+                            event(
                                 phase = PhaseIndexationKotlin.CONSTRUCTION,
                                 faits = faits,
-                                total = entrees.size,
-                                entreeCourante = entree.chemin,
-                                avertissements = avertissements,
-                                phaseDetaillee = PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES,
-                                etats = etats,
+                                total = entries.size,
+                                entryCurrent = entry.path,
+                                warnings = warnings,
+                                phaseDetaillee = PhaseDetailleeIndexationKotlin.LIBRARIES,
+                                states = states,
                                 reprises = reprises,
-                                durees = null,
+                                durations = null,
                                 breakdown = emptyList(),
                                 bilan = null,
                                 settled = false,
@@ -233,32 +233,32 @@ internal class PasseurIndexationKotlin(
                         return@ObservationPassage true
                     }
                     when (issue) {
-                        IndexAppelablesKotlin.IssueSegment.REPRIS -> {
-                            etats[entree.chemin] = EtatEntreeTravailKotlin.REPRIS
+                        IndexCallablesKotlin.IssueSegment.REPRIS -> {
+                            states[entry.path] = StateEntryWorkKotlin.REPRIS
                             reprises++
                         }
 
-                        IndexAppelablesKotlin.IssueSegment.TERMINE ->
-                            etats[entree.chemin] = EtatEntreeTravailKotlin.TERMINE
+                        IndexCallablesKotlin.IssueSegment.TERMINE ->
+                            states[entry.path] = StateEntryWorkKotlin.TERMINE
 
-                        IndexAppelablesKotlin.IssueSegment.ECARTE -> {
-                            etats[entree.chemin] = EtatEntreeTravailKotlin.ECARTE
-                            ecarts.add(entree.chemin)
-                            avertissements.add("${entree.chemin} : entrée illisible (écartée)")
+                        IndexCallablesKotlin.IssueSegment.ECARTE -> {
+                            states[entry.path] = StateEntryWorkKotlin.ECARTE
+                            deviations.add(entry.path)
+                            warnings.add("${entry.path} : entrée illisible (écartée)")
                         }
                     }
                     faits++
-                    publier(
-                        evenement(
+                    publish(
+                        event(
                             phase = PhaseIndexationKotlin.CONSTRUCTION,
                             faits = faits,
-                            total = entrees.size,
-                            entreeCourante = null,
-                            avertissements = avertissements,
-                            phaseDetaillee = PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES,
-                            etats = etats,
+                            total = entries.size,
+                            entryCurrent = null,
+                            warnings = warnings,
+                            phaseDetaillee = PhaseDetailleeIndexationKotlin.LIBRARIES,
+                            states = states,
                             reprises = reprises,
-                            durees = null,
+                            durations = null,
                             breakdown = emptyList(),
                             bilan = null,
                             settled = false,
@@ -266,157 +266,157 @@ internal class PasseurIndexationKotlin(
                     )
                     // Continuation : annulation demandée ou passage
                     // PÉRIMÉ (une sync plus fraîche a remplacé).
-                    !annulationDemandee && maGeneration == generation
+                    !cancellationDemandee && maGenerated == generated
                 }
-            val resultat = index.definir(entrees, classpath.dossierIndex?.let(::File), observation)
-            if (resultat == IndexAppelablesKotlin.ResultatDefin.DEJA_COUVERT) {
+            val result = index.definir(entries, classpath.directoryIndex?.let(::File), observation)
+            if (result == IndexCallablesKotlin.ResultDefin.DEJA_COUVERT) {
                 // No-op chaud (sync redondante) : tout est REPRIS sans
                 // re-lecture — l'écran voit une reprise immédiate.
-                for (entree in entrees) {
-                    etats[entree.chemin] = EtatEntreeTravailKotlin.REPRIS
+                for (entry in entries) {
+                    states[entry.path] = StateEntryWorkKotlin.REPRIS
                 }
-                faits = entrees.size
-                reprises = entrees.size
+                faits = entries.size
+                reprises = entries.size
             }
-            if (resultat == IndexAppelablesKotlin.ResultatDefin.PARTIEL_ANNULE) {
-                annule = true
-                pendances = entrees.count { etats[it.chemin] == EtatEntreeTravailKotlin.EN_ATTENTE }
-                avertissements.add("passage annulé par l'utilisateur")
+            if (result == IndexCallablesKotlin.ResultDefin.PARTIAL_CANCELLED) {
+                cancelled = true
+                pendances = entries.count { states[it.path] == StateEntryWorkKotlin.EN_WAIT }
+                warnings.add("passage annulé par l'utilisateur")
             }
-            if (maGeneration != generation) {
+            if (maGenerated != generated) {
                 // PÉRIMÉ : le passage neuf prend la main — AUCUN final ici
                 // (les événements du neuf réparent l'écran).
                 return
             }
-            val finSegments = System.currentTimeMillis()
-            val dureeSegments = finSegments - debutSegments
+            val endSegments = System.currentTimeMillis()
+            val durationSegments = endSegments - startSegments
             // ── PUBLICATION : le snapshot de l'index est posé — les
             //    sessions branchées voient les appelables dès maintenant,
             //    sans attendre le scan des sources. ──────────────────────
             publication(classpath)
             // ── Phase SOURCES : le scan des racines, fichier par fichier ──
-            publier(
-                evenement(
+            publish(
+                event(
                     phase = PhaseIndexationKotlin.CONSTRUCTION,
                     faits = 0,
                     total = 0,
-                    entreeCourante = null,
-                    avertissements = avertissements,
+                    entryCurrent = null,
+                    warnings = warnings,
                     phaseDetaillee = PhaseDetailleeIndexationKotlin.SOURCES,
-                    etats = etats,
+                    states = states,
                     reprises = reprises,
-                    durees = null,
+                    durations = null,
                     breakdown = emptyList(),
                     bilan = null,
                     settled = false,
                 ),
             )
-            var scanAnnule = false
-            scan.definirObservateur { faitsFichier, totalFichier, nom ->
-                publier(
-                    evenement(
+            var scanCancelled = false
+            scan.definirObserver { faitsFile, totalFile, name ->
+                publish(
+                    event(
                         phase = PhaseIndexationKotlin.CONSTRUCTION,
-                        faits = faitsFichier,
-                        total = totalFichier,
-                        entreeCourante = nom,
-                        avertissements = avertissements,
+                        faits = faitsFile,
+                        total = totalFile,
+                        entryCurrent = name,
+                        warnings = warnings,
                         phaseDetaillee = PhaseDetailleeIndexationKotlin.SOURCES,
-                        etats = etats,
+                        states = states,
                         reprises = reprises,
-                        durees = null,
+                        durations = null,
                         breakdown = emptyList(),
                         bilan = null,
                         settled = false,
                     ),
                 )
-                if (annulationDemandee || maGeneration != generation) {
-                    scanAnnule = true
-                    return@definirObservateur false
+                if (cancellationDemandee || maGenerated != generated) {
+                    scanCancelled = true
+                    return@definirObserver false
                 }
                 true
             }
-            val debutScan = System.currentTimeMillis()
-            if (scanAnnuleDernierPassage) {
+            val startScan = System.currentTimeMillis()
+            if (scanCancelledLastPassage) {
                 // Le scan du passage précédent a été ANNULÉ : la reprise
                 // repart d'un RAFRAÎCHISSEMENT (l'acquis est en cache
                 // mtime, seul le reste est re-parsé).
-                scan.definirRacines(classpath.racinesSources)
-                scan.rafraichir()
+                scan.definirRoots(classpath.rootsSources)
+                scan.refresh()
             } else {
-                scan.definirRacines(classpath.racinesSources)
+                scan.definirRoots(classpath.rootsSources)
             }
-            scan.attendrePassageCourant()
-            val finScan = System.currentTimeMillis()
-            scan.definirObservateur(null)
-            if (scanAnnule) {
-                annule = true
-                avertissements.add("passage annulé par l'utilisateur")
+            scan.attendrePassageCurrent()
+            val endScan = System.currentTimeMillis()
+            scan.definirObserver(null)
+            if (scanCancelled) {
+                cancelled = true
+                warnings.add("passage annulé par l'utilisateur")
             }
-            val statsScan = scan.statsDernierPassage()
-            scanAnnuleDernierPassage = scanAnnule
-            if (maGeneration != generation) return
+            val statsScan = scan.statsLastPassage()
+            scanCancelledLastPassage = scanCancelled
+            if (maGenerated != generated) return
             // ── Final : PRET ou PARTIEL, breakdown et bilan paritaires ──
             val phase =
-                if (ecarts.isEmpty() && !annule) PhaseIndexationKotlin.PRET else PhaseIndexationKotlin.PARTIEL
-            val dureeScan = finScan - debutScan
-            val durees = DureesPhasesKotlin(bibliothequesMs = dureeSegments, sourcesMs = dureeScan)
-            val plusCouteux = if (dureeScan >= dureeSegments) IDENTIFIANT_SCAN else IDENTIFIANT_SEGMENTS
-            publier(
-                evenement(
+                if (deviations.isEmpty() && !cancelled) PhaseIndexationKotlin.PRET else PhaseIndexationKotlin.PARTIAL
+            val durationScan = endScan - startScan
+            val durations = DurationsPhasesKotlin(librariesMs = durationSegments, sourcesMs = durationScan)
+            val plusCouteux = if (durationScan >= durationSegments) IDENTIFIANT_SCAN else IDENTIFIANT_SEGMENTS
+            publish(
+                event(
                     phase = phase,
                     // Au final, la progression globale redevient celle des
                     // SEGMENTS (les fichiers du scan vivent dans le bilan).
                     faits = faits,
-                    total = entrees.size,
-                    entreeCourante = null,
-                    avertissements = avertissements,
-                    phaseDetaillee = PhaseDetailleeIndexationKotlin.AUCUNE,
-                    etats = etats,
+                    total = entries.size,
+                    entryCurrent = null,
+                    warnings = warnings,
+                    phaseDetaillee = PhaseDetailleeIndexationKotlin.NONE,
+                    states = states,
                     reprises = reprises,
-                    durees = durees,
+                    durations = durations,
                     breakdown =
                         listOf(
                             BreakdownIndexeurKotlin(
                                 identifiant = IDENTIFIANT_SEGMENTS,
-                                libelle = "Segments Kotlin (kidx)",
-                                millisecondesCumulees = dureeSegments,
-                                nombreEntrees = entrees.size,
+                                label = "Segments Kotlin (kidx)",
+                                millisecondesCumulees = durationSegments,
+                                nombreEntries = entries.size,
                             ),
                             BreakdownIndexeurKotlin(
                                 identifiant = IDENTIFIANT_SCAN,
-                                libelle = "Scan des sources Kotlin",
-                                millisecondesCumulees = dureeScan,
-                                nombreEntrees = statsScan.total,
+                                label = "Scan des sources Kotlin",
+                                millisecondesCumulees = durationScan,
+                                nombreEntries = statsScan.total,
                             ),
                         ),
                     bilan =
-                        BilanDernierPassageKotlin(
-                            dureeMs = System.currentTimeMillis() - debutPassage,
-                            artefactsTotal = entrees.size,
+                        BilanLastPassageKotlin(
+                            durationMs = System.currentTimeMillis() - startPassage,
+                            artefactsTotal = entries.size,
                             artefactsRepris = reprises,
                             artefactsReconstruits = faits - reprises,
-                            fichiersParcourus = statsScan.total,
-                            fichiersReanalyses = statsScan.reanalyses,
+                            filesParcourus = statsScan.total,
+                            filesReanalyses = statsScan.reanalyses,
                             indexeurPlusCouteux = plusCouteux,
                             horodatageMs = System.currentTimeMillis(),
                         ),
-                    settled = !annule,
+                    settled = !cancelled,
                 ),
             )
         } finally {
-            if (maGeneration == generation) {
-                ecartsDernierPassage = ecarts
-                pendancesDernierPassage = pendances
+            if (maGenerated == generated) {
+                deviationsLastPassage = deviations
+                pendancesLastPassage = pendances
             }
             enVol = false
         }
     }
 
     /** Publie un événement à CHAQUE observateur (un fautif n'arrête rien). */
-    private fun publier(evenement: EvenementIndexationKotlin) {
-        for (observateur in observateurs) {
+    private fun publish(event: EventIndexationKotlin) {
+        for (observer in observers) {
             try {
-                observateur.surEvenement(evenement)
+                observer.onEvent(event)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "observateur d'indexation fautif (ignoré)", t)
             }
@@ -429,32 +429,32 @@ internal class PasseurIndexationKotlin(
      * progression hôte).
      */
     @Suppress("LongParameterList")
-    private fun evenement(
+    private fun event(
         phase: PhaseIndexationKotlin,
         faits: Int,
         total: Int,
-        entreeCourante: String?,
-        avertissements: List<String>,
+        entryCurrent: String?,
+        warnings: List<String>,
         phaseDetaillee: PhaseDetailleeIndexationKotlin,
-        etats: Map<String, EtatEntreeTravailKotlin>,
+        states: Map<String, StateEntryWorkKotlin>,
         reprises: Int,
-        durees: DureesPhasesKotlin?,
+        durations: DurationsPhasesKotlin?,
         breakdown: List<BreakdownIndexeurKotlin>,
-        bilan: BilanDernierPassageKotlin?,
+        bilan: BilanLastPassageKotlin?,
         settled: Boolean,
-    ): EvenementIndexationKotlin =
-        EvenementIndexationKotlin(
+    ): EventIndexationKotlin =
+        EventIndexationKotlin(
             phase = phase,
             faits = faits,
             total = total,
-            entreeCourante = entreeCourante,
-            avertissements = avertissements.toList(),
-            erreurs = emptyList(),
+            entryCurrent = entryCurrent,
+            warnings = warnings.toList(),
+            errors = emptyList(),
             phaseDetaillee = phaseDetaillee,
-            listeTravail = etats.map { EntreeTravailKotlin(it.key, it.value) },
+            listWork = states.map { EntryWorkKotlin(it.key, it.value) },
             breakdownIndexeurs = breakdown,
-            dureesPhases = durees,
-            bilanDernierPassage = bilan,
+            durationsPhases = durations,
+            bilanLastPassage = bilan,
             settled = settled,
             reprises = reprises,
         )

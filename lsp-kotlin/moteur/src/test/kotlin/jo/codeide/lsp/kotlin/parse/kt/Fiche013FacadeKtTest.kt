@@ -24,52 +24,52 @@ class Fiche013FacadeKtTest {
     private val parseur = ParseurKotlin()
 
     @Test
-    fun `directive-package---nom-qualifie`() {
-        val fichier = parseur.arbre("package demo.parse\n\nval x = 1\n")
-        assertEquals("demo.parse", fichier.directivePackage()?.nomQualifie())
+    fun `directive-package---name-qualifie`() {
+        val file = parseur.tree("package demo.parse\n\nval x = 1\n")
+        assertEquals("demo.parse", file.directivePackage()?.nameQualifie())
     }
 
     @Test
-    fun `fichier-sans-package---nom-qualifie-null-(directive-vide-presente)`() {
-        val fichier = parseur.arbre("val x = 1\n")
-        val directive = fichier.directivePackage()
+    fun `file-without-package---name-qualifie-null-(directive-vide-presented)`() {
+        val file = parseur.tree("val x = 1\n")
+        val directive = file.directivePackage()
         assertNotNull(directive, "la directive vide est présente dans l'arbre (plage nulle)")
-        assertNull(directive.nomQualifie(), "sans package écrit, le nom qualifié est null — pas une exception")
+        assertNull(directive.nameQualifie(), "sans package écrit, le nom qualifié est null — pas une exception")
     }
 
     @Test
-    fun `imports-simple-alias-et-wildcard`() {
+    fun `imports-simple-alias-and-wildcard`() {
         val source = (
             "import java.util.ArrayList\n" +
                 "import kotlin.math.PI as constante\n" +
                 "import java.io.*\n"
             )
-        val imports = parseur.arbre(source).imports()
+        val imports = parseur.tree(source).imports()
         assertEquals(3, imports.size, "trois directives d'import en ordre du document")
 
-        assertEquals("java.util.ArrayList", imports[0].nomQualifie())
+        assertEquals("java.util.ArrayList", imports[0].nameQualifie())
         assertNull(imports[0].alias(), "un import simple n'a pas d'alias")
-        assertFalse(imports[0].estJoker(), "un import simple n'est pas un joker")
+        assertFalse(imports[0].isJoker(), "un import simple n'est pas un joker")
 
-        assertEquals("kotlin.math.PI", imports[1].nomQualifie())
+        assertEquals("kotlin.math.PI", imports[1].nameQualifie())
         assertEquals("constante", imports[1].alias())
-        assertFalse(imports[1].estJoker())
+        assertFalse(imports[1].isJoker())
 
-        assertEquals("java.io", imports[2].nomQualifie(), "le joker rend la partie qualifiée écrite")
+        assertEquals("java.io", imports[2].nameQualifie(), "le joker rend la partie qualifiée écrite")
         assertNull(imports[2].alias())
-        assertTrue(imports[2].estJoker(), "le jeton * marque le joker")
+        assertTrue(imports[2].isJoker(), "le jeton * marque le joker")
     }
 
     @Test
-    fun `alias-sans-identifiant-derriere-as---null-conservateur`() {
-        val fichier = parseur.arbre("import java.util.ArrayList as\n")
+    fun `alias-without-identifiant-behind-as---null-conservateur`() {
+        val file = parseur.tree("import java.util.ArrayList as\n")
         // La directive est aliasée mais tronquée avant l'identifiant : la
         // réponse est null, AUCUNE exception n'est levée (D3).
-        assertNull(fichier.imports().single().alias())
+        assertNull(file.imports().single().alias())
     }
 
     @Test
-    fun `declarations-de-premier-niveau---noms-et-genres`() {
+    fun `declarations-of-first-level---names-and-kinds`() {
         val source = (
             "class Premiere\n" +
                 "interface Ile\n" +
@@ -78,24 +78,24 @@ class Fiche013FacadeKtTest {
                 "fun racine(): Int = 0\n" +
                 "val compteur = 1\n"
             )
-        val declarations = parseur.arbre(source).declarations()
+        val declarations = parseur.tree(source).declarations()
         assertEquals(
             listOf("Premiere", "Ile", "Unique", "Alias", "racine", "compteur"),
-            declarations.mapNotNull { it.nom() },
+            declarations.mapNotNull { it.name() },
             "les noms se lisent en ordre du document",
         )
-        assertTrue(declarations[0] is KtClasse)
-        assertEquals(KtGenreClasse.CLASSE, (declarations[0] as KtClasse).genreClasse)
-        assertTrue(declarations[1] is KtClasse)
-        assertEquals(KtGenreClasse.INTERFACE, (declarations[1] as KtClasse).genreClasse)
-        assertTrue(declarations[2] is KtObjet)
+        assertTrue(declarations[0] is KtClass)
+        assertEquals(KtKindClass.CLASSE, (declarations[0] as KtClass).kindClass)
+        assertTrue(declarations[1] is KtClass)
+        assertEquals(KtKindClass.INTERFACE, (declarations[1] as KtClass).kindClass)
+        assertTrue(declarations[2] is KtObject)
         assertTrue(declarations[3] is KtTypealias)
-        assertTrue(declarations[4] is KtFonction)
-        assertTrue(declarations[5] is KtPropriete)
+        assertTrue(declarations[4] is KtFunction)
+        assertTrue(declarations[5] is KtProperty)
     }
 
     @Test
-    fun `classe---membres,-interface,-enum`() {
+    fun `class---members,-interface,-enum`() {
         val source = (
             "class Serviteur {\n" +
                 "    val nom: String = \"\"\n" +
@@ -106,109 +106,109 @@ class Fiche013FacadeKtTest {
                 "}\n" +
                 "enum class Etat { ACTIF, VEILLE }\n"
             )
-        val declarations = parseur.arbre(source).declarations()
+        val declarations = parseur.tree(source).declarations()
         assertEquals(3, declarations.size)
 
-        val classe = declarations[0] as KtClasse
-        assertEquals(KtGenreClasse.CLASSE, classe.genreClasse)
-        assertEquals(listOf("nom", "saluer"), classe.membres().mapNotNull { it.nom() })
-        assertTrue(classe.membres()[0] is KtPropriete)
-        assertTrue(classe.membres()[1] is KtFonction)
+        val classe = declarations[0] as KtClass
+        assertEquals(KtKindClass.CLASSE, classe.kindClass)
+        assertEquals(listOf("nom", "saluer"), classe.members().mapNotNull { it.name() })
+        assertTrue(classe.members()[0] is KtProperty)
+        assertTrue(classe.members()[1] is KtFunction)
 
-        val iface = declarations[1] as KtClasse
-        assertEquals(KtGenreClasse.INTERFACE, iface.genreClasse)
-        assertEquals(listOf("executer"), iface.membres().mapNotNull { it.nom() })
+        val iface = declarations[1] as KtClass
+        assertEquals(KtKindClass.INTERFACE, iface.kindClass)
+        assertEquals(listOf("executer"), iface.members().mapNotNull { it.name() })
 
-        val enum = declarations[2] as KtClasse
-        assertEquals(KtGenreClasse.ENUM, enum.genreClasse)
+        val enum = declarations[2] as KtClass
+        assertEquals(KtKindClass.ENUM, enum.kindClass)
         assertEquals(
             listOf("ACTIF", "VEILLE"),
-            enum.membres().filterIsInstance<KtEntreeEnum>().mapNotNull { it.nom() },
+            enum.members().filterIsInstance<KtEntryEnum>().mapNotNull { it.name() },
             "les entrées d'enum sont des membres",
         )
     }
 
     @Test
-    fun `fonction---parametres-nommes`() {
-        val fichier = parseur.arbre("fun additionne(a: Int, b: Int = 1): Int = a + b\n")
-        val fonction = fichier.declarations().single() as KtFonction
-        assertEquals(listOf("a", "b"), fonction.parametres().mapNotNull { it.nom() })
+    fun `function---parameters-nommes`() {
+        val file = parseur.tree("fun additionne(a: Int, b: Int = 1): Int = a + b\n")
+        val function = file.declarations().single() as KtFunction
+        assertEquals(listOf("a", "b"), function.parameters().mapNotNull { it.name() })
     }
 
     @Test
-    fun `propriete-avec-objet-anonyme---nom-de-propriete-conservateur`() {
+    fun `property-with-object-anonyme---name-of-property-conservateur`() {
         val source = "val pont: Runnable = object : Runnable {\n    override fun run() {}\n}\n"
-        val propriete = parseur.arbre(source).declarations().single() as KtPropriete
-        assertEquals("pont", propriete.nom(), "le nom reste celui de la propriété, pas celui de l'objet anonyme")
+        val property = parseur.tree(source).declarations().single() as KtProperty
+        assertEquals("pont", property.name(), "le nom reste celui de la propriété, pas celui de l'objet anonyme")
     }
 
     @Test
-    fun `declaration-tronquee-sans-identifiant---nom-null-sans-lever`() {
-        val fichier = parseur.arbre("class\n")
-        val declarations = fichier.declarations()
+    fun `declaration-tronquee-without-identifiant---name-null-without-lever`() {
+        val file = parseur.tree("class\n")
+        val declarations = file.declarations()
         assertEquals(1, declarations.size, "la déclaration tronquée produit quand même un nœud")
-        assertNull(declarations[0].nom(), "sans identifiant écrit, le nom est null — AUCUNE exception")
+        assertNull(declarations[0].name(), "sans identifiant écrit, le nom est null — AUCUNE exception")
     }
 
     @Test
-    fun `navigation-generique---enfants-par-type`() {
+    fun `navigation-generique---children-per-type`() {
         val source = "class A {\n    fun f() {}\n    fun g() {}\n    val x = 1\n}\n"
-        val fichier = parseur.arbre(source)
+        val file = parseur.tree(source)
 
-        val classes = fichier.enfants("CLASS")
+        val classes = file.children("CLASS")
         assertEquals(1, classes.size)
-        assertEquals("CLASS", classes[0].genre)
+        assertEquals("CLASS", classes[0].kind)
 
-        val corps = classes[0].enfants("CLASS_BODY")
-        assertEquals(1, corps.size)
+        val body = classes[0].children("CLASS_BODY")
+        assertEquals(1, body.size)
 
-        assertEquals(2, corps[0].enfants("FUN").size, "deux fonctions par navigation générique")
-        assertEquals(1, corps[0].enfants("PROPERTY").size, "une propriété par navigation générique")
-        assertEquals(0, fichier.enfants("FUN").size, "rien de tout cela au premier niveau")
+        assertEquals(2, body[0].children("FUN").size, "deux fonctions par navigation générique")
+        assertEquals(1, body[0].children("PROPERTY").size, "une propriété par navigation générique")
+        assertEquals(0, file.children("FUN").size, "rien de tout cela au premier niveau")
     }
 
     @Test
-    fun `annotations---noms-ecrits-et-ordre-du-document`() {
+    fun `annotations---names-ecrits-and-order-of-document`() {
         val source = "@Alpha\n@kotlin.Beta\nclass Annotee\n"
-        val classe = parseur.arbre(source).declarations().single() as KtClasse
+        val classe = parseur.tree(source).declarations().single() as KtClass
         assertEquals(
             listOf("Alpha", "kotlin.Beta"),
-            classe.annotations().mapNotNull { it.nom() },
+            classe.annotations().mapNotNull { it.name() },
             "les noms sont rendus TELS QU'ÉCRITS, en ordre du document",
         )
     }
 
     @Test
-    fun `annotations---arguments-nommes-avec-plages-de-valeurs`() {
+    fun `annotations---arguments-nommes-with-ranges-of-values`() {
         val source = "@Deprecated(message = \"obsolète\", level = DeprecationLevel.WARNING)\nfun ancien() = 1\n"
-        val fonction = parseur.arbre(source).declarations().single() as KtFonction
-        val annotation = fonction.annotations().single()
-        assertEquals("Deprecated", annotation.nom())
+        val function = parseur.tree(source).declarations().single() as KtFunction
+        val annotation = function.annotations().single()
+        assertEquals("Deprecated", annotation.name())
 
         val arguments = annotation.arguments()
-        assertEquals(listOf("message", "level"), arguments.mapNotNull { it.nom() }, "arguments nommés en ordre d'écriture")
+        assertEquals(listOf("message", "level"), arguments.mapNotNull { it.name() }, "arguments nommés en ordre d'écriture")
 
         // Plages de valeurs : offsets EXACTS de l'expression écrite après « = ».
-        val debutMessage = source.indexOf("\"obsolète\"")
-        val plageMessage = arguments[0].plageValeur()
-        assertNotNull(plageMessage)
-        assertEquals(debutMessage, plageMessage.debut)
-        assertEquals(debutMessage + "\"obsolète\"".length, plageMessage.fin)
+        val startMessage = source.indexOf("\"obsolète\"")
+        val rangeMessage = arguments[0].rangeValue()
+        assertNotNull(rangeMessage)
+        assertEquals(startMessage, rangeMessage.start)
+        assertEquals(startMessage + "\"obsolète\"".length, rangeMessage.end)
 
-        val debutNiveau = source.indexOf("DeprecationLevel.WARNING")
-        val plageNiveau = arguments[1].plageValeur()
-        assertNotNull(plageNiveau)
-        assertEquals(debutNiveau, plageNiveau.debut)
-        assertEquals(debutNiveau + "DeprecationLevel.WARNING".length, plageNiveau.fin)
+        val startLevel = source.indexOf("DeprecationLevel.WARNING")
+        val rangeLevel = arguments[1].rangeValue()
+        assertNotNull(rangeLevel)
+        assertEquals(startLevel, rangeLevel.start)
+        assertEquals(startLevel + "DeprecationLevel.WARNING".length, rangeLevel.end)
     }
 
     @Test
-    fun `annotations---fonction-sans-annotations-et-fonction-avec-corps`() {
+    fun `annotations---function-without-annotations-and-function-with-body`() {
         val source = "fun nue(): Int = 0\n\nfun avecCorps() {\n    val interne = 1\n}\n"
-        val fonctions = parseur.arbre(source).declarations().filterIsInstance<KtFonction>()
-        assertEquals(2, fonctions.size)
-        assertTrue(fonctions[0].annotations().isEmpty(), "une fonction sans annotations rend une liste vide")
-        assertFalse(fonctions[0].possedeCorpsBloc(), "corps d'expression : pas de bloc")
-        assertTrue(fonctions[1].possedeCorpsBloc(), "corps de bloc présent")
+        val functions = parseur.tree(source).declarations().filterIsInstance<KtFunction>()
+        assertEquals(2, functions.size)
+        assertTrue(functions[0].annotations().isEmpty(), "une fonction sans annotations rend une liste vide")
+        assertFalse(functions[0].possedeBodyBloc(), "corps d'expression : pas de bloc")
+        assertTrue(functions[1].possedeBodyBloc(), "corps de bloc présent")
     }
 }

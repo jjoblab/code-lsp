@@ -34,7 +34,7 @@ CLASSES_MAIN="lsp-kotlin/moteur/build/classes/kotlin/main"
 CLASSES_VENDOR="lsp-kotlin/moteur/build/classes/kotlin/vendor"
 
 for chemin in "$CLASSES_BANC" "$CLASSES_MAIN" "$CLASSES_VENDOR"; do
-    [ -e "$chemin" ] || { echo "ERREUR : $chemin absent (build incomplet)." >&2; exit 1; }
+    [ -e "$chemin" ] || { echo "ERROR : $chemin absent (build incomplet)." >&2; exit 1; }
 done
 
 # --- 2. Localiser les jars du runtime (le classpath d'exécution du banc) ---
@@ -59,7 +59,7 @@ K2="$(trouver org.jetbrains.kotlin/kotlin-compiler-embeddable 'kotlin-compiler-e
 COROUTINES="$(trouver org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm 'kotlinx-coroutines-core-jvm-*.jar')"
 
 for var in SYNTAX STDLIB METADATA LSP4J JSONRPC GSON ANNOTATIONS K2 COROUTINES; do
-    [ -n "${!var}" ] || { echo "ERREUR : jar \$$var introuvable dans le cache Gradle." >&2; exit 1; }
+    [ -n "${!var}" ] || { echo "ERROR : jar \$$var introuvable dans le cache Gradle." >&2; exit 1; }
 done
 echap "syntax-api: $(basename "$SYNTAX") · stdlib: $(basename "$STDLIB") · k2: $(basename "$K2")"
 

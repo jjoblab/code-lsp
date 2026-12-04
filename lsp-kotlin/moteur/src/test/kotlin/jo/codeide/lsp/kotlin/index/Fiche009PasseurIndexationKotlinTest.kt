@@ -4,13 +4,13 @@ import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EtatEntreeTravailKotlin
-import jo.codeide.lsp.kotlin.api.EvenementIndexationKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.StateEntryWorkKotlin
+import jo.codeide.lsp.kotlin.api.EventIndexationKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
 import jo.codeide.lsp.kotlin.api.PhaseDetailleeIndexationKotlin
 import jo.codeide.lsp.kotlin.api.PhaseIndexationKotlin
-import jo.codeide.lsp.kotlin.session.ScanProjetParesseux
+import jo.codeide.lsp.kotlin.session.ScanProjectParesseux
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -39,7 +39,7 @@ class Fiche009PasseurIndexationKotlinTest {
 
     /** La racine temporaire (copies isolées et dossiers d'index). */
     @TempDir
-    lateinit var dossier: Path
+    lateinit var directory: Path
 
     /** Le jar kotlin-stdlib du classpath de test. */
     private fun jarStdlib(): File =
@@ -49,75 +49,75 @@ class Fiche009PasseurIndexationKotlinTest {
         )
 
     /** Une COPIE ISOLÉE du stdlib sous [empreinte] (jamais l'original). */
-    private fun copieStdlib(empreinte: String): EntreeClasspathKotlin {
-        val copie = dossier.resolve("stdlib-$empreinte.jar").toFile()
+    private fun copieStdlib(fingerprint: String): EntryClasspathKotlin {
+        val copie = directory.resolve("stdlib-$fingerprint.jar").toFile()
         copie.writeBytes(jarStdlib().readBytes())
-        return EntreeClasspathKotlin(KindEntreeKotlin.JAR, copie.path, empreinte)
+        return EntryClasspathKotlin(KindEntryKotlin.JAR, copie.path, fingerprint)
     }
 
     /** Une entrée ABSENTE (écart honnête — PARTIEL). */
-    private fun entreeAbsente(empreinte: String): EntreeClasspathKotlin =
-        EntreeClasspathKotlin(KindEntreeKotlin.JAR, "/inexistant-$empreinte.jar", empreinte)
+    private fun entryAbsente(fingerprint: String): EntryClasspathKotlin =
+        EntryClasspathKotlin(KindEntryKotlin.JAR, "/inexistant-$fingerprint.jar", fingerprint)
 
     /** Un classpath de test (dossier d'index isolé par appel). */
     private fun classpath(
-        entrees: List<EntreeClasspathKotlin>,
-        racines: List<String> = emptyList(),
+        entries: List<EntryClasspathKotlin>,
+        roots: List<String> = emptyList(),
     ): ClasspathKotlin =
         ClasspathKotlin(
-            entrees = entrees,
-            racinesSources = racines,
-            dossierIndex = dossier.resolve("idx-${System.nanoTime()}").toFile().apply { mkdirs() }.path,
+            entries = entries,
+            rootsSources = roots,
+            directoryIndex = directory.resolve("idx-${System.nanoTime()}").toFile().apply { mkdirs() }.path,
         )
 
     /** Un passeur sur index + scan NEUFS (chaque test vit sa propre vie). */
     private fun passeurNeuf(): PasseurIndexationKotlin =
-        PasseurIndexationKotlin(IndexAppelablesKotlin(), ScanProjetParesseux())
+        PasseurIndexationKotlin(IndexCallablesKotlin(), ScanProjectParesseux())
 
     /**
      * Le collecteur d'événements : accumulation thread-safe + attente
      * BORNÉE de l'événement final (PRET ou PARTIEL).
      */
-    private class Collecteur {
-        val evenements = CopyOnWriteArrayList<EvenementIndexationKotlin>()
+    private class Collector {
+        val events = CopyOnWriteArrayList<EventIndexationKotlin>()
 
-        fun reinitialiser() = evenements.clear()
+        fun reset() = events.clear()
 
         fun attendreFinal(
-            secondes: Long = 90,
-        ): EvenementIndexationKotlin {
-            val limite = System.currentTimeMillis() + secondes * 1000
-            while (System.currentTimeMillis() < limite) {
-                evenements
+            seconds: Long = 90,
+        ): EventIndexationKotlin {
+            val limit = System.currentTimeMillis() + seconds * 1000
+            while (System.currentTimeMillis() < limit) {
+                events
                     .lastOrNull {
-                        it.phase == PhaseIndexationKotlin.PRET || it.phase == PhaseIndexationKotlin.PARTIEL
+                        it.phase == PhaseIndexationKotlin.PRET || it.phase == PhaseIndexationKotlin.PARTIAL
                     }?.let { return it }
                 Thread.sleep(10)
             }
-            throw AssertionError("aucun événement final (${evenements.size} événements)")
+            throw AssertionError("aucun événement final (${events.size} événements)")
         }
     }
 
     @Test
-    fun `sequence---bibliotheques-puis-sources-puis-PARTIEL-avec-ecart`() {
+    fun `sequence---libraries-then-sources-then-partial-with-deviation`() {
         val passeur = passeurNeuf()
-        val collecteur = Collecteur()
-        val poignee = passeur.enregistrer { collecteur.evenements.add(it) }
+        val collector = Collector()
+        val poignee = passeur.record { collector.events.add(it) }
         try {
             val sain = copieStdlib("test:seq-sain")
-            val absent = entreeAbsente("test:seq-absent")
+            val absent = entryAbsente("test:seq-absent")
             passeur.definirClasspath(classpath(listOf(sain, absent)))
 
-            val final = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PARTIEL, final.phase)
+            val final = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PARTIAL, final.phase)
             assertEquals(2, final.total)
             assertEquals(2, final.faits)
             // L'écart est ECARTE et signé dans les avertissements.
             assertEquals(
-                EtatEntreeTravailKotlin.ECARTE,
-                final.listeTravail.first { it.nom == absent.chemin }.etat,
+                StateEntryWorkKotlin.ECARTE,
+                final.listWork.first { it.name == absent.path }.state,
             )
-            assertTrue(final.avertissements.any { it.contains(absent.chemin) })
+            assertTrue(final.warnings.any { it.contains(absent.path) })
             assertTrue(final.settled, "l'écart n'est pas une annulation : le passage est settled")
         } finally {
             poignee.close()
@@ -125,37 +125,37 @@ class Fiche009PasseurIndexationKotlinTest {
     }
 
     @Test
-    fun `sequence-complete---liste-de-travail,-breakdown-et-bilan-paritaires`() {
+    fun `sequence-complete---list-of-work,-breakdown-and-bilan-paritaires`() {
         val passeur = passeurNeuf()
-        val collecteur = Collecteur()
-        val poignee = passeur.enregistrer { collecteur.evenements.add(it) }
+        val collector = Collector()
+        val poignee = passeur.record { collector.events.add(it) }
         try {
             val sain = copieStdlib("test:riche-sain")
             passeur.definirClasspath(classpath(listOf(sain)))
-            val final = collecteur.attendreFinal()
+            val final = collector.attendreFinal()
 
             assertEquals(PhaseIndexationKotlin.PRET, final.phase)
             assertTrue(final.settled, "le passage abouti est settled")
             assertEquals(1, final.total)
             assertEquals(1, final.faits)
             assertEquals(
-                EtatEntreeTravailKotlin.TERMINE,
-                final.listeTravail.single().etat,
+                StateEntryWorkKotlin.TERMINE,
+                final.listWork.single().state,
             )
             // ADR 0213 : breakdown à DEUX indexeurs (segments, scan).
             assertEquals(2, final.breakdownIndexeurs.size)
             assertTrue(final.breakdownIndexeurs.any { it.identifiant == "kidx-segments" })
             assertTrue(final.breakdownIndexeurs.any { it.identifiant == "scan-warm" })
-            assertNotNull(final.dureesPhases)
-            assertNotNull(final.bilanDernierPassage)
-            assertEquals(1, final.bilanDernierPassage!!.artefactsTotal)
+            assertNotNull(final.durationsPhases)
+            assertNotNull(final.bilanLastPassage)
+            assertEquals(1, final.bilanLastPassage!!.artefactsTotal)
             // La SÉQUENCE : au moins un événement BIBLIOTHEQUES puis un
             // SOURCES avant le final.
-            val phases = collecteur.evenements.map { it.phaseDetaillee }
+            val phases = collector.events.map { it.phaseDetaillee }
             assertTrue(
-                phases.indexOf(PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES) >= 0 &&
+                phases.indexOf(PhaseDetailleeIndexationKotlin.LIBRARIES) >= 0 &&
                     phases.indexOf(PhaseDetailleeIndexationKotlin.SOURCES) >
-                    phases.indexOf(PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES),
+                    phases.indexOf(PhaseDetailleeIndexationKotlin.LIBRARIES),
                 "BIBLIOTHEQUES précède SOURCES",
             )
         } finally {
@@ -164,30 +164,30 @@ class Fiche009PasseurIndexationKotlinTest {
     }
 
     @Test
-    fun `sync-redondante---tout-est-REPRIS,-aucune-relecture`() {
+    fun `sync-redondante---all-is-REPRIS,-none-relecture`() {
         val passeur = passeurNeuf()
-        val collecteur = Collecteur()
-        val poignee = passeur.enregistrer { collecteur.evenements.add(it) }
+        val collector = Collector()
+        val poignee = passeur.record { collector.events.add(it) }
         try {
-            val entrees = listOf(copieStdlib("test:redondant"))
-            val cp = classpath(entrees)
+            val entries = listOf(copieStdlib("test:redondant"))
+            val cp = classpath(entries)
             passeur.definirClasspath(cp)
-            val premier = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PRET, premier.phase)
+            val first = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PRET, first.phase)
             assertEquals(
-                EtatEntreeTravailKotlin.TERMINE,
-                premier.listeTravail.single().etat,
+                StateEntryWorkKotlin.TERMINE,
+                first.listWork.single().state,
                 "premier passage : décodage à froid",
             )
             // Sync REDONDANTE (classpath identique) : le snapshot couvre,
             // tout est REPRIS — le cache mémoire rend la reprise gratuite.
-            collecteur.reinitialiser()
+            collector.reset()
             passeur.definirClasspath(cp)
-            val second = collecteur.attendreFinal()
+            val second = collector.attendreFinal()
             assertEquals(PhaseIndexationKotlin.PRET, second.phase)
             assertEquals(
-                EtatEntreeTravailKotlin.REPRIS,
-                second.listeTravail.single().etat,
+                StateEntryWorkKotlin.REPRIS,
+                second.listWork.single().state,
             )
             assertEquals(1, second.reprises)
         } finally {
@@ -196,22 +196,22 @@ class Fiche009PasseurIndexationKotlinTest {
     }
 
     @Test
-    fun `annulation---PARTIEL-annule-par-l-utilisateur,-l-acquis-est-publie`() {
+    fun `cancellation---partial-cancelled-per-l-user,-l-acquis-is-published`() {
         val passeur = passeurNeuf()
-        val collecteur = Collecteur()
-        var annuleDemande = false
+        val collector = Collector()
+        var cancelledRequest = false
         val poignee =
-            passeur.enregistrer { evenement ->
-                collecteur.evenements.add(evenement)
+            passeur.record { event ->
+                collector.events.add(event)
                 // Annulation déclenchée DEPUIS l'observateur dès la
                 // première entrée traitée : déterministe (le drapeau est
                 // posé avant le point coopératif suivant).
-                val enBibliotheques =
-                    evenement.phase == PhaseIndexationKotlin.CONSTRUCTION &&
-                        evenement.phaseDetaillee == PhaseDetailleeIndexationKotlin.BIBLIOTHEQUES
-                if (!annuleDemande && enBibliotheques && evenement.faits >= 1) {
-                    annuleDemande = true
-                    passeur.annulerPassage()
+                val enLibraries =
+                    event.phase == PhaseIndexationKotlin.CONSTRUCTION &&
+                        event.phaseDetaillee == PhaseDetailleeIndexationKotlin.LIBRARIES
+                if (!cancelledRequest && enLibraries && event.faits >= 1) {
+                    cancelledRequest = true
+                    passeur.cancelPassage()
                 }
             }
         try {
@@ -224,38 +224,38 @@ class Fiche009PasseurIndexationKotlinTest {
                     ),
                 ),
             )
-            val final = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PARTIEL, final.phase)
+            val final = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PARTIAL, final.phase)
             assertFalse(final.settled, "un passage annulé n'est pas settled")
             assertTrue(
-                final.avertissements.any { it.contains("annulé par l'utilisateur") },
+                final.warnings.any { it.contains("annulé par l'utilisateur") },
                 "l'avertissement d'annulation est publié",
             )
             // L'ACQUIS est publié : la première entrée est traitée, les
             // suivantes restent EN_ATTENTE (pendances de la reprise).
             assertEquals(
-                EtatEntreeTravailKotlin.TERMINE,
-                final.listeTravail.first { it.nom.contains("annul-1") }.etat,
+                StateEntryWorkKotlin.TERMINE,
+                final.listWork.first { it.name.contains("annul-1") }.state,
             )
             assertTrue(
-                final.listeTravail
-                    .filter { it.nom.contains("annul-2") || it.nom.contains("annul-3") }
-                    .all { it.etat == EtatEntreeTravailKotlin.EN_ATTENTE },
+                final.listWork
+                    .filter { it.name.contains("annul-2") || it.name.contains("annul-3") }
+                    .all { it.state == StateEntryWorkKotlin.EN_WAIT },
                 "les suivantes pendent",
             )
             // La REPRISE complète le passage : l'acquis est REPRIS du
             // cache, les pendances aboutissent.
-            collecteur.reinitialiser()
-            assertTrue(passeur.reesayerEchecs(), "des pendances existent")
-            val reprise = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PRET, reprise.phase)
-            assertTrue(reprise.settled)
+            collector.reset()
+            assertTrue(passeur.reesayerFailures(), "des pendances existent")
+            val resume = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PRET, resume.phase)
+            assertTrue(resume.settled)
             assertEquals(
-                EtatEntreeTravailKotlin.REPRIS,
-                reprise.listeTravail.first { it.nom.contains("annul-1") }.etat,
+                StateEntryWorkKotlin.REPRIS,
+                resume.listWork.first { it.name.contains("annul-1") }.state,
             )
             assertTrue(
-                reprise.listeTravail.all { it.etat != EtatEntreeTravailKotlin.EN_ATTENTE },
+                resume.listWork.all { it.state != StateEntryWorkKotlin.EN_WAIT },
             )
         } finally {
             poignee.close()
@@ -263,63 +263,63 @@ class Fiche009PasseurIndexationKotlinTest {
     }
 
     @Test
-    fun `echec-isole---reesayerEchecs-retente-l-ecart-et-le-guerit`() {
+    fun `failure-isole---reesayerEchecs-retente-l-deviation-and-the-guerit`() {
         val passeur = passeurNeuf()
-        val collecteur = Collecteur()
-        val poignee = passeur.enregistrer { collecteur.evenements.add(it) }
+        val collector = Collector()
+        val poignee = passeur.record { collector.events.add(it) }
         try {
             val sain = copieStdlib("test:echec-sain")
             // L'entrée échouée : un jar PUIS un jar SAIN (le disque est
             // réparé entre les deux passages — la reprise le voit).
-            val fichierEnPanne = dossier.resolve("en-panne.jar").toFile()
-            fichierEnPanne.writeBytes(byteArrayOf(1, 2, 3)) // pas un jar
+            val fileEnPanne = directory.resolve("en-panne.jar").toFile()
+            fileEnPanne.writeBytes(byteArrayOf(1, 2, 3)) // pas un jar
             val enPanne =
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, fichierEnPanne.path, "test:echec-panne")
+                EntryClasspathKotlin(KindEntryKotlin.JAR, fileEnPanne.path, "test:echec-panne")
             passeur.definirClasspath(classpath(listOf(sain, enPanne)))
-            val premier = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PARTIEL, premier.phase)
+            val first = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PARTIAL, first.phase)
             assertEquals(
-                EtatEntreeTravailKotlin.ECARTE,
-                premier.listeTravail.first { it.nom == enPanne.chemin }.etat,
+                StateEntryWorkKotlin.ECARTE,
+                first.listWork.first { it.name == enPanne.path }.state,
             )
 
             // RÉPARATION du disque + reprise ciblée : l'écart seul est
             // re-payé (le sain devient REPRIS du cache).
-            fichierEnPanne.writeBytes(jarStdlib().readBytes())
-            collecteur.reinitialiser()
-            assertTrue(passeur.reesayerEchecs(), "un écart existe")
-            val reprise = collecteur.attendreFinal()
-            assertEquals(PhaseIndexationKotlin.PRET, reprise.phase)
+            fileEnPanne.writeBytes(jarStdlib().readBytes())
+            collector.reset()
+            assertTrue(passeur.reesayerFailures(), "un écart existe")
+            val resume = collector.attendreFinal()
+            assertEquals(PhaseIndexationKotlin.PRET, resume.phase)
             assertEquals(
-                EtatEntreeTravailKotlin.REPRIS,
-                reprise.listeTravail.first { it.nom == sain.chemin }.etat,
+                StateEntryWorkKotlin.REPRIS,
+                resume.listWork.first { it.name == sain.path }.state,
             )
             assertEquals(
-                EtatEntreeTravailKotlin.TERMINE,
-                reprise.listeTravail.first { it.nom == enPanne.chemin }.etat,
+                StateEntryWorkKotlin.TERMINE,
+                resume.listWork.first { it.name == enPanne.path }.state,
             )
-            assertTrue(reprise.avertissements.none { it.contains(enPanne.chemin) })
+            assertTrue(resume.warnings.none { it.contains(enPanne.path) })
 
             // Plus RIEN à retenter : la demande suivante refuse.
-            assertFalse(passeur.reesayerEchecs())
+            assertFalse(passeur.reesayerFailures())
         } finally {
             poignee.close()
         }
     }
 
     @Test
-    fun `hors-vol---annulerPassage-et-reesayerEchecs-refusent-honnetement`() {
+    fun `outside-vol---annulerPassage-and-reesayerEchecs-refusent-honestly`() {
         val passeur = passeurNeuf()
-        assertFalse(passeur.annulerPassage(), "rien en vol")
-        assertFalse(passeur.reesayerEchecs(), "aucun passage passé")
+        assertFalse(passeur.cancelPassage(), "rien en vol")
+        assertFalse(passeur.reesayerFailures(), "aucun passage passé")
         // Après un passage PRET sans écart : toujours rien à retenter.
-        val collecteur = Collecteur()
-        val poignee = passeur.enregistrer { collecteur.evenements.add(it) }
+        val collector = Collector()
+        val poignee = passeur.record { collector.events.add(it) }
         try {
             passeur.definirClasspath(classpath(listOf(copieStdlib("test:hors-vol"))))
-            collecteur.attendreFinal()
-            assertFalse(passeur.reesayerEchecs())
-            assertFalse(passeur.annulerPassage())
+            collector.attendreFinal()
+            assertFalse(passeur.reesayerFailures())
+            assertFalse(passeur.cancelPassage())
         } finally {
             poignee.close()
         }

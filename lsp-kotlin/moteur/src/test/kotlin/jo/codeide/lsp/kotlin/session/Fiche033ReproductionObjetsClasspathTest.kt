@@ -4,9 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -35,7 +35,7 @@ class Fiche033ReproductionObjetsClasspathTest {
 
     /** La racine temporaire des jars. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /**
      * Le jar de fixture des objets Compose-like : `MaterialTheme` (champ
@@ -44,22 +44,22 @@ class Fiche033ReproductionObjetsClasspathTest {
      * vue JVM comme un classpath véritable.
      */
     private fun jarObjets(): java.io.File =
-        OutilsJarFixture.Batisseur()
+        ToolsJarFixture.Batisseur()
             .classe(
                 "exo.theme.MaterialTheme", null,
-                OutilsJarFixture.champStatique("INSTANCE", "Lexo/theme/MaterialTheme;"),
-                OutilsJarFixture.champ("typography", "Lexo/theme/Typography;"),
-                OutilsJarFixture.champ("colorant", "Lexo/theme/ColorScheme;"),
+                ToolsJarFixture.fieldStatic("INSTANCE", "Lexo/theme/MaterialTheme;"),
+                ToolsJarFixture.field("typography", "Lexo/theme/Typography;"),
+                ToolsJarFixture.field("colorant", "Lexo/theme/ColorScheme;"),
             )
             .classe(
                 "exo.layout.Arrangement", null,
-                OutilsJarFixture.champStatique("INSTANCE", "Lexo/layout/Arrangement;"),
-                OutilsJarFixture.methode("spacedBy", "(I)Lexo/layout/Dp;"),
+                ToolsJarFixture.fieldStatic("INSTANCE", "Lexo/layout/Arrangement;"),
+                ToolsJarFixture.method("spacedBy", "(I)Lexo/layout/Dp;"),
             )
             .classe("exo.theme.Typography", null)
             .classe("exo.theme.ColorScheme", null)
             .classe("exo.layout.Dp", null)
-            .ecrire(racine, "fixture-objets-compose.jar")
+            .write(root, "fixture-objets-compose.jar")
 
     /** Le jar kotlinx-coroutines-core du classpath de test (jar physique réel). */
     private fun jarCoroutines(): java.io.File =
@@ -69,32 +69,32 @@ class Fiche033ReproductionObjetsClasspathTest {
         )
 
     /** Session branchée sur les jars donnés (guichet attendu par sondage borné). */
-    private fun session(jars: List<java.io.File>): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(jars: List<java.io.File>): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = jars.mapIndexed { i, jar ->
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jar.path, "f033:$i:${jar.name}")
+            entries = jars.mapIndexed { i, jar ->
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jar.path, "f033:$i:${jar.name}")
             },
-            racinesSources = emptyList(),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Une copie isolée d'un jar (le classpath de test reste intact). */
-    private fun copieDe(jar: java.io.File, suffixe: String): java.io.File {
-        val copie = Files.createTempFile(racine, "f033-$suffixe", ".jar").toFile()
+    private fun copieOf(jar: java.io.File, suffix: String): java.io.File {
+        val copie = Files.createTempFile(root, "f033-$suffix", ".jar").toFile()
         copie.writeBytes(jar.readBytes())
         return copie
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 120) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 120) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -102,13 +102,13 @@ class Fiche033ReproductionObjetsClasspathTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `objet-classpath---propriete-membre,-zero-faux-positif`() {
+    fun `object-classpath---property-member,-zero-false-positive`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -119,16 +119,16 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///objet-classpath-propriete.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("typography") },
-            "MaterialTheme.typography (propriété membre de l'objet) muet : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("typography") },
+            "MaterialTheme.typography (propriété membre de l'objet) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `objet-classpath---second-membre,-zero-faux-positif`() {
+    fun `object-classpath---second-member,-zero-false-positive`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -139,16 +139,16 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///objet-classpath-second-membre.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("colorant") },
-            "MaterialTheme.colorant (second membre de l'objet) muet : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("colorant") },
+            "MaterialTheme.colorant (second membre de l'objet) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `objet-classpath---fonction-membre-appelee,-zero-faux-positif`() {
+    fun `object-classpath---function-member-appelee,-zero-false-positive`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -159,16 +159,16 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///objet-classpath-fonction.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("spacedBy") },
-            "Arrangement.spacedBy(8) (fonction membre de l'objet) muet : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("spacedBy") },
+            "Arrangement.spacedBy(8) (fonction membre de l'objet) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `objet-classpath---membre-inexistant,-toujours-signale`() {
+    fun `object-classpath---member-inexistant,-toujours-signale`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -179,17 +179,17 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///objet-classpath-inexistant.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le vrai négatif de contrôle : la classe objet est close (super
         // Object terminal connu), le champ n'y vit pas — l'absence se PROUVE.
-        assertEquals(1, recus.size, "un membre inexistant d'un objet reste signalé : $recus")
-        assertTrue(recus.single().contains("membreInexistantDuBytecode"))
+        assertEquals(1, received.size, "un membre inexistant d'un objet reste signalé : $received")
+        assertTrue(received.single().contains("membreInexistantDuBytecode"))
         session.close()
     }
 
     @Test
-    fun `objet-classpath---survol-du-membre`() {
+    fun `object-classpath---hover-of-member`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -200,22 +200,22 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///objet-classpath-survol.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le SURVOL du membre : la signature dépouillée du descripteur du
         // champ + le PROPRIÉTAIRE déclarant (miroir Android Studio).
-        val survol = session.survol(uri, source.indexOf("typography"))
+        val hover = session.hover(uri, source.indexOf("typography"))
         assertTrue(
-            survol != null && survol.signature.contains("typography") &&
-                survol.signature.contains("Typography") &&
-                survol.signature.contains("MaterialTheme"),
-            "le survol de MaterialTheme.typography rend la signature typée : ${survol?.signature}",
+            hover != null && hover.signature.contains("typography") &&
+                hover.signature.contains("Typography") &&
+                hover.signature.contains("MaterialTheme"),
+            "le survol de MaterialTheme.typography rend la signature typée : ${hover?.signature}",
         )
         session.close()
     }
 
     @Test
-    fun `coroutines-reel---collect-suspend-extension,-zero-faux-positif`() {
-        val session = session(listOf(copieDe(jarCoroutines(), "coroutines")))
+    fun `coroutines-real---collect-suspend-extension,-zero-false-positive`() {
+        val session = session(listOf(copieOf(jarCoroutines(), "coroutines")))
         val source =
             """
             import kotlinx.coroutines.flow.Flow
@@ -225,19 +225,19 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///coroutines-collect.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // `collect` est une extension suspend declaree sur Flow : le
         // recepteur EXACT la porte dans l'index — zero faux positif.
-        assertTrue(recus.none { it.contains("collect") },
-            "flux.collect (extension suspend sur Flow) muet : $recus",
+        assertTrue(received.none { it.contains("collect") },
+            "flux.collect (extension suspend sur Flow) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `coroutines-reel---collect-sur-membre-distancie-SharedFlow,-zero-faux-positif`() {
-        val session = session(listOf(copieDe(jarCoroutines(), "coroutines")))
+    fun `coroutines-real---collect-on-member-distancie-SharedFlow,-zero-false-positive`() {
+        val session = session(listOf(copieOf(jarCoroutines(), "coroutines")))
         val source =
             """
             import kotlinx.coroutines.flow.SharedFlow
@@ -251,19 +251,19 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///coroutines-collect-distancie.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // `collect` vit sur le MAILLON DISTANCIÉ Flow de la chaîne
         // SharedFlow → Flow : l'extension s'y atteint, zero faux positif.
-        assertTrue(recus.none { it.contains("collect") },
-            "m.etat?.collect (membre distancié SharedFlow) muet : $recus",
+        assertTrue(received.none { it.contains("collect") },
+            "m.etat?.collect (membre distancié SharedFlow) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `coroutines-reel---collect-sur-membre-dont-l-import-vit-ailleurs,-zero-faux-positif`() {
-        val session = session(listOf(copieDe(jarCoroutines(), "coroutines")))
+    fun `coroutines-real---collect-on-member-dont-l-import-vit-elsewhere,-zero-false-positive`() {
+        val session = session(listOf(copieOf(jarCoroutines(), "coroutines")))
         val source =
             """
             import kotlinx.coroutines.flow.StateFlow
@@ -277,19 +277,19 @@ class Fiche033ReproductionObjetsClasspathTest {
             }
             """.trimIndent()
         val uri = "file:///coroutines-collect-import-ailleurs.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le type du membre (StateFlow) est importé d'ailleurs que la
         // déclaration de `collect` : la résolution par le RÉCEPTEUR (chaîne
         // StateFlow → SharedFlow → Flow) n'en dépend PAS — zero faux positif.
-        assertTrue(recus.none { it.contains("collect") },
-            "depot.etat?.collect (import du membre ailleurs) muet : $recus",
+        assertTrue(received.none { it.contains("collect") },
+            "depot.etat?.collect (import du membre ailleurs) muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `objectimporte---le-membre-inexistant-d-un-object-du-projet-est-signale`() {
+    fun `objectimporte---the-member-inexistant-d-un-object-of-project-is-signale`() {
         val session = session(listOf(jarObjets()))
         val source =
             """
@@ -300,12 +300,12 @@ class Fiche033ReproductionObjetsClasspathTest {
             fun demo(): String = Reglages.cle + Reglages.membreInconnuDuProjet
             """.trimIndent()
         val uri = "file:///object-importe.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le vrai négatif de contrôle côté PROJET : l'objet Reglages est
         // close (membres énumérés), le membre inconnu reste SIGNALÉ.
-        assertEquals(1, recus.size, "le membre inexistant d'un object du projet est signalé : $recus")
-        assertTrue(recus.single().contains("membreInconnuDuProjet"))
+        assertEquals(1, received.size, "le membre inexistant d'un object du projet est signalé : $received")
+        assertTrue(received.single().contains("membreInconnuDuProjet"))
         session.close()
     }
 }

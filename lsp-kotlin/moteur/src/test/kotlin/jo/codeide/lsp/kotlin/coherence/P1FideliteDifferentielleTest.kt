@@ -1,12 +1,12 @@
 // CodeIDE — banc de cohérence P1 : fidélité différentielle (module :kotlin,
 // vague 0). Code NEUF jjoblab (banc de MESURE — ADR 0119 pour l'oracle K2).
-package jo.codeide.lsp.kotlin.coherence
+package jo.codeide.lsp.kotlin.consistency
 
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
-import jo.codeide.lsp.kotlin.api.SeveriteKotlin
-import jo.codeide.lsp.kotlin.session.SessionLangageKotlinDocuments
+import jo.codeide.lsp.kotlin.api.SeverityKotlin
+import jo.codeide.lsp.kotlin.session.SessionLanguageKotlinDocuments
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -57,27 +57,27 @@ import org.junit.jupiter.api.Test
 class P1FideliteDifferentielleTest {
 
     /** Un diagnostic moteur ramené à sa LIGNE (la granularité de P1). */
-    private data class DiagLigne(val ligne: Int, val code: String, val message: String)
+    private data class DiagLine(val line: Int, val code: String, val message: String)
 
     /** La passe moteur d'un corpus : ERREURS par fichier + sanité + volume. */
-    private class PasseMoteur(
-        val diags: Map<Path, List<DiagLigne>>,
+    private class PasseEngine(
+        val diags: Map<Path, List<DiagLine>>,
         val exceptions: List<String>,
-        val lignes: Int,
+        val lines: Int,
     ) {
         /** Le total de diagnostics ERREUR. */
         val total: Int get() = diags.values.sumOf { it.size }
 
         /** La répartition par code `kt.*` (chiffres imprimés, jamais inventés). */
-        val parCode: Map<String, Int> get() = diags.values.flatten().groupingBy { it.code }.eachCount()
+        val perCode: Map<String, Int> get() = diags.values.flatten().groupingBy { it.code }.eachCount()
     }
 
     /** Les fichiers `.kt` des racines, tri stable (ordre de mesure stable). */
-    private fun fichiersKotlin(racines: List<Path>): List<Path> =
-        racines.flatMap { racine ->
-            Files.walk(racine).use { flux ->
-                flux.filter { chemin -> Files.isRegularFile(chemin) && chemin.fileName.toString().endsWith(".kt") }
-                    .map { chemin -> chemin.toAbsolutePath().normalize() }
+    private fun filesKotlin(roots: List<Path>): List<Path> =
+        roots.flatMap { root ->
+            Files.walk(root).use { stream ->
+                stream.filter { path -> Files.isRegularFile(path) && path.fileName.toString().endsWith(".kt") }
+                    .map { path -> path.toAbsolutePath().normalize() }
                     .toList()
             }
         }.sorted()
@@ -87,34 +87,34 @@ class P1FideliteDifferentielleTest {
      * seules) → FERMER ; les exceptions sont COLLECTÉES (la sanité
      * « jamais d'exception » s'assertée après, avec le détail).
      */
-    private fun passerMoteur(session: SessionLangageKotlinDocuments, fichiers: List<Path>): PasseMoteur {
-        val diags = LinkedHashMap<Path, List<DiagLigne>>()
+    private fun passerEngine(session: SessionLanguageKotlinDocuments, files: List<Path>): PasseEngine {
+        val diags = LinkedHashMap<Path, List<DiagLine>>()
         val exceptions = mutableListOf<String>()
-        var lignes = 0
-        for (fichier in fichiers) {
+        var lines = 0
+        for (file in files) {
             try {
-                val texte = Files.readString(fichier)
-                lignes += texte.lines().size
-                val uri = fichier.toUri().toString()
-                session.ouvrir(uri, texte)
-                val erreurs = session.diagnostics(uri)
-                    .filter { it.severite == SeveriteKotlin.ERREUR }
+                val text = Files.readString(file)
+                lines += text.lines().size
+                val uri = file.toUri().toString()
+                session.open(uri, text)
+                val errors = session.diagnostics(uri)
+                    .filter { it.severity == SeverityKotlin.ERROR }
                     .map { diagnostic ->
-                        DiagLigne(
-                            ligne = 1 + texte
-                                .substring(0, diagnostic.plage.debut.coerceAtMost(texte.length))
+                        DiagLine(
+                            line = 1 + text
+                                .substring(0, diagnostic.range.start.coerceAtMost(text.length))
                                 .count { it == '\n' },
                             code = diagnostic.code.code,
                             message = diagnostic.message,
                         )
                     }
-                session.fermer(uri)
-                diags[fichier] = erreurs
+                session.close(uri)
+                diags[file] = errors
             } catch (e: Exception) {
-                exceptions += "${fichier.fileName} : ${e::class.simpleName} : ${e.message}"
+                exceptions += "${file.fileName} : ${e::class.simpleName} : ${e.message}"
             }
         }
-        return PasseMoteur(diags, exceptions, lignes)
+        return PasseEngine(diags, exceptions, lines)
     }
 
     /**
@@ -123,34 +123,34 @@ class P1FideliteDifferentielleTest {
      * sur des lignes sans diagnostic moteur ERREUR).
      */
     private fun comparer(
-        fichiers: List<Path>,
-        passe: PasseMoteur,
-        oracle: Map<Path, List<SocleCoherence.ErreurOracle>>,
+        files: List<Path>,
+        passe: PasseEngine,
+        oracle: Map<Path, List<SocleConsistency.ErrorOracle>>,
     ): Pair<List<String>, Int> {
-        val fauxPositifs = mutableListOf<String>()
-        var fauxNegatifs = 0
-        for (fichier in fichiers) {
-            val lignesMoteur = passe.diags[fichier].orEmpty()
-            val erreursOracle = oracle[fichier].orEmpty()
-            val lignesOracle = erreursOracle.map { it.ligne }.toSet()
-            for (diagnostic in lignesMoteur) {
-                if (diagnostic.ligne !in lignesOracle) {
-                    fauxPositifs += "${fichier.fileName}:${diagnostic.ligne} [${diagnostic.code}] ${diagnostic.message}"
+        val falsePositifs = mutableListOf<String>()
+        var falseNegative = 0
+        for (file in files) {
+            val linesEngine = passe.diags[file].orEmpty()
+            val errorsOracle = oracle[file].orEmpty()
+            val linesOracle = errorsOracle.map { it.line }.toSet()
+            for (diagnostic in linesEngine) {
+                if (diagnostic.line !in linesOracle) {
+                    falsePositifs += "${file.fileName}:${diagnostic.line} [${diagnostic.code}] ${diagnostic.message}"
                 }
             }
-            val lignesMoteurSet = lignesMoteur.map { it.ligne }.toSet()
-            for (erreur in erreursOracle) {
-                if (erreur.ligne !in lignesMoteurSet) fauxNegatifs++
+            val linesEngineSet = linesEngine.map { it.line }.toSet()
+            for (error in errorsOracle) {
+                if (error.line !in linesEngineSet) falseNegative++
             }
         }
-        return fauxPositifs to fauxNegatifs
+        return falsePositifs to falseNegative
     }
 
     /** La sanité oracle : les chemins imprimés par K2 sont ceux du corpus. */
-    private fun saniteOracle(oracle: Map<Path, List<SocleCoherence.ErreurOracle>>, corpus: List<Path>, contexte: String) {
+    private fun saniteOracle(oracle: Map<Path, List<SocleConsistency.ErrorOracle>>, corpus: List<Path>, context: String) {
         val attendus = corpus.toHashSet()
         val inattendus = oracle.keys.filter { it !in attendus }
-        assertTrue(inattendus.isEmpty(), "l'oracle a imprimé des chemins hors corpus ($contexte) : $inattendus")
+        assertTrue(inattendus.isEmpty(), "l'oracle a imprimé des chemins hors corpus ($context) : $inattendus")
     }
 
     // ── P1 : auto-corpus (TOUJOURS actif) ───────────────────────────────
@@ -167,54 +167,54 @@ class P1FideliteDifferentielleTest {
      * test.
      */
     @Test
-    fun `auto-corpus---zéro-faux-positif-du-moteur-sur-son-propre-code-compilable`() {
-        val debut = System.nanoTime()
-        val racines = SocleCoherence.racinesAutoCorpus()
-        assertTrue(racines.isNotEmpty(), "l'auto-corpus (lsp-kotlin/moteur/src/main/kotlin + vendor) doit exister")
-        val jars = SocleCoherence.assurerPlancherStdlib(SocleCoherence.jarsAutoCorpus())
+    fun `auto-corpus---zéro-false-positive-of-engine-on-son-propre-code-compilable`() {
+        val start = System.nanoTime()
+        val roots = SocleConsistency.rootsAutoCorpus()
+        assertTrue(roots.isNotEmpty(), "l'auto-corpus (lsp-kotlin/moteur/src/main/kotlin + vendor) doit exister")
+        val jars = SocleConsistency.assurerPlancherStdlib(SocleConsistency.jarsAutoCorpus())
         assertTrue(jars.isNotEmpty(), "le classpath de test doit porter des jars")
-        val fichiers = fichiersKotlin(racines)
-        assertTrue(fichiers.isNotEmpty(), "l'auto-corpus doit porter des fichiers .kt")
-        val session = SocleCoherence.monterSession(racines, jars, attenteSecondes = 600)
-        val finMontage = System.nanoTime()
+        val files = filesKotlin(roots)
+        assertTrue(files.isNotEmpty(), "l'auto-corpus doit porter des fichiers .kt")
+        val session = SocleConsistency.monterSession(roots, jars, waitSeconds = 600)
+        val endAssembly = System.nanoTime()
         try {
             // Déterminisme de mesure : le scan des racines rejoint la passe
             // moteur AVANT la mesure (miroir du cycle hôte — un hôte appelle
             // rafraichirSources après le branchement des racines).
-            session.rafraichirSources()
-            val passe = passerMoteur(session, fichiers)
-            val finMoteur = System.nanoTime()
-            val oracle = SocleCoherence.oracleK2(fichiers, jars)
-            val finOracle = System.nanoTime()
+            session.refreshSources()
+            val passe = passerEngine(session, files)
+            val endEngine = System.nanoTime()
+            val oracle = SocleConsistency.oracleK2(files, jars)
+            val endOracle = System.nanoTime()
 
             // SANITÉS toujours actives : l'oracle a répondu pour le corpus
             // et le moteur n'a levé AUCUNE exception.
-            saniteOracle(oracle, fichiers, "auto-corpus")
+            saniteOracle(oracle, files, "auto-corpus")
             assertTrue(
                 passe.exceptions.isEmpty(),
                 "le moteur a levé sur ${passe.exceptions.size} fichier(s) : ${passe.exceptions.joinToString(" ; ")}",
             )
 
-            val (detailFp, fn) = comparer(fichiers, passe, oracle)
+            val (detailFp, fn) = comparer(files, passe, oracle)
             val fp = detailFp.size
-            val fpPourMille = if (passe.lignes == 0) 0.0 else fp * 1000.0 / passe.lignes
+            val fpForMille = if (passe.lines == 0) 0.0 else fp * 1000.0 / passe.lines
             println(
-                "P1 auto-corpus: fichiers=${fichiers.size}, lignes=${passe.lignes}, " +
-                    "diags_moteur=${passe.total} (par code: ${passe.parCode}), " +
+                "P1 auto-corpus: fichiers=${files.size}, lignes=${passe.lines}, " +
+                    "diags_moteur=${passe.total} (par code: ${passe.perCode}), " +
                     "erreurs_oracle=${oracle.values.sumOf { it.size }}, FP=$fp, FN=$fn, " +
-                    "FP/1000l=${String.format(Locale.ROOT, "%.3f", fpPourMille)}",
+                    "FP/1000l=${String.format(Locale.ROOT, "%.3f", fpForMille)}",
             )
             println(
-                "P1 auto-corpus: montage=${(finMontage - debut) / 1_000_000} ms, " +
-                    "moteur=${(finMoteur - finMontage) / 1_000_000} ms, " +
-                    "oracle=${(finOracle - finMoteur) / 1_000_000} ms, " +
-                    "total=${(finOracle - debut) / 1_000_000} ms",
+                "P1 auto-corpus: montage=${(endAssembly - start) / 1_000_000} ms, " +
+                    "moteur=${(endEngine - endAssembly) / 1_000_000} ms, " +
+                    "oracle=${(endOracle - endEngine) / 1_000_000} ms, " +
+                    "total=${(endOracle - start) / 1_000_000} ms",
             )
             detailFp.forEach { println("P1 auto-corpus: FP $it") }
 
             // Mode strict : la CIBLE est FP = 0 (l'écart mesuré est imprimé
             // en mode rapport — jamais un silence, jamais un inventé).
-            if (SocleCoherence.STRICT) {
+            if (SocleConsistency.STRICT) {
                 assertTrue(fp == 0, "P1 strict : FP=$fp (cible 0) :\n${detailFp.joinToString("\n")}")
             }
         } finally {
@@ -233,42 +233,42 @@ class P1FideliteDifferentielleTest {
      * FP/1 000 lignes, par code). Mode strict : FP = 0 PAR PROJET.
      */
     @Test
-    fun `corpus-externe---fidélité-sur-code-Android-réel-(manifestes-requis)`() {
-        val projets = SocleCoherence.projetsCorpus()
+    fun `corpus-externe---fidélité-on-code-Android-réel-(manifestes-requis)`() {
+        val projects = SocleConsistency.projectsCorpus()
         assumeTrue(
-            projets.isNotEmpty(),
+            projects.isNotEmpty(),
             "CORPUS_KOTLIN non posé ou manifestes absents — gate ignorée, jamais un vert silencieux",
         )
-        for (projet in projets) {
-            val fichiers = fichiersKotlin(projet.racines)
-            assertTrue(fichiers.isNotEmpty(), "le projet ${projet.nom} doit porter des fichiers .kt")
-            val jars = SocleCoherence.assurerPlancherStdlib(projet.jars)
-            val session = SocleCoherence.monterSession(projet.racines, jars, attenteSecondes = 600)
+        for (project in projects) {
+            val files = filesKotlin(project.roots)
+            assertTrue(files.isNotEmpty(), "le projet ${project.name} doit porter des fichiers .kt")
+            val jars = SocleConsistency.assurerPlancherStdlib(project.jars)
+            val session = SocleConsistency.monterSession(project.roots, jars, waitSeconds = 600)
             try {
-                session.rafraichirSources()
-                val passe = passerMoteur(session, fichiers)
-                val oracle = SocleCoherence.oracleK2(fichiers, jars)
+                session.refreshSources()
+                val passe = passerEngine(session, files)
+                val oracle = SocleConsistency.oracleK2(files, jars)
 
-                saniteOracle(oracle, fichiers, "projet ${projet.nom}")
+                saniteOracle(oracle, files, "projet ${project.name}")
                 assertTrue(
                     passe.exceptions.isEmpty(),
-                    "le moteur a levé sur ${projet.nom} : ${passe.exceptions.joinToString(" ; ")}",
+                    "le moteur a levé sur ${project.name} : ${passe.exceptions.joinToString(" ; ")}",
                 )
 
-                val (detailFp, fn) = comparer(fichiers, passe, oracle)
+                val (detailFp, fn) = comparer(files, passe, oracle)
                 val fp = detailFp.size
-                val fpPourMille = if (passe.lignes == 0) 0.0 else fp * 1000.0 / passe.lignes
+                val fpForMille = if (passe.lines == 0) 0.0 else fp * 1000.0 / passe.lines
                 println(
-                    "P1(b) ${projet.nom}: fichiers=${fichiers.size}, lignes=${passe.lignes}, " +
-                        "diags_moteur=${passe.total} (par code: ${passe.parCode}), " +
+                    "P1(b) ${project.name}: fichiers=${files.size}, lignes=${passe.lines}, " +
+                        "diags_moteur=${passe.total} (par code: ${passe.perCode}), " +
                         "erreurs_oracle=${oracle.values.sumOf { it.size }}, FP=$fp, FN=$fn, " +
-                        "FP/1000l=${String.format(Locale.ROOT, "%.3f", fpPourMille)}",
+                        "FP/1000l=${String.format(Locale.ROOT, "%.3f", fpForMille)}",
                 )
-                detailFp.forEach { println("P1(b) ${projet.nom}: FP $it") }
-                if (SocleCoherence.STRICT) {
+                detailFp.forEach { println("P1(b) ${project.name}: FP $it") }
+                if (SocleConsistency.STRICT) {
                     assertTrue(
                         fp == 0,
-                        "P1(b) strict ${projet.nom} : FP=$fp (cible 0) :\n${detailFp.joinToString("\n")}",
+                        "P1(b) strict ${project.name} : FP=$fp (cible 0) :\n${detailFp.joinToString("\n")}",
                     )
                 }
             } finally {
@@ -288,36 +288,36 @@ class P1FideliteDifferentielleTest {
      * ne compile pas, la mesure est celle de la DIVERGENCE de silence).
      */
     @Test
-    fun `corpus-externe-sans-classpath---divergence-D3-sur-code-Android-réel`() {
-        val projets = SocleCoherence.projetsCorpus()
+    fun `corpus-externe-without-classpath---divergence-D3-on-code-Android-réel`() {
+        val projects = SocleConsistency.projectsCorpus()
         assumeTrue(
-            SocleCoherence.SANS_CLASSPATH && projets.isNotEmpty(),
+            SocleConsistency.WITHOUT_CLASSPATH && projects.isNotEmpty(),
             "corpus.kotlin.sansClasspath=true ET corpus présent requis — gate ignorée, jamais un vert silencieux",
         )
-        val projet = projets.firstOrNull { it.nom == "sunflower" } ?: projets.first()
-        val fichiers = fichiersKotlin(projet.racines)
-        assertTrue(fichiers.isNotEmpty(), "le projet ${projet.nom} doit porter des fichiers .kt")
-        val session = SocleCoherence.monterSession(projet.racines, emptyList(), attenteSecondes = 120)
+        val project = projects.firstOrNull { it.name == "sunflower" } ?: projects.first()
+        val files = filesKotlin(project.roots)
+        assertTrue(files.isNotEmpty(), "le projet ${project.name} doit porter des fichiers .kt")
+        val session = SocleConsistency.monterSession(project.roots, emptyList(), waitSeconds = 120)
         try {
-            session.rafraichirSources()
-            val passe = passerMoteur(session, fichiers)
-            val oracle = SocleCoherence.oracleK2(fichiers, emptyList())
+            session.refreshSources()
+            val passe = passerEngine(session, files)
+            val oracle = SocleConsistency.oracleK2(files, emptyList())
 
-            saniteOracle(oracle, fichiers, "sans-classpath ${projet.nom}")
-            var lignesOracle = 0
-            var lignesSilencieuses = 0
-            for (fichier in fichiers) {
-                val lignesMoteur = passe.diags[fichier].orEmpty().map { it.ligne }.toSet()
-                val oracleFichier = oracle[fichier].orEmpty().map { it.ligne }.toSet()
-                lignesOracle += oracleFichier.size
-                lignesSilencieuses += oracleFichier.count { it !in lignesMoteur }
+            saniteOracle(oracle, files, "sans-classpath ${project.name}")
+            var linesOracle = 0
+            var linesSilencieuses = 0
+            for (file in files) {
+                val linesEngine = passe.diags[file].orEmpty().map { it.line }.toSet()
+                val oracleFile = oracle[file].orEmpty().map { it.line }.toSet()
+                linesOracle += oracleFile.size
+                linesSilencieuses += oracleFile.count { it !in linesEngine }
             }
-            val tauxSilence = if (lignesOracle == 0) 0.0 else lignesSilencieuses * 100.0 / lignesOracle
+            val rateSilence = if (linesOracle == 0) 0.0 else linesSilencieuses * 100.0 / linesOracle
             println(
-                "P1(c) sans-classpath ${projet.nom}: fichiers=${fichiers.size}, lignes=${passe.lignes}, " +
+                "P1(c) sans-classpath ${project.name}: fichiers=${files.size}, lignes=${passe.lines}, " +
                     "erreurs_oracle=${oracle.values.sumOf { it.size }}, " +
-                    "diags_moteur=${passe.total} (par code: ${passe.parCode}), FN=$lignesSilencieuses, " +
-                    "taux_silence=${String.format(Locale.ROOT, "%.1f", tauxSilence)}%",
+                    "diags_moteur=${passe.total} (par code: ${passe.perCode}), FN=$linesSilencieuses, " +
+                    "taux_silence=${String.format(Locale.ROOT, "%.1f", rateSilence)}%",
             )
             println(
                 "P1(c) ATTENTION : mesure de divergence de comportement D3 (univers vide), " +

@@ -30,7 +30,7 @@ package jo.codeide.lsp.kotlin.api
  * index en mémoire seule (tests, environnements éphémères).
  */
 public class ClasspathKotlin(
-    public val entrees: List<EntreeClasspathKotlin>,
-    public val racinesSources: List<String>,
-    public val dossierIndex: String? = null,
+    public val entries: List<EntryClasspathKotlin>,
+    public val rootsSources: List<String>,
+    public val directoryIndex: String? = null,
 )

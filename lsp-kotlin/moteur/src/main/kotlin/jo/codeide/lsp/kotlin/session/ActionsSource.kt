@@ -8,13 +8,13 @@
 package jo.codeide.lsp.kotlin.session
 
 import jo.codeide.lsp.kotlin.api.DiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EditionFichierKotlin
-import jo.codeide.lsp.kotlin.api.EditionTexteKotlin
-import jo.codeide.lsp.kotlin.api.GenreActionKotlin
+import jo.codeide.lsp.kotlin.api.EditFileKotlin
+import jo.codeide.lsp.kotlin.api.EditTextKotlin
+import jo.codeide.lsp.kotlin.api.KindActionKotlin
 import jo.codeide.lsp.kotlin.api.PlanActionKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -55,35 +55,35 @@ internal object ActionsSource {
      * pas propre : l'action source est un acte de DOCUMENT) ;
      * @return le plan ; `null` si le bloc est déjà organisé ou vide.
      */
-    internal fun organiserImports(
-        arbre: KtFichier,
+    internal fun organizeImports(
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
     ): PlanActionKotlin? {
-        val directives = arbre.imports()
+        val directives = tree.imports()
         if (directives.isEmpty()) return null
 
         // Le bloc : de la première à la dernière directive (les lignes
         // vides intermédiaires se normalisent — l'édition est unique).
-        val debutBloc = directives.first().plage.debut
-        val finBloc = directives.last().plage.fin
+        val startBloc = directives.first().range.start
+        val endBloc = directives.last().range.end
 
         // Les identifiants ÉCRITS hors directives (la preuve lexicale
         // d'usage — miroir de DiagnosticsImports).
-        val identifiants = identifiantsHorsDirectives(arbre.noeud)
+        val identifiants = identifiantsOutsideDirectives(tree.node)
 
         // La forme organisée : doublons exacts fusionnés (le PREMIER
         // gagne), inutilisés prouvés RETIRÉS (jamais un joker ni un
         // alias en conflit), tri stable alphabétique.
-        val vues = mutableSetOf<String>()
+        val views = mutableSetOf<String>()
         val conservees = mutableListOf<Triple<String, String?, Boolean>>()
         for (directive in directives) {
-            val chemin = directive.nomQualifie() ?: continue
+            val path = directive.nameQualifie() ?: continue
             val alias = directive.alias()
-            val joker = directive.estJoker()
-            val effectif = (alias ?: chemin.substringAfterLast('.')).trim()
+            val joker = directive.isJoker()
+            val effectif = (alias ?: path.substringAfterLast('.')).trim()
             // Le doublon EXACT (chemin + alias) : fusion (I4).
-            if (!vues.add("$chemin as ${alias.orEmpty()}")) continue
+            if (!views.add("$path as ${alias.orEmpty()}")) continue
             // Le retrait : JAMAIS un joker (I5), JAMAIS un alias (I5),
             // JAMAIS sans preuve lexicale (I2 — le nom absent PARTOUT).
             if (!joker && alias == null && effectif.isNotEmpty() &&
@@ -91,31 +91,31 @@ internal object ActionsSource {
             ) {
                 continue
             }
-            conservees.add(Triple(chemin, alias, joker))
+            conservees.add(Triple(path, alias, joker))
         }
         if (conservees.isEmpty()) {
             // Le bloc entier serait retiré : l'édition remplace le bloc
             // par RIEN — le plan existe (c'est l'organisation demandée).
         }
         val organisees = conservees.sortedBy { it.first }
-        val texteOrganise = organisees.joinToString("\n") { (chemin, alias, joker) ->
+        val textOrganise = organisees.joinToString("\n") { (path, alias, joker) ->
             buildString {
                 append("import ")
-                append(chemin)
+                append(path)
                 if (joker) append(".*")
                 alias?.let { append(" as ") ; append(it) }
             }
         }
-        val texteCourant = arbre.source.substring(debutBloc, finBloc)
-        if (texteOrganise == texteCourant) return null
+        val textCurrent = tree.source.substring(startBloc, endBloc)
+        if (textOrganise == textCurrent) return null
         return PlanActionKotlin(
-            titre = "Organiser les imports",
-            genre = GenreActionKotlin.ORGANISER_IMPORTS,
-            editions = listOf(
-                EditionFichierKotlin(
+            title = "Organiser les imports",
+            kind = KindActionKotlin.ORGANIZE_IMPORTS,
+            edits = listOf(
+                EditFileKotlin(
                     uri = uri,
-                    editions = listOf(
-                        EditionTexteKotlin(plage = PlageTexte(debutBloc, finBloc), texte = texteOrganise),
+                    edits = listOf(
+                        EditTextKotlin(range = RangeText(startBloc, endBloc), text = textOrganise),
                     ),
                 ),
             ),
@@ -143,80 +143,80 @@ internal object ActionsSource {
      * @param deplacement l'offset du caret (DANS l'expression) ;
      * @return le plan ; `null` hors d'une extraction bornée.
      */
-    internal fun extraireVariable(
-        arbre: KtFichier,
+    internal fun extractVariable(
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
     ): PlanActionKotlin? {
-        val source = arbre.source
+        val source = tree.source
         // La chaîne des ancêtres couvrant le caret : le FUN porteur
         // (bornage intra-fonction), l'INSTRUCTION porteuse (enfant
         // direct du BLOCK du FUN) et l'EXPRESSION candidate (la plus
         // profonde : appel, binaire, sélecteur).
-        var funPorteuse: NoeudArbre? = null
-        var expression: NoeudArbre? = null
-        var instruction: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre, parent: NoeudArbre?) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.FUN) funPorteuse = noeud
-            if (parent != null && parent.genre == KtNodeTypes.BLOCK &&
-                noeud.genre != KtNodeTypes.BLOCK
+        var funPorteuse: NodeTree? = null
+        var expression: NodeTree? = null
+        var instruction: NodeTree? = null
+        fun walk(node: NodeTree, parent: NodeTree?) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.FUN) funPorteuse = node
+            if (parent != null && parent.kind == KtNodeTypes.BLOCK &&
+                node.kind != KtNodeTypes.BLOCK
             ) {
-                instruction = noeud
+                instruction = node
             }
-            if (noeud.genre == KtNodeTypes.CALL_EXPRESSION ||
-                noeud.genre == KtNodeTypes.BINARY_EXPRESSION ||
-                noeud.genre == KtNodeTypes.DOT_QUALIFIED_EXPRESSION
+            if (node.kind == KtNodeTypes.CALL_EXPRESSION ||
+                node.kind == KtNodeTypes.BINARY_EXPRESSION ||
+                node.kind == KtNodeTypes.DOT_QUALIFIED_EXPRESSION
             ) {
-                expression = noeud
+                expression = node
             }
-            noeud.enfants.forEach { marcher(it, noeud) }
+            node.children.forEach { walk(it, node) }
         }
-        marcher(arbre.noeud, null)
+        walk(tree.node, null)
         val porteeuse = funPorteuse ?: return null
         val expr = expression ?: return null
         val instr = instruction ?: return null
         // L'expression doit vivre dans l'instruction, l'instruction dans
         // le corps du FUN (le bornage Q5).
-        if (expr.fin > instr.fin || expr.debut < instr.debut) return null
-        val corps = porteeuse.enfants.firstOrNull { it.genre == KtNodeTypes.BLOCK } ?: return null
-        if (instr.debut < corps.debut || instr.fin > corps.fin) return null
+        if (expr.end > instr.end || expr.start < instr.start) return null
+        val body = porteeuse.children.firstOrNull { it.kind == KtNodeTypes.BLOCK } ?: return null
+        if (instr.start < body.start || instr.end > body.end) return null
         // L'expression NE DOIT PAS être l'instruction entière (extraire
         // une expression-instruction n'a pas de point d'insertion lisible).
-        if (expr.debut == instr.debut && expr.fin == instr.fin) return null
+        if (expr.start == instr.start && expr.end == instr.end) return null
 
         // Le nom LIBRE : extrait, extrait2, … (premier absent du document).
-        var rang = 0
-        var nom = "extrait"
-        val ecrits = arbre.source
-        while (contientMot(ecrits, nom)) {
-            rang++
-            nom = "extrait$rang"
+        var rank = 0
+        var name = "extrait"
+        val ecrits = tree.source
+        while (containsWord(ecrits, name)) {
+            rank++
+            name = "extrait$rank"
         }
 
         // L'indentation de l'instruction porteuse (la ligne de son début).
-        val debutLigne = ecrits.lastIndexOf('\n', instr.debut).let { if (it < 0) 0 else it + 1 }
-        val indent = ecrits.substring(debutLigne, instr.debut).takeWhile { it == ' ' || it == '\t' }
-        val texteExpression = ecrits.substring(expr.debut, expr.fin)
+        val startLine = ecrits.lastIndexOf('\n', instr.start).let { if (it < 0) 0 else it + 1 }
+        val indent = ecrits.substring(startLine, instr.start).takeWhile { it == ' ' || it == '\t' }
+        val textExpression = ecrits.substring(expr.start, expr.end)
 
         // Les éditions : l'insertion AVANT l'instruction, le REMPLACEMENT
         // de l'expression par le nom (en ordre du document : l'insertion
         // d'abord, le remplacement ensuite — les plages ne se chevauchent
         // pas : l'insertion est une plage vide à instr.debut).
         return PlanActionKotlin(
-            titre = "Extraire « $texteExpression » dans une variable",
-            genre = GenreActionKotlin.EXTRAIRE_VARIABLE,
-            editions = listOf(
-                EditionFichierKotlin(
+            title = "Extraire « $textExpression » dans une variable",
+            kind = KindActionKotlin.EXTRACT_VARIABLE,
+            edits = listOf(
+                EditFileKotlin(
                     uri = uri,
-                    editions = listOf(
-                        EditionTexteKotlin(
-                            plage = PlageTexte(instr.debut, instr.debut),
-                            texte = "val $nom = $texteExpression\n$indent",
+                    edits = listOf(
+                        EditTextKotlin(
+                            range = RangeText(instr.start, instr.start),
+                            text = "val $name = $textExpression\n$indent",
                         ),
-                        EditionTexteKotlin(
-                            plage = PlageTexte(expr.debut, expr.fin),
-                            texte = nom,
+                        EditTextKotlin(
+                            range = RangeText(expr.start, expr.end),
+                            text = name,
                         ),
                     ),
                 ),
@@ -253,17 +253,17 @@ internal object ActionsSource {
      * @return le plan ; `null` si aucune déclaration ne porte le caret.
      */
     internal fun changerMutabilite(
-        arbre: KtFichier,
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
     ): PlanActionKotlin? {
-        val declaration = declarationPortante(arbre.noeud, deplacement) ?: return null
+        val declaration = declarationPortante(tree.node, move) ?: return null
         // Le genre porte le jeton : PROPERTY couvre locale ET propriété,
         // le paramètre primaire vit dans VALUE_PARAMETER.
-        val jeton = declaration.jetonsPropres.firstOrNull {
-            it.texte == "val" || it.texte == "var"
+        val token = declaration.tokensPropres.firstOrNull {
+            it.text == "val" || it.text == "var"
         } ?: return null
-        val cible = if (jeton.texte == "val") "var" else "val"
+        val target = if (token.text == "val") "var" else "val"
         // var → val : la preuve de non-réécriture est EXIGÉE — locale
         // refusée (analyse des flux hors périmètre), propriété/paramètre
         // de classe refusés aussi (la réécriture peut vivre dans un
@@ -271,20 +271,20 @@ internal object ActionsSource {
         // preuve documentaire — le jeton `val` manquant dans TOUT le
         // reste du document pour ce nom est indémontrable ici. Seul
         // l'ASSOUPLISSEMENT (val → var) est servi, honnête.
-        if (jeton.texte == "var") return null
-        val nom = declaration.jetonsPropres
-            .firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
+        if (token.text == "var") return null
+        val name = declaration.tokensPropres
+            .firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
             ?: return null
         return PlanActionKotlin(
-            titre = "Convertir '$nom' en var",
-            genre = GenreActionKotlin.REECRIRE,
-            editions = listOf(
-                EditionFichierKotlin(
+            title = "Convertir '$name' en var",
+            kind = KindActionKotlin.REECRIRE,
+            edits = listOf(
+                EditFileKotlin(
                     uri = uri,
-                    editions = listOf(
-                        EditionTexteKotlin(
-                            plage = PlageTexte(jeton.debut, jeton.fin),
-                            texte = cible,
+                    edits = listOf(
+                        EditTextKotlin(
+                            range = RangeText(token.start, token.end),
+                            text = target,
                         ),
                     ),
                 ),
@@ -301,19 +301,19 @@ internal object ActionsSource {
      * @return le nœud PROPERTY ou VALUE_PARAMETER (constructeur
      * primaire) porteur ; `null` si le caret n'y vit pas.
      */
-    private fun declarationPortante(racine: NoeudArbre, deplacement: Int): NoeudArbre? {
-        var trouve: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.PROPERTY ||
-                noeud.genre == KtNodeTypes.VALUE_PARAMETER
+    private fun declarationPortante(root: NodeTree, move: Int): NodeTree? {
+        var found: NodeTree? = null
+        fun walk(node: NodeTree) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.PROPERTY ||
+                node.kind == KtNodeTypes.VALUE_PARAMETER
             ) {
-                trouve = noeud
+                found = node
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 
     // ------------------------------------------------------------------
@@ -344,80 +344,80 @@ internal object ActionsSource {
      * @return le plan ; `null` si une borne refuse.
      */
     internal fun inlineVariable(
-        arbre: KtFichier,
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
     ): PlanActionKotlin? {
-        val declaration = declarationPortante(arbre.noeud, deplacement) ?: return null
-        if (declaration.genre != KtNodeTypes.PROPERTY) return null
+        val declaration = declarationPortante(tree.node, move) ?: return null
+        if (declaration.kind != KtNodeTypes.PROPERTY) return null
         // `val` seul — le jeton prouve la non-mutabilité.
-        val jetonVal = declaration.jetonsPropres.firstOrNull { it.texte == "val" }
+        val tokenVal = declaration.tokensPropres.firstOrNull { it.text == "val" }
             ?: return null
-        val jetonNom = declaration.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
+        val tokenName = declaration.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
             ?: return null
-        val nom = jetonNom.texte
+        val name = tokenName.text
 
         // LOCALE seule : la déclaration vit dans un CORPS de fonction
         // (un PROPERTY dont un parent est un BLOCK sous FUN).
-        val parents = parentDe(arbre.noeud, declaration.debut)
-        if (parents.none { it.genre == KtNodeTypes.BLOCK }) return null
-        val fonction = parents.firstOrNull { it.genre == KtNodeTypes.FUN } ?: return null
+        val parents = parentOf(tree.node, declaration.start)
+        if (parents.none { it.kind == KtNodeTypes.BLOCK }) return null
+        val function = parents.firstOrNull { it.kind == KtNodeTypes.FUN } ?: return null
 
         // L'INITIALISATEUR : le dernier enfant EXPRESSION de la
         // déclaration — littéral ou référence simple seule.
-        val initialiseur = declaration.enfants.lastOrNull {
-            it.genre != KtNodeTypes.TYPE_REFERENCE && it.genre != KtNodeTypes.MODIFIER_LIST
+        val initializer = declaration.children.lastOrNull {
+            it.kind != KtNodeTypes.TYPE_REFERENCE && it.kind != KtNodeTypes.MODIFIER_LIST
         } ?: return null
-        val texteInitialisateur = arbre.source
-            .substring(initialiseur.debut, initialiseur.fin).trim()
-        val estLitteral = texteInitialisateur.startsWith("\"") ||
-            texteInitialisateur.matches(Regex("-?[0-9][0-9_]*((\\.[0-9]+)?[fFLdD]?)?|true|false|null"))
-        val estReferenceSimple = initialiseur.genre == KtNodeTypes.REFERENCE_EXPRESSION
-        if (!estLitteral && !estReferenceSimple) return null
+        val textInitializer = tree.source
+            .substring(initializer.start, initializer.end).trim()
+        val isLiteral = textInitializer.startsWith("\"") ||
+            textInitializer.matches(Regex("-?[0-9][0-9_]*((\\.[0-9]+)?[fFLdD]?)?|true|false|null"))
+        val isReferenceSimple = initializer.kind == KtNodeTypes.REFERENCE_EXPRESSION
+        if (!isLiteral && !isReferenceSimple) return null
 
         // Les USAGES : les identifiants du nom dans la fonction, HORS
         // déclaration — et l'AMBIGUÏTÉ : une seconde DÉCLARATION du même
         // nom refuse le plan.
-        val usages = ArrayList<PlageTexte>()
-        var secondeDeclaration = false
-        fun marcher(noeud: NoeudArbre) {
-            if (noeud.genre == KtNodeTypes.PROPERTY) {
-                val jeton = noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                if (jeton != null && jeton.texte == nom && noeud !== declaration) {
-                    secondeDeclaration = true
+        val usages = ArrayList<RangeText>()
+        var secondDeclaration = false
+        fun walk(node: NodeTree) {
+            if (node.kind == KtNodeTypes.PROPERTY) {
+                val token = node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                if (token != null && token.text == name && node !== declaration) {
+                    secondDeclaration = true
                 }
             }
-            if (noeud !== declaration &&
-                noeud.genre == KtNodeTypes.REFERENCE_EXPRESSION &&
-                noeud.texteCanonique == nom
+            if (node !== declaration &&
+                node.kind == KtNodeTypes.REFERENCE_EXPRESSION &&
+                node.textCanonique == name
             ) {
-                usages.add(PlageTexte(noeud.debut, noeud.fin))
+                usages.add(RangeText(node.start, node.end))
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(fonction)
-        if (secondeDeclaration) return null
+        walk(function)
+        if (secondDeclaration) return null
         if (usages.isEmpty()) return null
 
         // Les éditions : le RETRAIT de la LIGNE de déclaration (du
         // début de ligne à la fin de ligne incluse — l'indent ne
         // survit pas), puis chaque usage remplacé — en ordre du
         // document, plages disjointes.
-        val source = arbre.source
-        val debutLigne = source.lastIndexOf('\n', declaration.debut).let { if (it < 0) 0 else it + 1 }
-        var finLigne = source.indexOf('\n', declaration.fin)
-        if (finLigne < 0) finLigne = source.length else finLigne += 1
-        val editions = ArrayList<EditionTexteKotlin>()
-        editions.add(
-            EditionTexteKotlin(plage = PlageTexte(debutLigne, finLigne), texte = ""),
+        val source = tree.source
+        val startLine = source.lastIndexOf('\n', declaration.start).let { if (it < 0) 0 else it + 1 }
+        var endLine = source.indexOf('\n', declaration.end)
+        if (endLine < 0) endLine = source.length else endLine += 1
+        val edits = ArrayList<EditTextKotlin>()
+        edits.add(
+            EditTextKotlin(range = RangeText(startLine, endLine), text = ""),
         )
         for (usage in usages) {
-            editions.add(EditionTexteKotlin(plage = usage, texte = texteInitialisateur))
+            edits.add(EditTextKotlin(range = usage, text = textInitializer))
         }
         return PlanActionKotlin(
-            titre = "Inline '$nom' (${usages.size} usage${if (usages.size > 1) "s" else ""})",
-            genre = GenreActionKotlin.INLINER_VARIABLE,
-            editions = listOf(EditionFichierKotlin(uri = uri, editions = editions)),
+            title = "Inline '$name' (${usages.size} usage${if (usages.size > 1) "s" else ""})",
+            kind = KindActionKotlin.INLINER_VARIABLE,
+            edits = listOf(EditFileKotlin(uri = uri, edits = edits)),
         )
     }
 
@@ -425,20 +425,20 @@ internal object ActionsSource {
      * La chaîne des PARENTS d'un nœud à une position (chantier E) — du
      * plus proche à la racine.
      */
-    private fun parentDe(racine: NoeudArbre, deplacement: Int): List<NoeudArbre> {
-        val parents = ArrayList<NoeudArbre>()
-        fun marcher(noeud: NoeudArbre): Boolean {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return false
+    private fun parentOf(root: NodeTree, move: Int): List<NodeTree> {
+        val parents = ArrayList<NodeTree>()
+        fun walk(node: NodeTree): Boolean {
+            if (move < node.start || move > node.end) return false
             // Le nœud CONTIENT la position : il reste dans la chaîne —
             // la feuille contenante est le nœud le plus profond (elle
             // retourne vrai, la chaîne ne se déroule pas).
-            parents.add(noeud)
-            for (enfant in noeud.enfants) {
-                if (marcher(enfant)) return true
+            parents.add(node)
+            for (child in node.children) {
+                if (walk(child)) return true
             }
             return true
         }
-        marcher(racine)
+        walk(root)
         return parents.reversed()
     }
 
@@ -476,47 +476,47 @@ internal object ActionsSource {
      * construction) ;
      * @return le plan ; `null` si aucune borne ne s'applique.
      */
-    internal fun supprimerDiagnostic(
-        arbre: KtFichier,
+    internal fun removeDiagnostic(
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
         diagnostics: List<DiagnosticKotlin>,
     ): PlanActionKotlin? {
         if (diagnostics.isEmpty()) return null
         // Le diagnostic COUVRANT le caret (le plus profond = le plus
         // petit plage qui contient le caret).
-        val cible = diagnostics
+        val target = diagnostics
             .filter { diagnostic ->
-                deplacement >= diagnostic.plage.debut && deplacement <= diagnostic.plage.fin
+                move >= diagnostic.range.start && move <= diagnostic.range.end
             }
-            .minByOrNull { it.plage.fin - it.plage.debut }
+            .minByOrNull { it.range.end - it.range.start }
             ?: return null
         // La DÉCLARATION englobante du diagnostic (la plus profonde —
         // l'annotation y est INSÉRÉE ; IntelliJ supprime au plus près).
-        val declaration = declarationSupprimable(arbre.noeud, cible.plage.debut) ?: return null
+        val declaration = declarationDeletable(tree.node, target.range.start) ?: return null
         // Le code du diagnostic (l'identifiant STABLE du catalogue).
-        val code = cible.code.code
+        val code = target.code.code
         // Une annotation @Suppress du MÊME code existe déjà sur la
         // déclaration OU UNE ENGLOBANTE (la région est déjà couverte —
         // le plan serait redondant) : refus.
-        if (suppressionDejaPresente(arbre.noeud, declaration, code)) return null
+        if (removalDejaPresented(tree.node, declaration, code)) return null
 
         // L'INSERTION : au-dessus de la déclaration, sur SA ligne —
         // l'indentation de la déclaration est reprise (miroir du
         // formateur), la ligne est coupée avant le premier jeton.
-        val source = arbre.source
-        val debutLigne = source.lastIndexOf('\n', declaration.debut).let { if (it < 0) 0 else it + 1 }
-        val indent = source.substring(debutLigne, declaration.debut).takeWhile { it == ' ' || it == '\t' }
+        val source = tree.source
+        val startLine = source.lastIndexOf('\n', declaration.start).let { if (it < 0) 0 else it + 1 }
+        val indent = source.substring(startLine, declaration.start).takeWhile { it == ' ' || it == '\t' }
         return PlanActionKotlin(
-            titre = "Supprimer '${cible.code.code}' pour cette déclaration",
-            genre = GenreActionKotlin.RAPIDE,
-            editions = listOf(
-                EditionFichierKotlin(
+            title = "Supprimer '${target.code.code}' pour cette déclaration",
+            kind = KindActionKotlin.FAST,
+            edits = listOf(
+                EditFileKotlin(
                     uri = uri,
-                    editions = listOf(
-                        EditionTexteKotlin(
-                            plage = PlageTexte(debutLigne, debutLigne),
-                            texte = "$indent@Suppress(\"$code\")\n",
+                    edits = listOf(
+                        EditTextKotlin(
+                            range = RangeText(startLine, startLine),
+                            text = "$indent@Suppress(\"$code\")\n",
                         ),
                     ),
                 ),
@@ -529,21 +529,21 @@ internal object ActionsSource {
      * FUN/CLASS/PROPERTY/OBJECT englobant le plus profond à une
      * position — la cible légale de `@Suppress`.
      */
-    private fun declarationSupprimable(racine: NoeudArbre, position: Int): NoeudArbre? {
-        var trouve: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (position < noeud.debut || position > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.FUN ||
-                noeud.genre == KtNodeTypes.CLASS ||
-                noeud.genre == KtNodeTypes.PROPERTY ||
-                noeud.genre == KtNodeTypes.OBJECT_DECLARATION
+    private fun declarationDeletable(root: NodeTree, position: Int): NodeTree? {
+        var found: NodeTree? = null
+        fun walk(node: NodeTree) {
+            if (position < node.start || position > node.end) return
+            if (node.kind == KtNodeTypes.FUN ||
+                node.kind == KtNodeTypes.CLASS ||
+                node.kind == KtNodeTypes.PROPERTY ||
+                node.kind == KtNodeTypes.OBJECT_DECLARATION
             ) {
-                trouve = noeud
+                found = node
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 
     /**
@@ -551,31 +551,31 @@ internal object ActionsSource {
      * `@Suppress` de ce code (chantier G) ? La suppression d'un PARENT
      * couvre toute sa région — une annotation fille serait redondante.
      */
-    private fun suppressionDejaPresente(
-        racine: NoeudArbre,
-        declaration: NoeudArbre,
+    private fun removalDejaPresented(
+        root: NodeTree,
+        declaration: NodeTree,
         code: String,
     ): Boolean {
         // La chaîne racine → déclaration (les englobants de la cible).
-        val chaine = ArrayList<NoeudArbre>()
-        fun marcher(noeud: NoeudArbre): Boolean {
-            if (declaration.debut < noeud.debut || declaration.debut > noeud.fin) return false
+        val chain = ArrayList<NodeTree>()
+        fun walk(node: NodeTree): Boolean {
+            if (declaration.start < node.start || declaration.start > node.end) return false
             // Le nœud CONTIENT la position : il reste dans la chaîne (le
             // premier enfant contenante prime, la descente s'arrête).
-            chaine.add(noeud)
-            for (enfant in noeud.enfants) {
-                if (marcher(enfant)) return true
+            chain.add(node)
+            for (child in node.children) {
+                if (walk(child)) return true
             }
             return true
         }
-        marcher(racine)
+        walk(root)
         // Chaque déclaration de la chaîne porte-t-elle l'annotation ?
-        return chaine.any { noeud ->
-            val modificateurs = noeud.enfants.firstOrNull { it.genre == KtNodeTypes.MODIFIER_LIST }
+        return chain.any { node ->
+            val modifiers = node.children.firstOrNull { it.kind == KtNodeTypes.MODIFIER_LIST }
                 ?: return@any false
-            modificateurs.enfants.any { annotation ->
-                annotation.genre == KtNodeTypes.ANNOTATION_ENTRY &&
-                    annotation.texteCanonique.contains("\"$code\"")
+            modifiers.children.any { annotation ->
+                annotation.kind == KtNodeTypes.ANNOTATION_ENTRY &&
+                    annotation.textCanonique.contains("\"$code\"")
             }
         }
     }
@@ -610,21 +610,21 @@ internal object ActionsSource {
      * @param deplacement l'offset du caret (dans l'expression) ;
      * @return le plan ; `null` si une borne refuse.
      */
-    internal fun extraireFonction(
-        arbre: KtFichier,
+    internal fun extractFunction(
+        tree: KtFile,
         uri: String,
-        deplacement: Int,
+        move: Int,
     ): PlanActionKotlin? {
         // La FUN porteuse et l'instruction du caret (intra-fonction).
-        val parents = parentDe(arbre.noeud, deplacement)
-        val fonction = parents.firstOrNull { it.genre == KtNodeTypes.FUN } ?: return null
-        val bloc = parents.firstOrNull { it.genre == KtNodeTypes.BLOCK } ?: return null
+        val parents = parentOf(tree.node, move)
+        val function = parents.firstOrNull { it.kind == KtNodeTypes.FUN } ?: return null
+        val bloc = parents.firstOrNull { it.kind == KtNodeTypes.BLOCK } ?: return null
         // L'instruction porteuse : l'ENFANT DIRECT du bloc qui contient
         // la position (la liste va du plus profond à la racine — on
         // cherche le parent IMMÉDIATEMENT sous le bloc, pas une
         // sous-expression).
         val instr = parents.lastOrNull { parent ->
-            parent !== bloc && bloc.enfants.any { enfant -> enfant === parent }
+            parent !== bloc && bloc.children.any { child -> child === parent }
         } ?: return null
 
         // L'expression : le parent EXPR le plus PROFOND qui contient le
@@ -632,52 +632,52 @@ internal object ActionsSource {
         // CALL/BINARY/DOT trouvé est l'expression SOUS le caret, miroir
         // IntelliJ : l'ampoule extrait ce que le caret désigne).
         val expr = parents.firstOrNull {
-            (it.genre == KtNodeTypes.CALL_EXPRESSION ||
-                it.genre == KtNodeTypes.BINARY_EXPRESSION ||
-                it.genre == KtNodeTypes.DOT_QUALIFIED_EXPRESSION) &&
-                it.debut >= instr.debut && it.fin <= instr.fin
+            (it.kind == KtNodeTypes.CALL_EXPRESSION ||
+                it.kind == KtNodeTypes.BINARY_EXPRESSION ||
+                it.kind == KtNodeTypes.DOT_QUALIFIED_EXPRESSION) &&
+                it.start >= instr.start && it.end <= instr.end
         } ?: return null
-        if (expr.debut == instr.debut && expr.fin == instr.fin) return null
+        if (expr.start == instr.start && expr.end == instr.end) return null
 
         // La preuve de NON-CAPTURE : aucune référence de l'expression
         // ne vise un LOCAL de la porteuse (paramètre ou locale).
-        val locaux = nomsLocauxDe(fonction)
-        if (expr.contientReference(locaux)) return null
+        val locaux = namesLocauxOf(function)
+        if (expr.containsReference(locaux)) return null
 
         // Le nom LIBRE (premier absent du document).
-        var rang = 0
-        var nom = "extraitFonction"
-        while (contientMot(arbre.source, nom)) {
-            rang++
-            nom = "extraitFonction$rang"
+        var rank = 0
+        var name = "extraitFonction"
+        while (containsWord(tree.source, name)) {
+            rank++
+            name = "extraitFonction$rank"
         }
 
         // L'indentation de la fonction porteuse (la nouvelle vit au
         // MÊME niveau — après sa fermeture).
-        val source = arbre.source
-        val debutLigne = source.lastIndexOf('\n', fonction.debut).let { if (it < 0) 0 else it + 1 }
-        val indent = source.substring(debutLigne, fonction.debut).takeWhile { it == ' ' || it == '\t' }
-        val texteExpression = source.substring(expr.debut, expr.fin)
+        val source = tree.source
+        val startLine = source.lastIndexOf('\n', function.start).let { if (it < 0) 0 else it + 1 }
+        val indent = source.substring(startLine, function.start).takeWhile { it == ' ' || it == '\t' }
+        val textExpression = source.substring(expr.start, expr.end)
 
         // Les éditions : le REMPLACEMENT de l'expression par l'appel
         // (l'instruction vit AVANT l'insertion de la fonction), puis
         // l'INSERTION de la fonction après la fermeture de la porteuse
         // — en ordre du document, plages disjointes.
         return PlanActionKotlin(
-            titre = "Extraire « $texteExpression » dans une fonction",
-            genre = GenreActionKotlin.EXTRAIRE_FONCTION,
-            editions = listOf(
-                EditionFichierKotlin(
+            title = "Extraire « $textExpression » dans une fonction",
+            kind = KindActionKotlin.EXTRACT_FUNCTION,
+            edits = listOf(
+                EditFileKotlin(
                     uri = uri,
-                    editions = listOf(
-                        EditionTexteKotlin(
-                            plage = PlageTexte(expr.debut, expr.fin),
-                            texte = "$nom()",
+                    edits = listOf(
+                        EditTextKotlin(
+                            range = RangeText(expr.start, expr.end),
+                            text = "$name()",
                         ),
-                        EditionTexteKotlin(
-                            plage = PlageTexte(fonction.fin, fonction.fin),
-                            texte = "\n\n$indent/** Le corps extrait de l'expression sélectionnée. */\n" +
-                                "${indent}private fun $nom() = $texteExpression",
+                        EditTextKotlin(
+                            range = RangeText(function.end, function.end),
+                            text = "\n\n$indent/** Le corps extrait de l'expression sélectionnée. */\n" +
+                                "${indent}private fun $name() = $textExpression",
                         ),
                     ),
                 ),
@@ -690,29 +690,29 @@ internal object ActionsSource {
      * les locales — les noms qu'une fonction extraite ne peut PAS
      * capturer sans paramètre.
      */
-    private fun nomsLocauxDe(fonction: NoeudArbre): Set<String> {
-        val noms = mutableSetOf<String>()
-        fun marcher(noeud: NoeudArbre) {
-            if (noeud.genre == KtNodeTypes.VALUE_PARAMETER ||
-                noeud.genre == KtNodeTypes.PROPERTY
+    private fun namesLocauxOf(function: NodeTree): Set<String> {
+        val names = mutableSetOf<String>()
+        fun walk(node: NodeTree) {
+            if (node.kind == KtNodeTypes.VALUE_PARAMETER ||
+                node.kind == KtNodeTypes.PROPERTY
             ) {
-                noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                    ?.let { noms.add(it.texte) }
+                node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                    ?.let { names.add(it.text) }
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(fonction)
-        return noms
+        walk(function)
+        return names
     }
 
     /**
      * Le sous-arbre CONTIENT-IL une référence à l'un de ces noms
      * (chantier H — la preuve de non-capture) ?
      */
-    private fun NoeudArbre.contientReference(noms: Set<String>): Boolean {
-        if (noms.isEmpty()) return false
-        if (genre == KtNodeTypes.REFERENCE_EXPRESSION && texteCanonique in noms) return true
-        return enfants.any { it.contientReference(noms) }
+    private fun NodeTree.containsReference(names: Set<String>): Boolean {
+        if (names.isEmpty()) return false
+        if (kind == KtNodeTypes.REFERENCE_EXPRESSION && textCanonique in names) return true
+        return children.any { it.containsReference(names) }
     }
 
     // ------------------------------------------------------------------
@@ -725,31 +725,31 @@ internal object ActionsSource {
      * apparaissant même non résolu CONSERVE son import, jamais de
      * suppression sur doute, I2).
      */
-    private fun identifiantsHorsDirectives(racine: NoeudArbre): Set<String> {
+    private fun identifiantsOutsideDirectives(root: NodeTree): Set<String> {
         val identifiants = mutableSetOf<String>()
-        fun marcher(noeud: NoeudArbre) {
-            if (noeud.genre == KtNodeTypes.IMPORT_DIRECTIVE) return
-            for (jeton in noeud.jetonsPropres) {
-                if (jeton.genre == KtTokens.IDENTIFIER && jeton.texte.isNotEmpty()) {
-                    identifiants.add(jeton.texte)
+        fun walk(node: NodeTree) {
+            if (node.kind == KtNodeTypes.IMPORT_DIRECTIVE) return
+            for (token in node.tokensPropres) {
+                if (token.kind == KtTokens.IDENTIFIER && token.text.isNotEmpty()) {
+                    identifiants.add(token.text)
                 }
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
+        walk(root)
         return identifiants
     }
 
     /** Le texte contient-il le mot COMPLET (bornes non alphanumériques) ? */
-    private fun contientMot(texte: CharSequence, mot: String): Boolean {
-        var indice = texte.indexOf(mot)
-        while (indice >= 0) {
-            val avant = if (indice == 0) ' ' else texte[indice - 1]
-            val apres = if (indice + mot.length >= texte.length) ' ' else texte[indice + mot.length]
-            if (!avant.isLetterOrDigit() && avant != '_' && !apres.isLetterOrDigit() && apres != '_') {
+    private fun containsWord(text: CharSequence, word: String): Boolean {
+        var index = text.indexOf(word)
+        while (index >= 0) {
+            val before = if (index == 0) ' ' else text[index - 1]
+            val after = if (index + word.length >= text.length) ' ' else text[index + word.length]
+            if (!before.isLetterOrDigit() && before != '_' && !after.isLetterOrDigit() && after != '_') {
                 return true
             }
-            indice = texte.indexOf(mot, indice + mot.length)
+            index = text.indexOf(word, index + word.length)
         }
         return false
     }

@@ -7,57 +7,57 @@
 // « goutte d'eau » — le moteur n'expose jamais LSP4J.
 package jo.codeide.lsp.kotlin.api
 
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * Le genre d'INLINING d'un appel de composable du projet (C1 — la
  * réduction du corps d'une preview inlinée, avec ses échecs TYPIES :
  * jamais un faux rendu).
  */
-public enum class GenreInlineKotlin {
+public enum class KindInlineKotlin {
 
     /** L'appel n'est PAS inliné (appel inconnu du rendu, ou candidate NON
      * composable — un appel de fonction ordinaire reste un appel). */
-    AUCUN,
+    NONE,
 
     /** Le corps du composable du PROJET est INLINÉ (rendu imbriqué). */
-    PROJET_INLINE,
+    PROJECT_INLINE,
 
     /** La chaîne d'inline boucle (le composable se rappelle, direct ou
      * indirect) — coupé, jamais une récursion infinie. */
-    PROJET_CYCLE,
+    PROJECT_CYCLE,
 
     /** La chaîne d'inline dépasse la profondeur ou le budget de nœuds —
      * coupé. */
-    PROJET_BUDGET,
+    PROJECT_BUDGET,
 
     /** Le composable candidate porte des PARAMÈTRES : C1 n'inlinie pas
      * (les arguments ne traversent pas l'inline). */
-    PROJET_PARAMETRES,
+    PROJECT_PARAMETERS,
 
     /** Le fichier du composable candidate est ILLISIBLE (disque absent,
      * parse hostile) — échec typé. */
-    PROJET_ILLISIBLE,
+    PROJECT_ILLISIBLE,
 }
 
 /** Le genre d'interprétation de la VALEUR d'un argument d'appel. */
-public enum class GenreArgumentAppelKotlin {
+public enum class KindArgumentCallKotlin {
 
     /** Un LITTÉRAL (chaîne, nombre, booléen) — rendu tel quel. */
-    LITTERAL,
+    LITERAL,
 
     /** Une RÉFÉRENCE simple ou qualifiée sans appel (`Color.Blue`, `8.dp`). */
     REFERENCE,
 
     /** Tout le reste (appel imbriqué, lambda, expression composée). */
-    AUTRE,
+    OTHER,
 }
 
 /**
  * Un NŒUD de l'arbre d'appels d'une preview (C1) : un appel interprétable
  * ou une expression honnête non interprétée.
  */
-public sealed class NoeudAppelKotlin
+public sealed class NodeCallKotlin
 
 /**
  * Un APPEL de fonction/composable dans le corps d'une preview : nom,
@@ -75,14 +75,14 @@ public sealed class NoeudAppelKotlin
  * imbriqué) — ou le corps INLINÉ du composable du projet ;
  * @property genreInline le genre d'inline (jamais un faux rendu).
  */
-public class AppelFonctionKotlin(
-    public val nom: String,
-    public val recepteur: String?,
-    public val ligne: Int,
-    public val arguments: List<ArgumentAppelKotlin>,
-    public val contenu: List<NoeudAppelKotlin>,
-    public val genreInline: GenreInlineKotlin,
-) : NoeudAppelKotlin()
+public class CallFunctionKotlin(
+    public val name: String,
+    public val receiver: String?,
+    public val line: Int,
+    public val arguments: List<ArgumentCallKotlin>,
+    public val contenu: List<NodeCallKotlin>,
+    public val kindInline: KindInlineKotlin,
+) : NodeCallKotlin()
 
 /**
  * Une EXPRESSION NON INTERPRÉTÉE du corps d'une preview (une locale, un
@@ -94,9 +94,9 @@ public class AppelFonctionKotlin(
  * @property ligne la ligne 1-indexée de l'expression.
  */
 public class ExpressionNonInterpreteeKotlin(
-    public val texte: String,
-    public val ligne: Int,
-) : NoeudAppelKotlin()
+    public val text: String,
+    public val line: Int,
+) : NodeCallKotlin()
 
 /**
  * Un argument EXPLICITE d'un appel de la preview.
@@ -106,10 +106,10 @@ public class ExpressionNonInterpreteeKotlin(
  * @property genre le genre d'interprétation de la valeur ;
  * @property texte le texte de la valeur TEL QUEL dans la source.
  */
-public class ArgumentAppelKotlin(
-    public val nom: String?,
-    public val genre: GenreArgumentAppelKotlin,
-    public val texte: String?,
+public class ArgumentCallKotlin(
+    public val name: String?,
+    public val kind: KindArgumentCallKotlin,
+    public val text: String?,
 )
 
 /**
@@ -121,9 +121,9 @@ public class ArgumentAppelKotlin(
  * @property valeurTexte le texte de la valeur tel que écrit (`320`,
  * `"spec:shape=Normal"`).
  */
-public class ParametrePreviewKotlin(
-    public val nom: String?,
-    public val valeurTexte: String?,
+public class ParameterPreviewKotlin(
+    public val name: String?,
+    public val valueText: String?,
 )
 
 /**
@@ -145,11 +145,11 @@ public class ParametrePreviewKotlin(
  * ligne du `fun`).
  */
 public class PreviewKotlin(
-    public val nom: String,
-    public val paquet: String?,
-    public val plageNom: PlageTexte,
-    public val parametres: List<ParametrePreviewKotlin>,
-    public val corps: List<NoeudAppelKotlin>,
-    public val coupureBudget: Boolean,
-    public val ligneAnnotation: Int,
+    public val name: String,
+    public val pkg: String?,
+    public val rangeName: RangeText,
+    public val parameters: List<ParameterPreviewKotlin>,
+    public val body: List<NodeCallKotlin>,
+    public val cutBudget: Boolean,
+    public val lineAnnotation: Int,
 )

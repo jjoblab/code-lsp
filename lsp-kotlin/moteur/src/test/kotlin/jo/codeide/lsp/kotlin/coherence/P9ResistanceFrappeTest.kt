@@ -1,9 +1,9 @@
 // CodeIDE — banc de cohérence P9 : résistance à la frappe (module :kotlin,
 // vague 0). Code NEUF jjoblab (banc de MESURE).
-package jo.codeide.lsp.kotlin.coherence
+package jo.codeide.lsp.kotlin.consistency
 
 import java.nio.file.Files
-import jo.codeide.lsp.kotlin.api.GenreContexteKotlin
+import jo.codeide.lsp.kotlin.api.KindContextKotlin
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -31,58 +31,58 @@ import org.junit.jupiter.api.Test
 class P9ResistanceFrappeTest {
 
     @Test
-    fun `des-documents-tronqués-ne-cassent-jamais-diagnostic-ni-complétion`() {
-        val racine = Files.createTempDirectory("p9-frappe")
-        val source = SocleCoherence.racineDepot.resolve("lsp-kotlin/moteur/src/test/resources/fidelite")
+    fun `some-documents-tronqués-ne-cassent-never-diagnostic-ni-complétion`() {
+        val root = Files.createTempDirectory("p9-frappe")
+        val source = SocleConsistency.rootDepot.resolve("lsp-kotlin/moteur/src/test/resources/fidelite")
         assertTrue(Files.isDirectory(source), "le répertoire des mondes doit exister")
-        val documents = Files.list(source).use { flux ->
-            flux.filter { it.fileName.toString().endsWith(".kt") }
+        val documents = Files.list(source).use { stream ->
+            stream.filter { it.fileName.toString().endsWith(".kt") }
                 .sorted()
                 .map { it.fileName.toString() to Files.readString(it) }
                 .toList()
         }
         assertTrue(documents.isNotEmpty(), "les mondes doivent exister")
-        val jars = SocleCoherence.assurerPlancherStdlib(SocleCoherence.jarsAutoCorpus())
-        val session = SocleCoherence.monterSession(listOf(racine), jars)
+        val jars = SocleConsistency.assurerPlancherStdlib(SocleConsistency.jarsAutoCorpus())
+        val session = SocleConsistency.monterSession(listOf(root), jars)
         try {
-            session.rafraichirSources()
+            session.refreshSources()
             var troncatures = 0
             var exceptions = 0
-            var positionsMembres = 0
-            var membresClassés = 0
-            var inconnus = 0
-            for ((nom, texte) in documents) {
-                val uri = racine.resolve("frappe-$nom").toUri().toString()
+            var positionsMembers = 0
+            var membersClassés = 0
+            var unknown = 0
+            for ((name, text) in documents) {
+                val uri = root.resolve("frappe-$name").toUri().toString()
                 for (pas in listOf(3, 7, 11, 17, 29, 43, 71, 113)) {
-                    val offset = (texte.length * pas) / 120
-                    if (offset <= 0 || offset >= texte.length) continue
-                    val tronqué = texte.substring(0, offset)
+                    val offset = (text.length * pas) / 120
+                    if (offset <= 0 || offset >= text.length) continue
+                    val tronqué = text.substring(0, offset)
                     troncatures++
                     try {
-                        session.ouvrir(uri, tronqué)
+                        session.open(uri, tronqué)
                         session.diagnostics(uri)
                         // Dernière position membre du texte tronqué (recepteur.|).
-                        val dernierPoint = tronqué.lastIndexOf('.')
-                        if (dernierPoint > 0 && dernierPoint + 1 < tronqué.length) {
-                            positionsMembres++
-                            val reponse = session.completionArrangee(uri, dernierPoint + 1)
-                            when (reponse.genre) {
-                                GenreContexteKotlin.INCONNU -> inconnus++
-                                else -> membresClassés++
+                        val lastPoint = tronqué.lastIndexOf('.')
+                        if (lastPoint > 0 && lastPoint + 1 < tronqué.length) {
+                            positionsMembers++
+                            val response = session.completionArrangee(uri, lastPoint + 1)
+                            when (response.kind) {
+                                KindContextKotlin.UNKNOWN -> unknown++
+                                else -> membersClassés++
                             }
                         }
-                        session.fermer(uri)
+                        session.close(uri)
                     } catch (e: Exception) {
                         exceptions++
-                        println("P9 EXCEPTION $nom@$offset : ${e::class.simpleName} : ${e.message}")
+                        println("P9 EXCEPTION $name@$offset : ${e::class.simpleName} : ${e.message}")
                     }
                 }
             }
-            val tauxInconnu = if (positionsMembres == 0) 0.0 else inconnus * 100.0 / positionsMembres
+            val rateUnknown = if (positionsMembers == 0) 0.0 else unknown * 100.0 / positionsMembers
             println(
                 "P9 BILAN: documents=${documents.size}, troncatures=$troncatures, exceptions=$exceptions, " +
-                    "positionsMembres=$positionsMembres, classées=$membresClassés, INCONNU=$inconnus " +
-                    "(taux d'échec de classification=${String.format("%.1f", tauxInconnu)} %)",
+                    "positionsMembres=$positionsMembers, classées=$membersClassés, INCONNU=$unknown " +
+                    "(taux d'échec de classification=${String.format("%.1f", rateUnknown)} %)",
             )
             assertTrue(
                 exceptions == 0,

@@ -24,9 +24,9 @@ package jo.codeide.lsp.kotlin.documentation
 
 import com.intellij.platform.syntax.lexer.performLexing
 import com.intellij.platform.syntax.parser.SyntaxTreeBuilderFactory
-import jo.codeide.lsp.kotlin.parse.ArbreSyntaxique
-import jo.codeide.lsp.kotlin.parse.JetonBrut
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.parse.TreeSyntaxique
+import jo.codeide.lsp.kotlin.parse.TokenRaw
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import jo.codeide.lsp.kotlin.parse.kt.KtDeclaration
 import org.jetbrains.kotlin.kmp.lexer.KDocKnownTag
 import org.jetbrains.kotlin.kmp.lexer.KDocLexer
@@ -77,48 +77,48 @@ internal object DocumentationKotlin {
      * @return le KDoc rendu ; `null` sans KDoc ou si le rendu ne trouve
      * rien de lisible.
      */
-    internal fun kdocDe(declaration: KtDeclaration, commentaires: List<JetonBrut>): String? =
-        commentaireDeDeclaration(declaration, commentaires)?.let { rendre(it.texte) }
+    internal fun kdocOf(declaration: KtDeclaration, comments: List<TokenRaw>): String? =
+        commentOfDeclaration(declaration, comments)?.let { rendre(it.text) }
 
     /**
      * Le DOC_COMMENT de la déclaration : le commentaire qui la précède
      * IMMÉDIATEMENT (des blancs seuls séparent) — l'ancre de la
      * déclaration est son premier jeton PROPRE ou son PREMIER ENFANT
      * (le plus tôt des deux : une MODIFIER_LIST d'annotations précède
-     * le mot-clé, `/** doc */ @Deprecated class Vieux` porte sa doc).
+     * le mot-clé, `/** doc */ @Deprecated class Old` gate sa doc).
      */
-    private fun commentaireDeDeclaration(
+    private fun commentOfDeclaration(
         declaration: KtDeclaration,
-        commentaires: List<JetonBrut>,
-    ): JetonBrut? {
+        comments: List<TokenRaw>,
+    ): TokenRaw? {
         val ancre = minOf(
-            declaration.noeud.jetonsPropres.firstOrNull()?.debut ?: Int.MAX_VALUE,
-            declaration.noeud.enfants.firstOrNull()?.debut ?: Int.MAX_VALUE,
-        ).let { if (it == Int.MAX_VALUE) declaration.noeud.debut else it }
-        val candidat = commentaires.lastOrNull { it.fin <= ancre } ?: return null
+            declaration.node.tokensPropres.firstOrNull()?.start ?: Int.MAX_VALUE,
+            declaration.node.children.firstOrNull()?.start ?: Int.MAX_VALUE,
+        ).let { if (it == Int.MAX_VALUE) declaration.node.start else it }
+        val candidate = comments.lastOrNull { it.end <= ancre } ?: return null
         // Séparation : uniquement des blancs entre la fin du commentaire
         // et l'ancre de la déclaration (testé sur le SOURCE).
-        for (indice in candidat.fin until ancre) {
-            if (indice < declaration.source.length &&
-                !declaration.source[indice].isWhitespace()
+        for (index in candidate.end until ancre) {
+            if (index < declaration.source.length &&
+                !declaration.source[index].isWhitespace()
             ) {
                 return null
             }
         }
-        return if (candidat.genre == KtTokens.DOC_COMMENT) candidat else null
+        return if (candidate.kind == KtTokens.DOC_COMMENT) candidate else null
     }
 
     /**
-     * Rendu du texte d'un KDoc (`/** … */`) : lex + parse vendorés puis
-     * marche de rendu. `null` si rien de lisible (commentaire vide).
+     * Rendu du texte d'un KDoc (`/** … */`) : lex + parse vendorés then
+     * marche of rendered. `null` si nothing of readable (comment vide).
      */
-    private fun rendre(texteKdoc: CharSequence): String? {
-        val arbre = arbreKdoc(texteKdoc) ?: return null
-        val lignes = mutableListOf<String>()
-        arbre.enfants
-            .filter { it.genre == KDocParseNodes.KDOC_SECTION }
-            .forEach { section -> rendreSection(section, lignes) }
-        return normaliser(lignes)
+    private fun rendre(textKdoc: CharSequence): String? {
+        val tree = treeKdoc(textKdoc) ?: return null
+        val lines = mutableListOf<String>()
+        tree.children
+            .filter { it.kind == KDocParseNodes.KDOC_SECTION }
+            .forEach { section -> rendreSection(section, lines) }
+        return normalize(lines)
     }
 
     /**
@@ -134,16 +134,16 @@ internal object DocumentationKotlin {
      * paragraphes, l'espace entre référence et description d'un tag) :
      * la vue les rend jetons plein, la marche les retrouve.
      */
-    private fun arbreKdoc(texteKdoc: CharSequence): NoeudArbre? =
+    private fun treeKdoc(textKdoc: CharSequence): NodeTree? =
         try {
-            val jetons = performLexing(texteKdoc, KDocLexer(), null, null)
+            val tokens = performLexing(textKdoc, KDocLexer(), null, null)
             val builder =
                 SyntaxTreeBuilderFactory
-                    .builder(texteKdoc, jetons, KDocParser.whitespaces, KDocParser.comments)
+                    .builder(textKdoc, tokens, KDocParser.whitespaces, KDocParser.comments)
                     .withWhitespaceOrCommentBindingPolicy(KDocParser.whitespaceOrCommentBindingPolicy)
                     .build()
             KDocParser.parse(builder)
-            ArbreSyntaxique.construire(builder, KDocVuePleine)
+            TreeSyntaxique.build(builder, KDocViewPleine)
         } catch (_: Throwable) {
             null
         }
@@ -154,7 +154,7 @@ internal object DocumentationKotlin {
      * comme jetons pleins (le rendu du KDoc en dépend — adaptation de
      * câblage documentée ci-dessus).
      */
-    private object KDocVuePleine : AbstractParser() {
+    private object KDocViewPleine : AbstractParser() {
         override val whitespaces: Set<com.intellij.platform.syntax.SyntaxElementType> = emptySet()
 
         override val comments: Set<com.intellij.platform.syntax.SyntaxElementType> = emptySet()
@@ -166,14 +166,14 @@ internal object DocumentationKotlin {
 
     /** Rendu d'une section : texte libre en un paragraphe, tags en lignes. */
     private fun rendreSection(
-        section: NoeudArbre,
-        lignes: MutableList<String>,
+        section: NodeTree,
+        lines: MutableList<String>,
     ) {
-        val libre = StringBuilder()
-        for (enfant in fusionner(section)) {
-            accumulerOuTaguer(enfant, libre, lignes)
+        val free = StringBuilder()
+        for (child in fusionner(section)) {
+            accumulerOrTaguer(child, free, lines)
         }
-        texteLibre(libre)?.let { lignes.add(it) }
+        textFree(free)?.let { lines.add(it) }
     }
 
     /**
@@ -182,23 +182,23 @@ internal object DocumentationKotlin {
      * libre, blancs) fusionnés par position — le modèle neuf sépare
      * nœuds et jetons, la marche les réunit.
      */
-    private fun fusionner(section: NoeudArbre): List<ElementSection> {
+    private fun fusionner(section: NodeTree): List<ElementSection> {
         val elements = mutableListOf<ElementSection>()
-        section.enfants.forEach { elements.add(ElementSection.Noeud(it)) }
-        section.jetonsPropres.forEach { elements.add(ElementSection.Jeton(it)) }
-        return elements.sortedBy { element -> element.debut }
+        section.children.forEach { elements.add(ElementSection.Node(it)) }
+        section.tokensPropres.forEach { elements.add(ElementSection.Token(it)) }
+        return elements.sortedBy { element -> element.start }
     }
 
     /** Un élément direct d'une section : production ou jeton. */
     private sealed class ElementSection {
-        abstract val debut: Int
+        abstract val start: Int
 
-        class Noeud(val noeud: NoeudArbre) : ElementSection() {
-            override val debut: Int get() = noeud.debut
+        class Node(val node: NodeTree) : ElementSection() {
+            override val start: Int get() = node.start
         }
 
-        class Jeton(val jeton: JetonBrut) : ElementSection() {
-            override val debut: Int get() = jeton.debut
+        class Token(val token: TokenRaw) : ElementSection() {
+            override val start: Int get() = token.start
         }
     }
 
@@ -208,33 +208,33 @@ internal object DocumentationKotlin {
      * de la structure ignorée (astérisques d'attente, balises markdown,
      * sections imbriquées inattendues).
      */
-    private fun accumulerOuTaguer(
-        enfant: ElementSection,
-        libre: StringBuilder,
-        lignes: MutableList<String>,
+    private fun accumulerOrTaguer(
+        child: ElementSection,
+        free: StringBuilder,
+        lines: MutableList<String>,
     ) {
         val tag =
-            if (enfant is ElementSection.Noeud && enfant.noeud.genre == KDocParseNodes.KDOC_TAG) {
-                tagLigne(enfant.noeud)
+            if (child is ElementSection.Node && child.node.kind == KDocParseNodes.KDOC_TAG) {
+                tagLine(child.node)
             } else {
                 null
             }
         if (tag != null) {
-            texteLibre(libre)?.let { lignes.add(it) }
-            lignes.add(tag)
+            textFree(free)?.let { lines.add(it) }
+            lines.add(tag)
             return
         }
-        texteDeContenu(enfant)?.let { libre.append(it) }
+        textOfContenu(child)?.let { free.append(it) }
     }
 
     /** Le texte du jeton de CONTENU, ou `null` (structure ignorée). */
-    private fun texteDeContenu(enfant: ElementSection): String? =
+    private fun textOfContenu(child: ElementSection): String? =
         when {
-            enfant !is ElementSection.Jeton -> null
+            child !is ElementSection.Token -> null
 
-            enfant.jeton.genre == KtTokens.WHITE_SPACE ||
-                enfant.jeton.genre == KDocTokens.TEXT ||
-                enfant.jeton.genre == KDocTokens.CODE_BLOCK_TEXT -> enfant.jeton.texte
+            child.token.kind == KtTokens.WHITE_SPACE ||
+                child.token.kind == KDocTokens.TEXT ||
+                child.token.kind == KDocTokens.CODE_BLOCK_TEXT -> child.token.text
 
             else -> null
         }
@@ -245,29 +245,29 @@ internal object DocumentationKotlin {
      * seul (`@return`). Les blancs du contenu sont ramenés à des
      * espaces (une ligne de tag reste UNE ligne de survol).
      */
-    private fun tagLigne(tag: NoeudArbre): String? {
-        val nomTag =
-            jetonsDescendants(tag).firstOrNull { it.genre == KDocTokens.TAG_NAME } ?: return null
+    private fun tagLine(tag: NodeTree): String? {
+        val nameTag =
+            tokensDescendants(tag).firstOrNull { it.kind == KDocTokens.TAG_NAME } ?: return null
         // Le jeton TAG_NAME PORTE le `@` (« @param ») : rendu sans, la
         // recherche vendored (findByTagName) le tolère tel quel.
-        val brut = nomTag.texte
-        val nom = brut.removePrefix("@")
+        val raw = nameTag.text
+        val name = raw.removePrefix("@")
         val contenu =
-            jetonsDescendants(tag)
-                .filter { it.genre != KDocTokens.TAG_NAME && it.genre != KDocTokens.LEADING_ASTERISK }
-                .joinToString("") { it.texte }
+            tokensDescendants(tag)
+                .filter { it.kind != KDocTokens.TAG_NAME && it.kind != KDocTokens.LEADING_ASTERISK }
+                .joinToString("") { it.text }
                 .replace(Regex("\\s+"), " ")
                 .trim()
-        val referenceRequise = KDocKnownTag.findByTagName(brut)?.isReferenceRequired ?: false
+        val referenceRequired = KDocKnownTag.findByTagName(raw)?.isReferenceRequired ?: false
         return when {
-            contenu.isEmpty() -> "@$nom"
+            contenu.isEmpty() -> "@$name"
 
-            referenceRequise -> {
-                val espace = contenu.indexOf(' ')
-                if (espace <= 0) "@$nom $contenu" else "@$nom ${contenu.take(espace)} — ${contenu.drop(espace + 1)}"
+            referenceRequired -> {
+                val space = contenu.indexOf(' ')
+                if (space <= 0) "@$name $contenu" else "@$name ${contenu.take(space)} — ${contenu.drop(space + 1)}"
             }
 
-            else -> "@$nom $contenu"
+            else -> "@$name $contenu"
         }
     }
 
@@ -276,13 +276,13 @@ internal object DocumentationKotlin {
      * jetons propres du nœud vivent AUTOUR de ceux de ses enfants — la
      * fusion se trie par position).
      */
-    private fun jetonsDescendants(noeud: NoeudArbre): List<JetonBrut> {
-        val jetons = mutableListOf<JetonBrut>()
-        jetons.addAll(noeud.jetonsPropres)
-        for (enfant in noeud.enfants) {
-            jetons.addAll(jetonsDescendants(enfant))
+    private fun tokensDescendants(node: NodeTree): List<TokenRaw> {
+        val tokens = mutableListOf<TokenRaw>()
+        tokens.addAll(node.tokensPropres)
+        for (child in node.children) {
+            tokens.addAll(tokensDescendants(child))
         }
-        return jetons.sortedBy { it.debut }
+        return tokens.sortedBy { it.start }
     }
 
     /**
@@ -291,19 +291,19 @@ internal object DocumentationKotlin {
      * ligne est ramenée aux espaces utiles, les lignes vides de bords
      * disparaissent. `null` si rien de significatif.
      */
-    private fun texteLibre(accummule: StringBuilder): String? {
+    private fun textFree(accummule: StringBuilder): String? {
         if (accummule.isBlank()) return null
-        val rendu = accummule.lines().joinToString("\n") { ligne -> ligne.trim() }
+        val rendered = accummule.lines().joinToString("\n") { line -> line.trim() }
         accummule.clear()
-        return rendu.ifBlank { null }
+        return rendered.ifBlank { null }
     }
 
     /** Nettoie la liste de lignes (trim, bords vides) ; `null` si vide. */
-    private fun normaliser(lignes: List<String>): String? {
-        val propres = lignes.map { it.trim() }
-        val debut = propres.indexOfFirst { it.isNotEmpty() }
-        val fin = propres.indexOfLast { it.isNotEmpty() }
-        if (debut < 0 || debut > fin) return null
-        return propres.subList(debut, fin + 1).joinToString("\n").ifBlank { null }
+    private fun normalize(lines: List<String>): String? {
+        val propres = lines.map { it.trim() }
+        val start = propres.indexOfFirst { it.isNotEmpty() }
+        val end = propres.indexOfLast { it.isNotEmpty() }
+        if (start < 0 || start > end) return null
+        return propres.subList(start, end + 1).joinToString("\n").ifBlank { null }
     }
 }

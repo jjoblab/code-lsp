@@ -4,10 +4,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
 import jo.codeide.lsp.kotlin.api.CodeDiagnosticKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.GenreSymboleKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindSymbolKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
@@ -30,7 +30,7 @@ class Fiche025ReproductionComposeTest {
 
     /** La racine temporaire de la copie du jar. */
     @TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     /** Le jar kotlin-stdlib du classpath de test (jar physique). */
     private fun jarStdlib(): java.io.File =
@@ -41,29 +41,29 @@ class Fiche025ReproductionComposeTest {
 
     /** Une copie isolée du jar (le classpath de test reste intact). */
     private fun copieStdlib(): java.io.File {
-        val copie = Files.createTempFile(racine, "f025-stdlib", ".jar").toFile()
+        val copie = Files.createTempFile(root, "f025-stdlib", ".jar").toFile()
         copie.writeBytes(jarStdlib().readBytes())
         return copie
     }
 
     /** Session branchée sur le stdlib (guichet attendu par sondage borné). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(EntreeClasspathKotlin(KindEntreeKotlin.JAR, copieStdlib().path, "f025:stdlib")),
-            racinesSources = emptyList(),
+            entries = listOf(EntryClasspathKotlin(KindEntryKotlin.JAR, copieStdlib().path, "f025:stdlib")),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend (sondage borné) que le guichet serve le snapshot publié. */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val limite = System.currentTimeMillis() + secondes * 1000
-        while (System.currentTimeMillis() < limite) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val limit = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < limit) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -71,13 +71,13 @@ class Fiche025ReproductionComposeTest {
     }
 
     /** Les messages « non résolue » du document. */
-    private fun nonResolues(session: SessionLangageKotlinDocuments, uri: String): List<String> =
+    private fun nonResolved(session: SessionLanguageKotlinDocuments, uri: String): List<String> =
         session.diagnostics(uri)
-            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLUE }
+            .filter { it.code == CodeDiagnosticKotlin.REFERENCE_NON_RESOLVED }
             .map { it.message }
 
     @Test
-    fun `repro---lambda-finale-a-parametre-nomme-(Scaffold-innerPadding)`() {
+    fun `repro---lambda-final-a-parameter-nomme-(Scaffold-innerPadding)`() {
         val session = session()
         val source =
             """
@@ -92,16 +92,16 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-scaffold.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("innerPadding") },
-            "la lambda finale à paramètre nommé type son paramètre : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("innerPadding") },
+            "la lambda finale à paramètre nommé type son paramètre : $received",
         )
         session.close()
     }
 
     @Test
-    fun `repro---lambda-imbriquee-parametres-nommes`() {
+    fun `repro---lambda-nested-parameters-nommes`() {
         val session = session()
         val source =
             """
@@ -116,16 +116,16 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-imbriquee.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("a +") || it.contains("b") },
-            "les lambdas imbriquées à paramètres nommés typent leurs paramètres : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("a +") || it.contains("b") },
+            "les lambdas imbriquées à paramètres nommés typent leurs paramètres : $received",
         )
         session.close()
     }
 
     @Test
-    fun `repro---appel-complet-qualifie-premier-segment-(paquet)`() {
+    fun `repro---call-complet-qualifie-first-segment-(pkg)`() {
         val session = session()
         val source =
             """
@@ -134,13 +134,13 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-qualifie-paquet.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
         // Le PREMIER segment d'un appel complet qualifié est un PAQUET
         // (`kotlin.io`) : il n'est JAMAIS signalé — la feuille seule est
         // faillible comme appelable du package.
-        assertTrue(recus.none { it.contains("kotlin") || it.contains("io") || it.contains("println") },
-            "l'appel complet qualifié par paquet est muet : $recus",
+        assertTrue(received.none { it.contains("kotlin") || it.contains("io") || it.contains("println") },
+            "l'appel complet qualifié par paquet est muet : $received",
         )
         session.close()
     }
@@ -154,10 +154,10 @@ class Fiche025ReproductionComposeTest {
             fun originale() {}
             """.trimIndent()
         val uri = "file:///compose-annotation.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("JvmName") || it.contains("jvm") },
-            "l'annotation qualifiée résout par son chemin de classe : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("JvmName") || it.contains("jvm") },
+            "l'annotation qualifiée résout par son chemin de classe : $received",
         )
         session.close()
     }
@@ -172,16 +172,16 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-by-lazy.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("lazy") },
-            "la délégation by lazy résout (facade LazyKt du stdlib) : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("lazy") },
+            "la délégation by lazy résout (facade LazyKt du stdlib) : $received",
         )
         session.close()
     }
 
     @Test
-    fun `repro---import-alias-puis-usage`() {
+    fun `repro---import-alias-then-usage`() {
         val session = session()
         val source =
             """
@@ -190,16 +190,16 @@ class Fiche025ReproductionComposeTest {
             fun demo(): Boolean = Motif("a.b").matches("a.b")
             """.trimIndent()
         val uri = "file:///compose-import-alias.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("Motif") || it.contains("matches") },
-            "l'import alias puis l'usage résolvent : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("Motif") || it.contains("matches") },
+            "l'import alias puis l'usage résolvent : $received",
         )
         session.close()
     }
 
     @Test
-    fun `repro---import-joker-puis-usage`() {
+    fun `repro---import-joker-then-usage`() {
         val session = session()
         val source =
             """
@@ -208,16 +208,16 @@ class Fiche025ReproductionComposeTest {
             fun demo(): Boolean = Regex("a").matches("a")
             """.trimIndent()
         val uri = "file:///compose-import-joker.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("Regex") || it.contains("matches") },
-            "l'import joker puis l'usage restent muets : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("Regex") || it.contains("matches") },
+            "l'import joker puis l'usage restent muets : $received",
         )
         session.close()
     }
 
     @Test
-    fun `repro---appel-de-fonction-importee-prefixee-par-paquet`() {
+    fun `repro---call-of-function-importee-prefixee-per-pkg`() {
         val session = session()
         val source =
             """
@@ -228,16 +228,16 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-import-fonction.kt"
-        session.ouvrir(uri, source)
-        val recus = nonResolues(session, uri)
-        assertTrue(recus.none { it.contains("println") },
-            "l'appel de la fonction importée (chemin préfixé par paquet) est muet : $recus",
+        session.open(uri, source)
+        val received = nonResolved(session, uri)
+        assertTrue(received.none { it.contains("println") },
+            "l'appel de la fonction importée (chemin préfixé par paquet) est muet : $received",
         )
         session.close()
     }
 
     @Test
-    fun `sondage---survol-d'un-appelable-top-level-du-classpath-(println)`() {
+    fun `sondage---hover-d'un-callable-top-level-of-classpath-(println)`() {
         val session = session()
         val source =
             """
@@ -246,26 +246,26 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-survol-println.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Le SURVOL d'un appelable top-level du classpath : la signature
         // dépouillée de l'index ; le package déclarant vit en
         // DOCUMENTATION depuis le chantier B (quick-doc parité — la
         // signature reste du code pur, le paquet et les surcharges
         // l'accompagnent).
-        val survol = session.survol(uri, source.indexOf("println"))
+        val hover = session.hover(uri, source.indexOf("println"))
         assertTrue(
-            survol != null && survol.signature.contains("println"),
-            "le survol de println rend la signature de l'index : ${survol?.signature}",
+            hover != null && hover.signature.contains("println"),
+            "le survol de println rend la signature de l'index : ${hover?.signature}",
         )
         assertTrue(
-            survol?.documentation?.contains("kotlin.io") == true,
-            "le package déclarant accompagne la signature (chantier B) : ${survol?.documentation}",
+            hover?.documentation?.contains("kotlin.io") == true,
+            "le package déclarant accompagne la signature (chantier B) : ${hover?.documentation}",
         )
         session.close()
     }
 
     @Test
-    fun `sondage---symboles-de-document-d'un-fichier-Compose-like`() {
+    fun `sondage---symbols-of-document-d'un-file-Compose-like`() {
         val session = session()
         val source =
             """
@@ -280,26 +280,26 @@ class Fiche025ReproductionComposeTest {
             fun chargerDonnees(): List<String> = emptyList()
             """.trimIndent()
         val uri = "file:///compose-symboles.kt"
-        session.ouvrir(uri, source)
-        val symboles = session.symboles(uri)
-        val noms = symboles.map { it.nom }
+        session.open(uri, source)
+        val symbols = session.symbols(uri)
+        val names = symbols.map { it.name }
         // Le PLAN du fichier : les déclarations nommées avec leurs genres
         // neutres (Ecran CLASSE, rafraichir FONCTION, Routes OBJET,
         // accueil PROPRIETE, chargerDonnees FONCTION).
         assertTrue(
-            "Ecran" in noms && "rafraichir" in noms && "Routes" in noms &&
-                "accueil" in noms && "chargerDonnees" in noms,
-            "les symboles du document couvrent les déclarations : $noms",
+            "Ecran" in names && "rafraichir" in names && "Routes" in names &&
+                "accueil" in names && "chargerDonnees" in names,
+            "les symboles du document couvrent les déclarations : $names",
         )
-        assertEquals(GenreSymboleKotlin.CLASSE, symboles.first { it.nom == "Ecran" }.genre)
-        assertEquals(GenreSymboleKotlin.FONCTION, symboles.first { it.nom == "rafraichir" }.genre)
-        assertEquals(GenreSymboleKotlin.OBJET, symboles.first { it.nom == "Routes" }.genre)
-        assertEquals(GenreSymboleKotlin.PROPRIETE, symboles.first { it.nom == "accueil" }.genre)
+        assertEquals(KindSymbolKotlin.CLASSE, symbols.first { it.name == "Ecran" }.kind)
+        assertEquals(KindSymbolKotlin.FUNCTION, symbols.first { it.name == "rafraichir" }.kind)
+        assertEquals(KindSymbolKotlin.OBJET, symbols.first { it.name == "Routes" }.kind)
+        assertEquals(KindSymbolKotlin.PROPERTY, symbols.first { it.name == "accueil" }.kind)
         session.close()
     }
 
     @Test
-    fun `sondage---references-d'une-fonction-projet`() {
+    fun `sondage---references-d'a-function-project`() {
         val session = session()
         val source =
             """
@@ -312,18 +312,18 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-references.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // Les RÉFÉRENCES d'une fonction projet : le site de DÉCLARATION
         // puis les deux USAGES, en ordre du document.
         val occurrences = session.occurrences(uri, source.indexOf("saluer"))
         assertEquals(3, occurrences.size, "une déclaration + deux usages : $occurrences")
-        val plages = occurrences.map { it.plage.debut }
-        assertEquals(plages, plages.sorted(), "les occurrences sont en ordre du document")
+        val ranges = occurrences.map { it.range.start }
+        assertEquals(ranges, ranges.sorted(), "les occurrences sont en ordre du document")
         session.close()
     }
 
     @Test
-    fun `sondage---completion-de-nom-dans-un-corps`() {
+    fun `sondage---completion-of-name-in-un-body`() {
         val session = session()
         val source =
             """
@@ -334,13 +334,13 @@ class Fiche025ReproductionComposeTest {
             }
             """.trimIndent()
         val uri = "file:///compose-completion-nom.kt"
-        session.ouvrir(uri, source)
+        session.open(uri, source)
         // La COMPLÉTION de nom dans un corps : le préfixe frappé `charg`
         // propose la fonction déclarée `chargerDonnees`.
         val point = source.indexOf("charg") + "charg".length
-        val propositions = session.completion(uri, point).map { it.libelle }
-        assertTrue("chargerDonnees" in propositions,
-            "la complétion de nom propose les déclarés par préfixe : $propositions",
+        val proposals = session.completion(uri, point).map { it.label }
+        assertTrue("chargerDonnees" in proposals,
+            "la complétion de nom propose les déclarés par préfixe : $proposals",
         )
         session.close()
     }

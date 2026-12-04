@@ -7,7 +7,7 @@
 // traduit en SymbolKind/Location/DocumentHighlightKind LSP).
 package jo.codeide.lsp.kotlin.api
 
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * Un EMPLACEMENT neutre de déclaration ou d'usage (la matière du
@@ -20,16 +20,16 @@ import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
  * [fin] exclu) — le NOM de la déclaration pour un site de déclaration, la
  * référence pour un usage.
  */
-public class EmplacementKotlin(
+public class LocationKotlin(
     public val uri: String,
-    public val plage: PlageTexte,
+    public val range: RangeText,
 )
 
 /**
  * Le genre neutre d'un SYMBOLE de document (l'hôte le traduit en
  * `SymbolKind` LSP).
  */
-public enum class GenreSymboleKotlin {
+public enum class KindSymbolKotlin {
 
     /** `class` (le genre par défaut d'une déclaration de type). */
     CLASSE,
@@ -44,10 +44,10 @@ public enum class GenreSymboleKotlin {
     OBJET,
 
     /** `fun` de premier niveau ou membre. */
-    FONCTION,
+    FUNCTION,
 
     /** `val`/`var` de premier niveau ou membre. */
-    PROPRIETE,
+    PROPERTY,
 
     /** `typealias`. */
     TYPEALIAS,
@@ -64,11 +64,11 @@ public enum class GenreSymboleKotlin {
  * @property plage l'emplacement de la DÉCLARATION entière (offsets) ;
  * @property plageNom l'emplacement du NOM seul (le site de sélection).
  */
-public class SymboleDocumentKotlin(
-    public val nom: String,
-    public val genre: GenreSymboleKotlin,
-    public val plage: PlageTexte,
-    public val plageNom: PlageTexte,
+public class SymbolDocumentKotlin(
+    public val name: String,
+    public val kind: KindSymbolKotlin,
+    public val range: RangeText,
+    public val rangeName: RangeText,
 )
 
 /**
@@ -77,13 +77,13 @@ public class SymboleDocumentKotlin(
  * chaque référence en LECTURE ; l'hôte traduit en `DocumentHighlightKind`
  * LSP `Write`/`Read`).
  */
-public enum class GenreSurlignageKotlin {
+public enum class KindHighlightingKotlin {
 
     /** Le site de DÉCLARATION du symbole surligné (`Write` LSP). */
-    ECRITURE,
+    WRITE,
 
     /** Une RÉFÉRENCE liée au symbole surligné (`Read` LSP). */
-    LECTURE,
+    READ,
 }
 
 /**
@@ -98,9 +98,9 @@ public enum class GenreSurlignageKotlin {
  * @property genre le genre du surlignage (ECRITURE pour le site de
  * déclaration, LECTURE pour une référence).
  */
-public class SurlignageDocumentKotlin(
-    public val plage: PlageTexte,
-    public val genre: GenreSurlignageKotlin,
+public class HighlightingDocumentKotlin(
+    public val range: RangeText,
+    public val kind: KindHighlightingKotlin,
 )
 
 /**
@@ -113,8 +113,8 @@ public class SurlignageDocumentKotlin(
  * @property placeholder le nom ÉCRIT sous le point (la valeur initiale
  * du champ de saisie de l'hôte).
  */
-public class PlageRenommableKotlin(
-    public val plage: PlageTexte,
+public class RangeRenamableKotlin(
+    public val range: RangeText,
     public val placeholder: String,
 )
 
@@ -131,8 +131,8 @@ public class PlageRenommableKotlin(
  * membre, `« nomSimple  ·  paquet »` pour un type) ;
  * @property plage l'emplacement du NOM de la cible (offsets).
  */
-public class CibleSuperKotlin(
+public class TargetSuperKotlin(
     public val uri: String,
-    public val libelle: String,
-    public val plage: PlageTexte,
+    public val label: String,
+    public val range: RangeText,
 )

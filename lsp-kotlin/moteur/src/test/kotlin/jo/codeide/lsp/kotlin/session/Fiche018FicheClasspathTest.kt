@@ -7,9 +7,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 
 /**
  * Fiche 018 — FicheClasspathTest : le chantier P1-D « documentation du
@@ -34,7 +34,7 @@ class Fiche018FicheClasspathTest {
 
     /** Le dossier des jars de fixture. */
     @TempDir
-    lateinit var dossier: Path
+    lateinit var directory: Path
 
     /**
      * Le jar des types de la fiche : TextView (classe + héritage + champs
@@ -44,83 +44,83 @@ class Fiche018FicheClasspathTest {
      * (22 constantes — le plafond 20), SansBinaire (hiérarchie BRISEÉ).
      */
     private fun jarFiche(): java.io.File {
-        val batisseur = OutilsJarFixture.Batisseur()
+        val batisseur = ToolsJarFixture.Batisseur()
         // Classe publique : un champ public, un PRIVÉ (exclu), un
         // synthétique `$` public (exclu).
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "android.widget.TextView", "android.view.View", 0x0021,
-            membres = arrayOf(
-                OutilsJarFixture.champ("texte", "Ljava/lang/CharSequence;"),
-                OutilsJarFixture.champPrive("cache", "Ljava/lang/String;"),
-                OutilsJarFixture.champ("\$observateur", "Ljava/lang/Object;"),
-                OutilsJarFixture.methode("setText", "(Ljava/lang/CharSequence;)V"),
+            members = arrayOf(
+                ToolsJarFixture.field("texte", "Ljava/lang/CharSequence;"),
+                ToolsJarFixture.fieldPrivate("cache", "Ljava/lang/String;"),
+                ToolsJarFixture.field("\$observateur", "Ljava/lang/Object;"),
+                ToolsJarFixture.method("setText", "(Ljava/lang/CharSequence;)V"),
             ),
         )
         // Interface publique à DEUX interfaces directes.
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.Robot", "java.lang.Object", 0x0201,
             interfacesDirectes = listOf("java.lang.Runnable", "demo.Capable"),
-            membres = arrayOf(OutilsJarFixture.methodeAbstraite("avance", "()V")),
+            members = arrayOf(ToolsJarFixture.methodIsAbstract("avance", "()V")),
         )
         // Enum : trois constantes (le super java.lang.Enum est MASQUÉ) + le
         // champ synthétique `$VALUES` (privé ET `$`).
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.Couleur", "java.lang.Enum", 0x4001,
-            membres = arrayOf(
-                OutilsJarFixture.constanteEnum("ROUGE", "Ldemo/Couleur;"),
-                OutilsJarFixture.constanteEnum("VERT", "Ldemo/Couleur;"),
-                OutilsJarFixture.constanteEnum("BLEU", "Ldemo/Couleur;"),
-                OutilsJarFixture.champPrive("\$VALUES", "[Ldemo/Couleur;"),
+            members = arrayOf(
+                ToolsJarFixture.constanteEnum("ROUGE", "Ldemo/Couleur;"),
+                ToolsJarFixture.constanteEnum("VERT", "Ldemo/Couleur;"),
+                ToolsJarFixture.constanteEnum("BLEU", "Ldemo/Couleur;"),
+                ToolsJarFixture.fieldPrivate("\$VALUES", "[Ldemo/Couleur;"),
             ),
         )
         // Objet Kotlin : marqueur INSTANCE (statique final) + un vrai champ
         // public.
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.Outil", "java.lang.Object", 0x0031,
-            membres = arrayOf(
-                OutilsJarFixture.champStatiqueFinal("INSTANCE", "Ldemo/Outil;"),
-                OutilsJarFixture.champ("version", "Ljava/lang/String;"),
+            members = arrayOf(
+                ToolsJarFixture.fieldStaticFinal("INSTANCE", "Ldemo/Outil;"),
+                ToolsJarFixture.field("version", "Ljava/lang/String;"),
             ),
         )
         // Dix champs publics : le plafond 8 + « … ».
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.Nombre", "java.lang.Object", 0x0021,
-            membres = ('a'..'j').map { lettre -> OutilsJarFixture.champ(lettre.toString(), "I") }.toTypedArray(),
+            members = ('a'..'j').map { lettre -> ToolsJarFixture.field(lettre.toString(), "I") }.toTypedArray(),
         )
         // 22 constantes : le plafond 20 + « … ».
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.ArcEnCiel", "java.lang.Enum", 0x4001,
-            membres = (1..22).map { indice -> OutilsJarFixture.constanteEnum("C$indice", "Ldemo/ArcEnCiel;") }.toTypedArray(),
+            members = (1..22).map { index -> ToolsJarFixture.constanteEnum("C$index", "Ldemo/ArcEnCiel;") }.toTypedArray(),
         )
         // La hiérarchie BRISEÉ : le super pointe sur un Utf8 du pool — le
         // genre et les champs restent prouvés, l'héritage se tait (D3).
-        batisseur.classeGenree(
+        batisseur.classGenree(
             "demo.SansBinaire", "java.lang.Object", 0x0021,
-            membres = arrayOf(OutilsJarFixture.champ("nom", "Ljava/lang/String;")),
-        ).briserHierarchie("demo.SansBinaire")
-        return batisseur.ecrire(dossier, "fiche-classpath.jar")
+            members = arrayOf(ToolsJarFixture.field("nom", "Ljava/lang/String;")),
+        ).briserHierarchy("demo.SansBinaire")
+        return batisseur.write(directory, "fiche-classpath.jar")
     }
 
     /** La session branchée sur le jar de la fiche (index attendu). */
-    private fun session(): SessionLangageKotlinDocuments {
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+    private fun session(): SessionLanguageKotlinDocuments {
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jarFiche().path, "f018:fiche"),
+            entries = listOf(
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jarFiche().path, "f018:fiche"),
             ),
-            racinesSources = emptyList(),
+            rootsSources = emptyList(),
         )
-        moteur.definirClasspath(classpath)
-        val session = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val session = engine.createSession() as SessionLanguageKotlinDocuments
         session.definirClasspath(classpath)
         attendreCouvert(session)
         return session
     }
 
     /** Attend que l'index de la session soit couvert (polling, miroir fiche 032). */
-    private fun attendreCouvert(session: SessionLangageKotlinDocuments, secondes: Long = 90) {
-        val fin = System.nanoTime() + secondes * 1_000_000_000
-        while (System.nanoTime() < fin) {
+    private fun attendreCouvert(session: SessionLanguageKotlinDocuments, seconds: Long = 90) {
+        val end = System.nanoTime() + seconds * 1_000_000_000
+        while (System.nanoTime() < end) {
             if (session.indexSiPret() != null) return
             Thread.sleep(10)
         }
@@ -129,75 +129,75 @@ class Fiche018FicheClasspathTest {
     // ── Fiche de survol d'un type du classpath ─────────────────────────
 
     @Test
-    fun `survol-type-classpath---classe,-heritage-direct-et-champs-publics`() {
+    fun `hover-type-classpath---class,-inheritance-direct-and-fields-publics`() {
         val s = session()
         try {
             val source =
                 "import android.widget.TextView\n" +
                     "fun dessiner(vue: TextView) {}\n"
             val uri = "file:///dessin.kt"
-            s.ouvrir(uri, source)
-            val survol = assertNotNull(s.survol(uri, source.indexOf("TextView)")))
-            assertEquals("public class android.widget.TextView extends android.view.View", survol.signature)
-            assertEquals("Champs publics : CharSequence texte", survol.documentation)
+            s.open(uri, source)
+            val hover = assertNotNull(s.hover(uri, source.indexOf("TextView)")))
+            assertEquals("public class android.widget.TextView extends android.view.View", hover.signature)
+            assertEquals("Champs publics : CharSequence texte", hover.documentation)
         } finally {
             s.close()
         }
     }
 
     @Test
-    fun `survol-type-classpath---interface,-section-Interfaces,-jamais-d-extends`() {
+    fun `hover-type-classpath---interface,-section-Interfaces,-never-d-extends`() {
         val s = session()
         try {
             val source =
                 "import demo.Robot\n" +
                     "fun piloter(robot: Robot) {}\n"
             val uri = "file:///pilotage.kt"
-            s.ouvrir(uri, source)
-            val survol = assertNotNull(s.survol(uri, source.indexOf("Robot)")))
-            assertEquals("public interface demo.Robot", survol.signature)
-            assertEquals("Interfaces : java.lang.Runnable, demo.Capable", survol.documentation)
+            s.open(uri, source)
+            val hover = assertNotNull(s.hover(uri, source.indexOf("Robot)")))
+            assertEquals("public interface demo.Robot", hover.signature)
+            assertEquals("Interfaces : java.lang.Runnable, demo.Capable", hover.documentation)
         } finally {
             s.close()
         }
     }
 
     @Test
-    fun `survol-type-classpath---enum,-constantes-servies,-super-Enum-masque`() {
+    fun `hover-type-classpath---enum,-constantes-servies,-super-Enum-masque`() {
         val s = session()
         try {
             val source =
                 "import demo.Couleur\n" +
                     "fun peindre(c: Couleur) {}\n"
             val uri = "file:///peinture.kt"
-            s.ouvrir(uri, source)
-            val survol = assertNotNull(s.survol(uri, source.indexOf("Couleur)")))
-            assertEquals("public enum demo.Couleur", survol.signature)
-            assertEquals("Constantes : ROUGE, VERT, BLEU", survol.documentation)
+            s.open(uri, source)
+            val hover = assertNotNull(s.hover(uri, source.indexOf("Couleur)")))
+            assertEquals("public enum demo.Couleur", hover.signature)
+            assertEquals("Constantes : ROUGE, VERT, BLEU", hover.documentation)
         } finally {
             s.close()
         }
     }
 
     @Test
-    fun `survol-type-classpath---objet-Kotlin-par-champ-INSTANCE,-marqueur-exclu-des-champs`() {
+    fun `hover-type-classpath---object-Kotlin-per-field-INSTANCE,-marker-exclu-some-fields`() {
         val s = session()
         try {
             val source =
                 "import demo.Outil\n" +
                     "fun verifier(o: Outil) {}\n"
             val uri = "file:///outils.kt"
-            s.ouvrir(uri, source)
-            val survol = assertNotNull(s.survol(uri, source.indexOf("Outil)")))
-            assertEquals("public object demo.Outil", survol.signature)
-            assertEquals("Champs publics : String version", survol.documentation)
+            s.open(uri, source)
+            val hover = assertNotNull(s.hover(uri, source.indexOf("Outil)")))
+            assertEquals("public object demo.Outil", hover.signature)
+            assertEquals("Champs publics : String version", hover.documentation)
         } finally {
             s.close()
         }
     }
 
     @Test
-    fun `survol-type-classpath---plafonds-d-affichage,-champs-8-et-constantes-20`() {
+    fun `hover-type-classpath---plafonds-d-display,-fields-8-and-constantes-20`() {
         val s = session()
         try {
             val source =
@@ -205,38 +205,38 @@ class Fiche018FicheClasspathTest {
                     "import demo.ArcEnCiel\n" +
                     "fun mesurer(n: Nombre, a: ArcEnCiel) {}\n"
             val uri = "file:///mesures.kt"
-            s.ouvrir(uri, source)
-            val survolNombre = assertNotNull(s.survol(uri, source.indexOf("Nombre,")))
-            assertEquals("public class demo.Nombre", survolNombre.signature)
+            s.open(uri, source)
+            val hoverNombre = assertNotNull(s.hover(uri, source.indexOf("Nombre,")))
+            assertEquals("public class demo.Nombre", hoverNombre.signature)
             assertEquals(
                 "Champs publics : Int a, Int b, Int c, Int d, Int e, Int f, Int g, Int h, …",
-                survolNombre.documentation,
+                hoverNombre.documentation,
             )
-            val survolArc = assertNotNull(s.survol(uri, source.indexOf("ArcEnCiel)")))
-            assertEquals("public enum demo.ArcEnCiel", survolArc.signature)
+            val hoverArc = assertNotNull(s.hover(uri, source.indexOf("ArcEnCiel)")))
+            assertEquals("public enum demo.ArcEnCiel", hoverArc.signature)
             val attendu =
-                "Constantes : " + (1..20).joinToString(", ") { indice -> "C$indice" } + ", …"
-            assertEquals(attendu, survolArc.documentation)
+                "Constantes : " + (1..20).joinToString(", ") { index -> "C$index" } + ", …"
+            assertEquals(attendu, hoverArc.documentation)
         } finally {
             s.close()
         }
     }
 
     @Test
-    fun `survol-type-classpath---binaire-illisible,-genre-et-champs-sans-heritage-ni-interfaces`() {
+    fun `hover-type-classpath---binary-illisible,-kind-and-fields-without-inheritance-ni-interfaces`() {
         val s = session()
         try {
             val source =
                 "import demo.SansBinaire\n" +
                     "fun charger(s: SansBinaire) {}\n"
             val uri = "file:///chargement.kt"
-            s.ouvrir(uri, source)
-            val survol = assertNotNull(s.survol(uri, source.indexOf("SansBinaire)")))
+            s.open(uri, source)
+            val hover = assertNotNull(s.hover(uri, source.indexOf("SansBinaire)")))
             // Hiérarchie brisée dans le binaire : le genre (drapeaux de la
             // classe) et les champs restent prouvés, l'héritage et les
             // interfaces se taisent (D3 — jamais une ligne inventée).
-            assertEquals("public class demo.SansBinaire", survol.signature)
-            assertEquals("Champs publics : String nom", survol.documentation)
+            assertEquals("public class demo.SansBinaire", hover.signature)
+            assertEquals("Champs publics : String nom", hover.documentation)
         } finally {
             s.close()
         }
@@ -245,7 +245,7 @@ class Fiche018FicheClasspathTest {
     // ── KDoc des candidates de l'aide à la signature ──────────────────
 
     @Test
-    fun `signature---KDoc-du-document-courant-accompagne-la-candidate`() {
+    fun `signature---KDoc-of-document-current-accompagne-the-candidate`() {
         val s = session()
         try {
             val source =
@@ -256,9 +256,9 @@ class Fiche018FicheClasspathTest {
                     "fun ajouter(a: Int, b: Int): Int = a + b\n" +
                     "fun usage(): Int = ajouter(1, 2)\n"
             val uri = "file:///calcul.kt"
-            s.ouvrir(uri, source)
+            s.open(uri, source)
             val aide = assertNotNull(s.signature(uri, source.indexOf("ajouter(1") + "ajouter(".length))
-            assertEquals("ajouter(a: Int, b: Int): Int", aide.signatures[aide.signatureActive].etiquette)
+            assertEquals("ajouter(a: Int, b: Int): Int", aide.signatures[aide.signatureActive].label)
             assertEquals(
                 "Additionne deux entiers.\n@param a — le premier terme",
                 aide.signatures[aide.signatureActive].documentation,
@@ -269,34 +269,34 @@ class Fiche018FicheClasspathTest {
     }
 
     @Test
-    fun `signature---KDoc-cross-fichier-par-le-port,-fichier-tiers-FERME`() {
+    fun `signature---KDoc-cross-file-per-the-port,-file-tiers-closed`() {
         val bibli =
             "package outils\n" +
                 "/**\n" +
                 " * Triple la valeur.\n" +
                 " */\n" +
                 "fun triple(x: Int): Int = x * 3\n"
-        val appelant =
+        val caller =
             "package outils\n" +
                 "fun essai(): Int = triple(2)\n"
-        val racine = dossier.resolve("src-f018-ferme").toFile().apply { mkdirs() }
-        java.io.File(racine, "Biblio.kt").writeText(bibli)
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+        val root = directory.resolve("src-f018-ferme").toFile().apply { mkdirs() }
+        java.io.File(root, "Biblio.kt").writeText(bibli)
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jarFiche().path, "f018:ferme"),
+            entries = listOf(
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jarFiche().path, "f018:ferme"),
             ),
-            racinesSources = listOf(racine.path),
+            rootsSources = listOf(root.path),
         )
-        moteur.definirClasspath(classpath)
-        val s = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val s = engine.createSession() as SessionLanguageKotlinDocuments
         try {
             s.definirClasspath(classpath)
-            s.rafraichirSources()
+            s.refreshSources()
             val uri = "fixture://Essai.kt"
-            s.ouvrir(uri, appelant)
-            val aide = assertNotNull(s.signature(uri, appelant.indexOf("triple(") + "triple(".length))
-            assertEquals("triple(x: Int): Int", aide.signatures[aide.signatureActive].etiquette)
+            s.open(uri, caller)
+            val aide = assertNotNull(s.signature(uri, caller.indexOf("triple(") + "triple(".length))
+            assertEquals("triple(x: Int): Int", aide.signatures[aide.signatureActive].label)
             assertEquals("Triple la valeur.", aide.signatures[aide.signatureActive].documentation)
         } finally {
             s.close()
@@ -304,8 +304,8 @@ class Fiche018FicheClasspathTest {
     }
 
     @Test
-    fun `signature---KDoc-cross-fichier,-fichier-tiers-OUVERT,-arbre-vif-et-non-disque-perime`() {
-        val bibliDisque =
+    fun `signature---KDoc-cross-file,-file-tiers-opened,-tree-vif-and-non-disk-expired`() {
+        val bibliDisk =
             "package outils\n" +
                 "/**\n" +
                 " * Triple la valeur (version disque).\n" +
@@ -317,28 +317,28 @@ class Fiche018FicheClasspathTest {
                 " * Triple la valeur (version vivante).\n" +
                 " */\n" +
                 "fun triple(x: Int): Int = x * 3\n"
-        val appelant =
+        val caller =
             "package outils\n" +
                 "fun essai(): Int = triple(2)\n"
-        val racine = dossier.resolve("src-f018-ouvert").toFile().apply { mkdirs() }
-        java.io.File(racine, "Biblio.kt").writeText(bibliDisque)
-        val moteur = ServiceMoteurLangageKotlin.unique as MoteurLangageKotlinNoyau
+        val root = directory.resolve("src-f018-ouvert").toFile().apply { mkdirs() }
+        java.io.File(root, "Biblio.kt").writeText(bibliDisk)
+        val engine = KotlinLanguageEngineService.unique as KotlinLanguageEngineCore
         val classpath = ClasspathKotlin(
-            entrees = listOf(
-                EntreeClasspathKotlin(KindEntreeKotlin.JAR, jarFiche().path, "f018:ouvert"),
+            entries = listOf(
+                EntryClasspathKotlin(KindEntryKotlin.JAR, jarFiche().path, "f018:ouvert"),
             ),
-            racinesSources = listOf(racine.path),
+            rootsSources = listOf(root.path),
         )
-        moteur.definirClasspath(classpath)
-        val s = moteur.creerSession() as SessionLangageKotlinDocuments
+        engine.definirClasspath(classpath)
+        val s = engine.createSession() as SessionLanguageKotlinDocuments
         try {
             s.definirClasspath(classpath)
-            s.rafraichirSources()
-            val uriBibli = java.io.File(racine, "Biblio.kt").toURI().toString()
-            s.ouvrir(uriBibli, bibliVive)
+            s.refreshSources()
+            val uriBibli = java.io.File(root, "Biblio.kt").toURI().toString()
+            s.open(uriBibli, bibliVive)
             val uri = "fixture://Essai.kt"
-            s.ouvrir(uri, appelant)
-            val aide = assertNotNull(s.signature(uri, appelant.indexOf("triple(") + "triple(".length))
+            s.open(uri, caller)
+            val aide = assertNotNull(s.signature(uri, caller.indexOf("triple(") + "triple(".length))
             val documentation = aide.signatures[aide.signatureActive].documentation
             assertTrue(
                 documentation?.contains("version vivante") == true,
@@ -350,7 +350,7 @@ class Fiche018FicheClasspathTest {
     }
 
     @Test
-    fun `signature---candidate-du-classpath-sans-documentation,-le-bytecode-est-muet`() {
+    fun `signature---candidate-of-classpath-without-documentation,-the-bytecode-is-muet`() {
         val s = session()
         try {
             val source =
@@ -359,9 +359,9 @@ class Fiche018FicheClasspathTest {
                     "  vue.setText(\"x\")\n" +
                     "}\n"
             val uri = "file:///reglage.kt"
-            s.ouvrir(uri, source)
+            s.open(uri, source)
             val aide = assertNotNull(s.signature(uri, source.indexOf("setText(") + "setText(".length))
-            assertEquals("setText(CharSequence): Unit", aide.signatures[aide.signatureActive].etiquette)
+            assertEquals("setText(CharSequence): Unit", aide.signatures[aide.signatureActive].label)
             assertEquals(
                 null,
                 aide.signatures[aide.signatureActive].documentation,
@@ -373,7 +373,7 @@ class Fiche018FicheClasspathTest {
     }
 
     @Test
-    fun `signature---membre-vif-de-la-classe-englobante,-KDoc-vive`() {
+    fun `signature---member-vif-of-the-class-englobante,-KDoc-vive`() {
         val s = session()
         try {
             val source =
@@ -387,9 +387,9 @@ class Fiche018FicheClasspathTest {
                     "  }\n" +
                     "}\n"
             val uri = "file:///machine.kt"
-            s.ouvrir(uri, source)
+            s.open(uri, source)
             val aide = assertNotNull(s.signature(uri, source.indexOf("redemarrer(true)") + "redemarrer(".length))
-            assertEquals("redemarrer(force: Boolean)", aide.signatures[aide.signatureActive].etiquette)
+            assertEquals("redemarrer(force: Boolean)", aide.signatures[aide.signatureActive].label)
             assertEquals("Redémarre la machine.", aide.signatures[aide.signatureActive].documentation)
         } finally {
             s.close()

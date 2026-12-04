@@ -7,7 +7,7 @@
 package jo.codeide.lsp.kotlin.parse.kt
 
 import com.intellij.platform.syntax.SyntaxElementType
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -26,9 +26,9 @@ import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
  * approximatif), et seront typées quand leur fiche le demandera.
  */
 public sealed class KtDeclaration protected constructor(
-    noeud: NoeudArbre,
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le NOM de la déclaration.
@@ -44,10 +44,10 @@ public sealed class KtDeclaration protected constructor(
      * déclaration est tronquée avant son identifiant — AUCUNE exception
      * n'est levée, quelle que soit la forme du texte.
      */
-    public fun nom(): String? {
-        return noeud.jetonsPropres
-            .firstOrNull { it.genre == KtTokens.IDENTIFIER }
-            ?.texte
+    public fun name(): String? {
+        return node.tokensPropres
+            .firstOrNull { it.kind == KtTokens.IDENTIFIER }
+            ?.text
     }
 
     /**
@@ -61,11 +61,11 @@ public sealed class KtDeclaration protected constructor(
      *
      * @return les entrées d'annotation dans l'ordre où elles sont écrites.
      */
-    public fun annotations(): List<KtAnnotationEntree> {
-        val modificateurs = premierEnfantDeGenre(KtNodeTypes.MODIFIER_LIST) ?: return emptyList()
-        return modificateurs.enfants
-            .filter { it.genre == KtNodeTypes.ANNOTATION_ENTRY }
-            .map { KtAnnotationEntree(it, source) }
+    public fun annotations(): List<KtAnnotationEntry> {
+        val modifiers = firstChildOfKind(KtNodeTypes.MODIFIER_LIST) ?: return emptyList()
+        return modifiers.children
+            .filter { it.kind == KtNodeTypes.ANNOTATION_ENTRY }
+            .map { KtAnnotationEntry(it, source) }
     }
 }
 
@@ -73,7 +73,7 @@ public sealed class KtDeclaration protected constructor(
  * Genre fin d'une déclaration de type : classe (`class`), interface
  * (`interface`), enum (`enum class`) ou objet nommé (`object`).
  */
-public enum class KtGenreClasse {
+public enum class KtKindClass {
     /** Une classe écrite `class` (les classes d'annotation comprises). */
     CLASSE,
 
@@ -95,10 +95,10 @@ public enum class KtGenreClasse {
  * lisent sur [membres] (fiche 013, comportement
  * `classe---membres,-interface,-enum`).
  */
-public class KtClasse internal constructor(
-    noeud: NoeudArbre,
+public class KtClass internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source) {
+) : KtDeclaration(node, source) {
 
     /**
      * Le genre fin de la déclaration de type (CLASSE, INTERFACE, ENUM,
@@ -108,16 +108,16 @@ public class KtClasse internal constructor(
      * portant le modificateur doux `enum` rend ENUM ; `CLASS` portant le
      * mot-clé `interface` rend INTERFACE ; tout autre `CLASS` rend CLASSE.
      */
-    public val genreClasse: KtGenreClasse
+    public val kindClass: KtKindClass
         get() {
-            if (noeud.genre == KtNodeTypes.OBJECT_DECLARATION) return KtGenreClasse.OBJET
-            val modificateurs = premierEnfantDeGenre(KtNodeTypes.MODIFIER_LIST)
-            val estEnum = modificateurs?.enfants?.any { it.genre == KtTokens.ENUM_MODIFIER } == true
-            if (estEnum) return KtGenreClasse.ENUM
-            if (noeud.jetonsPropres.any { it.genre == KtTokens.INTERFACE_KEYWORD }) {
-                return KtGenreClasse.INTERFACE
+            if (node.kind == KtNodeTypes.OBJECT_DECLARATION) return KtKindClass.OBJET
+            val modifiers = firstChildOfKind(KtNodeTypes.MODIFIER_LIST)
+            val isEnum = modifiers?.children?.any { it.kind == KtTokens.ENUM_MODIFIER } == true
+            if (isEnum) return KtKindClass.ENUM
+            if (node.tokensPropres.any { it.kind == KtTokens.INTERFACE_KEYWORD }) {
+                return KtKindClass.INTERFACE
             }
-            return KtGenreClasse.CLASSE
+            return KtKindClass.CLASSE
         }
 
     /**
@@ -133,19 +133,19 @@ public class KtClasse internal constructor(
      * objets, alias, entrées d'enum) ; liste vide si le corps est vide ou
      * absent (jamais d'exception).
      */
-    public fun membres(): List<KtDeclaration> {
-        val corps = premierEnfantDeGenre(KtNodeTypes.CLASS_BODY) ?: return emptyList()
-        return corps.enfants.mapNotNull { FabriqueKt.declaration(it, source) }
+    public fun members(): List<KtDeclaration> {
+        val body = firstChildOfKind(KtNodeTypes.CLASS_BODY) ?: return emptyList()
+        return body.children.mapNotNull { FabriqueKt.declaration(it, source) }
     }
 }
 
 /**
  * Une déclaration de fonction (`fun`).
  */
-public class KtFonction internal constructor(
-    noeud: NoeudArbre,
+public class KtFunction internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source) {
+) : KtDeclaration(node, source) {
 
     /**
      * Rend les paramètres NOMMÉS de la fonction, en ordre d'écriture (fiche
@@ -154,11 +154,11 @@ public class KtFonction internal constructor(
      * @return les paramètres de valeur de la liste de paramètres ; liste
      * vide si la fonction n'a pas de liste (jamais d'exception).
      */
-    public fun parametres(): List<KtParametreValeur> {
-        val liste = premierEnfantDeGenre(KtNodeTypes.VALUE_PARAMETER_LIST) ?: return emptyList()
-        return liste.enfants
-            .filter { it.genre == KtNodeTypes.VALUE_PARAMETER }
-            .map { KtParametreValeur(it, source) }
+    public fun parameters(): List<KtParameterValue> {
+        val list = firstChildOfKind(KtNodeTypes.VALUE_PARAMETER_LIST) ?: return emptyList()
+        return list.children
+            .filter { it.kind == KtNodeTypes.VALUE_PARAMETER }
+            .map { KtParameterValue(it, source) }
     }
 
     /**
@@ -171,8 +171,8 @@ public class KtFonction internal constructor(
      * @return `true` si la fonction a une production `BLOCK` enfant ;
      * `false` sinon (corps d'expression ou corps tronqué/absent).
      */
-    public fun possedeCorpsBloc(): Boolean {
-        return premierEnfantDeGenre(KtNodeTypes.BLOCK) != null
+    public fun possedeBodyBloc(): Boolean {
+        return firstChildOfKind(KtNodeTypes.BLOCK) != null
     }
 }
 
@@ -185,42 +185,42 @@ public class KtFonction internal constructor(
  * littéral d'objet est une production enfant, il ne concurrence jamais le
  * nom.
  */
-public class KtPropriete internal constructor(
-    noeud: NoeudArbre,
+public class KtProperty internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source)
+) : KtDeclaration(node, source)
 
 /**
  * Une déclaration d'alias de type (`typealias`).
  */
 public class KtTypealias internal constructor(
-    noeud: NoeudArbre,
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source)
+) : KtDeclaration(node, source)
 
 /**
  * Une déclaration d'objet nommé (`object`, `companion object` compris).
  */
-public class KtObjet internal constructor(
-    noeud: NoeudArbre,
+public class KtObject internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source)
+) : KtDeclaration(node, source)
 
 /**
  * Une entrée d'enum (`UN`, `DEU(1)`…).
  */
-public class KtEntreeEnum internal constructor(
-    noeud: NoeudArbre,
+public class KtEntryEnum internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtDeclaration(noeud, source)
+) : KtDeclaration(node, source)
 
 /**
  * Un paramètre de valeur d'une liste de paramètres.
  */
-public class KtParametreValeur internal constructor(
-    noeud: NoeudArbre,
+public class KtParameterValue internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le NOM du paramètre.
@@ -229,10 +229,10 @@ public class KtParametreValeur internal constructor(
      * la valeur par défaut sont des productions enfants) ; `null`
      * (conservateur) si le paramètre est tronqué avant son identifiant.
      */
-    public fun nom(): String? {
-        return noeud.jetonsPropres
-            .firstOrNull { it.genre == KtTokens.IDENTIFIER }
-            ?.texte
+    public fun name(): String? {
+        return node.tokensPropres
+            .firstOrNull { it.kind == KtTokens.IDENTIFIER }
+            ?.text
     }
 }
 
@@ -249,14 +249,14 @@ internal object FabriqueKt {
      * @return l'enveloppe typée, ou `null` (sous-rapport D3) si le genre du
      * nœud n'est pas une déclaration typée à cet étage.
      */
-    internal fun declaration(noeud: NoeudArbre, source: CharSequence): KtDeclaration? {
-        return when (noeud.genre) {
-            KtNodeTypes.CLASS -> KtClasse(noeud, source)
-            KtNodeTypes.OBJECT_DECLARATION -> KtObjet(noeud, source)
-            KtNodeTypes.FUN -> KtFonction(noeud, source)
-            KtNodeTypes.PROPERTY -> KtPropriete(noeud, source)
-            KtNodeTypes.TYPEALIAS -> KtTypealias(noeud, source)
-            KtNodeTypes.ENUM_ENTRY -> KtEntreeEnum(noeud, source)
+    internal fun declaration(node: NodeTree, source: CharSequence): KtDeclaration? {
+        return when (node.kind) {
+            KtNodeTypes.CLASS -> KtClass(node, source)
+            KtNodeTypes.OBJECT_DECLARATION -> KtObject(node, source)
+            KtNodeTypes.FUN -> KtFunction(node, source)
+            KtNodeTypes.PROPERTY -> KtProperty(node, source)
+            KtNodeTypes.TYPEALIAS -> KtTypealias(node, source)
+            KtNodeTypes.ENUM_ENTRY -> KtEntryEnum(node, source)
             else -> null
         }
     }
@@ -265,7 +265,7 @@ internal object FabriqueKt {
      * Les genres de nœuds qui sont des déclarations de premier niveau (ou de
      * membres) typées à cet étage.
      */
-    internal val genresDeclaration: Set<SyntaxElementType> = setOf(
+    internal val kindsDeclaration: Set<SyntaxElementType> = setOf(
         KtNodeTypes.CLASS,
         KtNodeTypes.OBJECT_DECLARATION,
         KtNodeTypes.FUN,

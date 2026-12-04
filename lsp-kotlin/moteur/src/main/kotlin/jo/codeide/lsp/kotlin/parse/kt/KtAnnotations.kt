@@ -5,7 +5,7 @@
 // `annotations---arguments-nommes-avec-plages-de-valeurs`).
 package jo.codeide.lsp.kotlin.parse.kt
 
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
 /**
@@ -18,10 +18,10 @@ import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
  * (`@get:Deprecated`) ne font pas partie du nom — elles sont une production
  * sœur de la référence et sont ignorées par l'accès au nom.
  */
-public class KtAnnotationEntree internal constructor(
-    noeud: NoeudArbre,
+public class KtAnnotationEntry internal constructor(
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le nom de l'annotation TEL QU'ÉCRIT, sans la cible d'usage.
@@ -35,11 +35,11 @@ public class KtAnnotationEntree internal constructor(
      * `"Foo.Bar"`) ; `null` (conservateur) si l'entrée est tronquée avant sa
      * référence.
      */
-    public fun nom(): String? {
-        val callee = premierEnfantDeGenre(KtNodeTypes.CONSTRUCTOR_CALLEE) ?: return null
-        val typeRef = callee.enfants.firstOrNull { it.genre == KtNodeTypes.TYPE_REFERENCE }
+    public fun name(): String? {
+        val callee = firstChildOfKind(KtNodeTypes.CONSTRUCTOR_CALLEE) ?: return null
+        val typeRef = callee.children.firstOrNull { it.kind == KtNodeTypes.TYPE_REFERENCE }
             ?: return null
-        return typeRef.texteCanonique.ifEmpty { null }
+        return typeRef.textCanonique.ifEmpty { null }
     }
 
     /**
@@ -49,9 +49,9 @@ public class KtAnnotationEntree internal constructor(
      * l'annotation n'a pas de liste ni d'arguments (jamais d'exception).
      */
     public fun arguments(): List<KtArgumentAnnotation> {
-        val liste = premierEnfantDeGenre(KtNodeTypes.VALUE_ARGUMENT_LIST) ?: return emptyList()
-        return liste.enfants
-            .filter { it.genre == KtNodeTypes.VALUE_ARGUMENT }
+        val list = firstChildOfKind(KtNodeTypes.VALUE_ARGUMENT_LIST) ?: return emptyList()
+        return list.children
+            .filter { it.kind == KtNodeTypes.VALUE_ARGUMENT }
             .map { KtArgumentAnnotation(it, source) }
     }
 }
@@ -61,9 +61,9 @@ public class KtAnnotationEntree internal constructor(
  * positionnel (`"…"`).
  */
 public class KtArgumentAnnotation internal constructor(
-    noeud: NoeudArbre,
+    node: NodeTree,
     source: CharSequence,
-) : KtNoeud(noeud, source) {
+) : KtNode(node, source) {
 
     /**
      * Rend le NOM de l'argument, tel qu'écrit avant `=`.
@@ -71,9 +71,9 @@ public class KtArgumentAnnotation internal constructor(
      * @return le nom de l'argument nommé (par ex. `"message"`) ; `null`
      * (conservateur) si l'argument est positionnel — sans nom écrit.
      */
-    public fun nom(): String? {
-        val noeudNom = premierEnfantDeGenre(KtNodeTypes.VALUE_ARGUMENT_NAME) ?: return null
-        return noeudNom.texteCanonique.ifEmpty { null }
+    public fun name(): String? {
+        val nodeName = firstChildOfKind(KtNodeTypes.VALUE_ARGUMENT_NAME) ?: return null
+        return nodeName.textCanonique.ifEmpty { null }
     }
 
     /**
@@ -87,10 +87,10 @@ public class KtArgumentAnnotation internal constructor(
      * (conservateur) si l'argument est tronqué avant sa valeur (nom sans
      * `=` ni expression).
      */
-    public fun plageValeur(): PlageTexte? {
-        val valeur = noeud.enfants
-            .lastOrNull { it.genre != KtNodeTypes.VALUE_ARGUMENT_NAME }
+    public fun rangeValue(): RangeText? {
+        val value = node.children
+            .lastOrNull { it.kind != KtNodeTypes.VALUE_ARGUMENT_NAME }
             ?: return null
-        return PlageTexte(debut = valeur.debut, fin = valeur.fin)
+        return RangeText(start = value.start, end = value.end)
     }
 }

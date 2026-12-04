@@ -23,36 +23,36 @@ class ModeProfondK2Test {
 
     /** La racine temporaire des fichiers de test. */
     @org.junit.jupiter.api.io.TempDir
-    lateinit var racine: Path
+    lateinit var root: Path
 
     // ── Le drapeau : désactivé par défaut, repli immédiat ────────────
 
     @Test
-    fun `drapeau---désactivé-par-défaut,-repli-palier-1-2-immédiat`() {
+    fun `flag---désactivé-per-default,-fallback-step-1-2-immédiat`() {
         val mode = ModeProfondK2()
-        assertEquals(false, mode.estActif(), "désactivé par défaut (jamais sur le chemin de frappe)")
+        assertEquals(false, mode.isActive(), "désactivé par défaut (jamais sur le chemin de frappe)")
         // Éteint : erreursProfondes rend `null` (le palier 1/2 reprend).
-        val fichier = racine.resolve("demo.kt").toFile()
-        Files.writeString(fichier.toPath(), "fun demo() = inconnu()\n")
+        val file = root.resolve("demo.kt").toFile()
+        Files.writeString(file.toPath(), "fun demo() = inconnu()\n")
         assertNull(
-            mode.erreursProfondes(fichier, emptyList()),
+            mode.errorsProfondes(file, emptyList()),
             "service éteint : `null` (repli palier 1/2 immédiat, CI inchangée)",
         )
     }
 
     @Test
-    fun `drapeau---activation-par-l'utilisateur-puis-désactivation`() {
+    fun `flag---activation-per-l'user-then-désactivation`() {
         val mode = ModeProfondK2()
-        mode.activer()
-        assertEquals(true, mode.estActif(), "l'activation est l'acte de l'utilisateur")
-        mode.desactiver()
-        assertEquals(false, mode.estActif(), "la désactivation est immédiate (repli)")
+        mode.activate()
+        assertEquals(true, mode.isActive(), "l'activation est l'acte de l'utilisateur")
+        mode.deactivate()
+        assertEquals(false, mode.isActive(), "la désactivation est immédiate (repli)")
     }
 
     // ── L'oracle du banc en service (provenance palier 3) ────────────
 
     @Test
-    fun `oracle---les-erreurs-du-compilateur-véritable-portent-la-provenance`() {
+    fun `oracle---all-errors-of-compiler-véritable-portent-the-provenance`() {
         // L'oracle exige kotlin-compiler-embeddable au classpath de TEST
         // (miroir du banc BancFideliteK2Test) : le sous-processus l'emprunte.
         val ancre = try {
@@ -67,27 +67,27 @@ class ModeProfondK2Test {
             return
         }
         val mode = ModeProfondK2()
-        mode.activer()
+        mode.activate()
         // Un fichier avec une référence NON RÉSOLUE : l'oracle K2 la voit.
-        val fichier = racine.resolve("profond.kt").toFile()
-        Files.writeString(fichier.toPath(), "fun demo() = introuvable()\n")
-        val erreurs = mode.erreursProfondes(fichier, emptyList())
-        assertNotNull(erreurs, "service actif : la réponse existe (palier 3)")
+        val file = root.resolve("profond.kt").toFile()
+        Files.writeString(file.toPath(), "fun demo() = introuvable()\n")
+        val errors = mode.errorsProfondes(file, emptyList())
+        assertNotNull(errors, "service actif : la réponse existe (palier 3)")
         assertTrue(
-            erreurs.any { it.ligne == 1 && "introuvable" in it.message },
-            "l'oracle voit la référence introuvable : $erreurs",
+            errors.any { it.line == 1 && "introuvable" in it.message },
+            "l'oracle voit la référence introuvable : $errors",
         )
         // La PROVENANCE : chaque erreur porte « palier 3 » (ADR 0122 —
         // jamais une réponse du palier 3 ne se fait passer pour 1/2).
         assertTrue(
-            erreurs.all { it.provenance == "palier 3" },
-            "la provenance est étiquetée palier 3 : ${erreurs.map { it.provenance }}",
+            errors.all { it.provenance == "palier 3" },
+            "la provenance est étiquetée palier 3 : ${errors.map { it.provenance }}",
         )
-        mode.desactiver()
+        mode.deactivate()
     }
 
     @Test
-    fun `oracle---un-fichier-sain-ne-produit-aucune-erreur`() {
+    fun `oracle---un-file-sain-ne-produit-none-error`() {
         val ancre = try {
             Class.forName("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
             true
@@ -96,22 +96,22 @@ class ModeProfondK2Test {
         }
         if (!ancre) return
         val mode = ModeProfondK2()
-        mode.activer()
-        val fichier = racine.resolve("sain.kt").toFile()
-        Files.writeString(fichier.toPath(), "fun demo(): Int = 1\n")
-        val erreurs = mode.erreursProfondes(fichier, emptyList())
-        assertNotNull(erreurs, "service actif : la réponse existe")
+        mode.activate()
+        val file = root.resolve("sain.kt").toFile()
+        Files.writeString(file.toPath(), "fun demo(): Int = 1\n")
+        val errors = mode.errorsProfondes(file, emptyList())
+        assertNotNull(errors, "service actif : la réponse existe")
         assertTrue(
-            erreurs.none { it.ligne == 1 },
-            "un fichier sain ne produit aucune erreur ligne 1 : $erreurs",
+            errors.none { it.line == 1 },
+            "un fichier sain ne produit aucune erreur ligne 1 : $errors",
         )
-        mode.desactiver()
+        mode.deactivate()
     }
 
     // ── L'échec du processus déporté n'est jamais une erreur moteur ──
 
     @Test
-    fun `tolérance---un-échec-du-processus-est-un-repli-silencieux`() {
+    fun `tolérance---un-failure-of-processus-is-un-fallback-quiet`() {
         val ancre = try {
             Class.forName("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
             true
@@ -120,13 +120,13 @@ class ModeProfondK2Test {
         }
         if (!ancre) return
         val mode = ModeProfondK2()
-        mode.activer()
+        mode.activate()
         // Un fichier ILLISIBLE (qui n'existe pas) : le processus déporté
         // échoue — le service rend VIDE (jamais d'exception vers
         // l'appelant, D3 : le palier 1/2 reprend).
-        val erreurs = mode.erreursProfondes(racine.resolve("absent.kt").toFile(), emptyList())
-        assertNotNull(erreurs, "la réponse existe (vide — repli honnête)")
-        assertTrue(erreurs.isEmpty(), "un échec du processus déporté est un repli silencieux")
-        mode.desactiver()
+        val errors = mode.errorsProfondes(root.resolve("absent.kt").toFile(), emptyList())
+        assertNotNull(errors, "la réponse existe (vide — repli honnête)")
+        assertTrue(errors.isEmpty(), "un échec du processus déporté est un repli silencieux")
+        mode.deactivate()
     }
 }

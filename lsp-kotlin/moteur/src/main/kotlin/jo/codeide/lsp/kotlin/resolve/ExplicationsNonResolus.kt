@@ -16,10 +16,10 @@ import java.util.logging.Logger
  */
 internal enum class FormeReference {
     /** Un nom NU (`grincher`, `introuvable`). */
-    NOM_NU,
+    NAME_NU,
 
     /** Un sélecteur qualifié à absence PROUVÉE (`b.champInconnu`). */
-    SELECTEUR_QUALIFIE_ABSENCE_PROUVEE,
+    SELECTOR_QUALIFIE_ABSENCE_PROUVEE,
 }
 
 /**
@@ -28,7 +28,7 @@ internal enum class FormeReference {
  */
 internal enum class IssueSelection {
     /** La voie NORMALE : pas de récepteur typé, le nom est introuvable partout. */
-    INCONNU,
+    UNKNOWN,
 
     /** L'absence PROUVÉE : le récepteur typé porte un jeu de membres complet. */
     ABSENCE_PROUVEE,
@@ -37,7 +37,7 @@ internal enum class IssueSelection {
 /**
  * L'état du scan projet au moment de l'émission (l'univers des preuves).
  */
-internal enum class EtatScan {
+internal enum class StateScan {
     /** Aucune racine source posée (projet vide — connaissance complète). */
     ABSENT,
 
@@ -45,7 +45,7 @@ internal enum class EtatScan {
     COMPLET,
 
     /** La dernière passe a été ANNULÉE ou TRONQUÉE : l'univers n'est pas fiable. */
-    PARTIEL,
+    PARTIAL,
 }
 
 /**
@@ -91,42 +91,42 @@ internal object ExplicationsNonResolus {
         reference: String,
         forme: FormeReference,
         issue: IssueSelection,
-        recepteurTypé: String?,
-        etatScan: EtatScan,
+        receiverTypé: String?,
+        stateScan: StateScan,
         indexPortant: Boolean,
         script: Boolean,
-        ligne: Int,
-        colonne: Int,
+        line: Int,
+        column: Int,
     ) {
         // Garde paresseux : rien n'est construit sous le niveau FINE
         // (production = INFO — le journal ne rend RIEN, fiche 006).
         if (!journal.isLoggable(Level.FINE)) return
-        val rendu = StringBuilder("kt.unresolved")
+        val rendered = StringBuilder("kt.unresolved")
             .append(" « ").append(reference).append(" »")
             .append(" forme=").append(
                 when (forme) {
-                    FormeReference.NOM_NU -> "nom-nu"
-                    FormeReference.SELECTEUR_QUALIFIE_ABSENCE_PROUVEE -> "selecteur-qualifie-absence-prouvee"
+                    FormeReference.NAME_NU -> "nom-nu"
+                    FormeReference.SELECTOR_QUALIFIE_ABSENCE_PROUVEE -> "selecteur-qualifie-absence-prouvee"
                 },
             )
             .append(" selection=").append(
                 when (issue) {
-                    IssueSelection.INCONNU -> "INCONNU"
+                    IssueSelection.UNKNOWN -> "INCONNU"
                     IssueSelection.ABSENCE_PROUVEE -> "ABSENCE_PROUVEE"
                 },
             )
-            .append(" recepteur=").append(recepteurTypé ?: "aucun")
+            .append(" recepteur=").append(receiverTypé ?: "aucun")
             .append(" scan=").append(
-                when (etatScan) {
-                    EtatScan.ABSENT -> "absent"
-                    EtatScan.COMPLET -> "complet"
-                    EtatScan.PARTIEL -> "partiel"
+                when (stateScan) {
+                    StateScan.ABSENT -> "absent"
+                    StateScan.COMPLET -> "complet"
+                    StateScan.PARTIAL -> "partiel"
                 },
             )
             .append(" index=").append(if (indexPortant) "portant" else "absent")
             .append(" script=").append(if (script) "oui" else "non")
-            .append(" position=").append(ligne).append(':').append(colonne)
+            .append(" position=").append(line).append(':').append(column)
             .toString()
-        journal.fine(rendu)
+        journal.fine(rendered)
     }
 }

@@ -10,26 +10,26 @@ package jo.codeide.lsp.kotlin.session
 import com.intellij.platform.syntax.SyntaxElementType
 import java.nio.file.Files
 import java.nio.file.Paths
-import jo.codeide.lsp.kotlin.api.EmplacementKotlin
-import jo.codeide.lsp.kotlin.api.GenreSurlignageKotlin
-import jo.codeide.lsp.kotlin.api.PlageRenommableKotlin
-import jo.codeide.lsp.kotlin.api.SurlignageDocumentKotlin
-import jo.codeide.lsp.kotlin.index.VueAppelables
-import jo.codeide.lsp.kotlin.parse.JetonBrut
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
+import jo.codeide.lsp.kotlin.api.LocationKotlin
+import jo.codeide.lsp.kotlin.api.KindHighlightingKotlin
+import jo.codeide.lsp.kotlin.api.RangeRenamableKotlin
+import jo.codeide.lsp.kotlin.api.HighlightingDocumentKotlin
+import jo.codeide.lsp.kotlin.index.ViewCallables
+import jo.codeide.lsp.kotlin.parse.TokenRaw
+import jo.codeide.lsp.kotlin.parse.NodeTree
 import jo.codeide.lsp.kotlin.parse.ParseurKotlin
 import jo.codeide.lsp.kotlin.parse.kt.KtDirectiveImport
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
-import jo.codeide.lsp.kotlin.resolve.ContributionFichier
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
+import jo.codeide.lsp.kotlin.resolve.ContributionFile
 import jo.codeide.lsp.kotlin.resolve.Couches
-import jo.codeide.lsp.kotlin.resolve.EtatScan
+import jo.codeide.lsp.kotlin.resolve.StateScan
 import jo.codeide.lsp.kotlin.resolve.MarcheTypee
-import jo.codeide.lsp.kotlin.resolve.ModeleProjet
-import jo.codeide.lsp.kotlin.resolve.TypeValeur
-import jo.codeide.lsp.kotlin.resolve.TypageBorne
+import jo.codeide.lsp.kotlin.resolve.ModelProject
+import jo.codeide.lsp.kotlin.resolve.TypeValue
+import jo.codeide.lsp.kotlin.resolve.TypingBound
 import jo.codeide.lsp.kotlin.resolve.UniversPreuves
-import jo.codeide.lsp.kotlin.resolve.VueJvmMembres
+import jo.codeide.lsp.kotlin.resolve.ViewJvmMembers
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
 
@@ -87,19 +87,19 @@ internal object OccurrencesProuvees {
      * preuve de liaison (le fichier déclarant seul pour une locale, le
      * paquet et les imports pour un appelable, la clôture pour un membre).
      */
-    internal enum class GenreCible {
+    internal enum class KindTarget {
 
         /** Une propriété LOCALE d'un corps de fonction (fichier déclarant). */
         LOCALE,
 
         /** Un paramètre de fonction (confiné au corps). */
-        PARAMETRE,
+        PARAMETER,
 
         /** Un membre de type (fonction, propriété, propriété de constructeur). */
-        MEMBRE,
+        MEMBER,
 
         /** Une fonction ou propriété de premier niveau (paquet + imports). */
-        APPELABLE_TOP,
+        CALLABLE_TOP,
 
         /** Un type déclaré : classe, interface, objet, enum, typealias. */
         TYPE,
@@ -117,13 +117,13 @@ internal object OccurrencesProuvees {
      * @property fqcnDeclarant pour un [GenreCible.MEMBRE] : le FQCN pointé
      * du type portant le membre (miroir de `MembreHerite.proprietaireFqcn`).
      */
-    internal class Cible(
-        internal val nom: String,
-        internal val genre: GenreCible,
-        internal val uriDeclarante: String,
-        internal val plageNom: PlageTexte,
-        internal val paquet: String,
-        internal val fqcnDeclarant: String? = null,
+    internal class Target(
+        internal val name: String,
+        internal val kind: KindTarget,
+        internal val uriDeclaring: String,
+        internal val rangeName: RangeText,
+        internal val pkg: String,
+        internal val fqcnDeclaring: String? = null,
     )
 
     // ------------------------------------------------------------------
@@ -152,38 +152,38 @@ internal object OccurrencesProuvees {
      * @property vueJvm la vue JVM des membres (`null` = pas d'annuaire) ;
      * @property etatScan l'état du scan au consult.
      */
-    internal class Montage(
-        private val documents: Map<String, DocumentOuvert>,
-        private val ordreDocuments: List<String>,
+    internal class Assembly(
+        private val documents: Map<String, DocumentOpened>,
+        private val orderDocuments: List<String>,
         private val urisScan: List<String>,
-        private val contributions: List<ContributionFichier>,
-        private val index: VueAppelables?,
-        private val vueJvm: VueJvmMembres?,
-        private val etatScan: EtatScan,
+        private val contributions: List<ContributionFile>,
+        private val index: ViewCallables?,
+        private val viewJvm: ViewJvmMembers?,
+        private val stateScan: StateScan,
     ) {
 
         /** Le parseur des fichiers fermés (sans état). */
         private val parseur = ParseurKotlin()
 
         /** Le cache paresseux des arbres des fichiers fermés (null = illisible). */
-        private val arbresFermes = HashMap<String, KtFichier?>()
+        private val treesFermes = HashMap<String, KtFile?>()
 
         /** Le cache des textes des fichiers fermés (null = illisible). */
-        private val textesFermes = HashMap<String, String?>()
+        private val textsFermes = HashMap<String, String?>()
 
         /** Le cache des univers par URI (un univers par fichier consulté). */
-        private val universParUri = HashMap<String, UniversPreuves?>()
+        private val universPerUri = HashMap<String, UniversPreuves?>()
 
         /** Le cache des liaisons par (URI, début de région). */
-        private val liaisonsParRegion = HashMap<Pair<String, Int>, MarcheTypee.Liaison>()
+        private val linksPerRegion = HashMap<Pair<String, Int>, MarcheTypee.Link>()
 
         /**
          * Le MODÈLE GLOBAL des symboles (figé UNE fois — chaque univers le
          * partage ; seuls l'arbre et le paquet varient par fichier).
          */
-        internal val modele: ModeleProjet by lazy {
-            val batisseur = ModeleProjet.Batisseur()
-            for (contribution in contributions) batisseur.ajouter(contribution)
+        internal val model: ModelProject by lazy {
+            val batisseur = ModelProject.Batisseur()
+            for (contribution in contributions) batisseur.add(contribution)
             batisseur.figer()
         }
 
@@ -195,13 +195,13 @@ internal object OccurrencesProuvees {
          * @param uri l'URI du fichier ;
          * @return l'arbre ; `null` si le fichier est fermé ET illisible.
          */
-        internal fun arbreDe(uri: String): KtFichier? {
-            documents[uri]?.let { return it.arbre }
-            if (uri !in arbresFermes) {
-                val texte = texteDe(uri)
-                arbresFermes[uri] = texte?.let { parseur.arbre(it, uri.endsWith(".kts")) }
+        internal fun treeOf(uri: String): KtFile? {
+            documents[uri]?.let { return it.tree }
+            if (uri !in treesFermes) {
+                val text = textOf(uri)
+                treesFermes[uri] = text?.let { parseur.tree(it, uri.endsWith(".kts")) }
             }
-            return arbresFermes[uri]
+            return treesFermes[uri]
         }
 
         /**
@@ -211,12 +211,12 @@ internal object OccurrencesProuvees {
          * @param uri l'URI du fichier ;
          * @return le texte complet ; `null` si illisible (silence honnête).
          */
-        internal fun texteDe(uri: String): String? {
-            documents[uri]?.let { return it.texte }
-            if (uri !in textesFermes) {
-                textesFermes[uri] = lireFichier(uri)
+        internal fun textOf(uri: String): String? {
+            documents[uri]?.let { return it.text }
+            if (uri !in textsFermes) {
+                textsFermes[uri] = lireFile(uri)
             }
-            return textesFermes[uri]
+            return textsFermes[uri]
         }
 
         /**
@@ -227,21 +227,21 @@ internal object OccurrencesProuvees {
          * @param uri l'URI du fichier ;
          * @return l'univers ; `null` si l'arbre est indisponible.
          */
-        internal fun universDe(uri: String): UniversPreuves? {
-            if (universParUri.containsKey(uri)) return universParUri[uri]
-            val arbre = arbreDe(uri)
-            val univers = arbre?.let {
+        internal fun universOf(uri: String): UniversPreuves? {
+            if (universPerUri.containsKey(uri)) return universPerUri[uri]
+            val tree = treeOf(uri)
+            val univers = tree?.let {
                 UniversPreuves(
-                    arbre = it,
-                    paquet = it.directivePackage()?.nomQualifie().orEmpty(),
-                    modele = modele,
+                    tree = it,
+                    pkg = it.directivePackage()?.nameQualifie().orEmpty(),
+                    model = model,
                     index = index,
-                    etatScan = etatScan,
+                    stateScan = stateScan,
                     script = uri.endsWith(".kts"),
-                    vueJvm = vueJvm,
+                    viewJvm = viewJvm,
                 )
             }
-            universParUri[uri] = univers
+            universPerUri[uri] = univers
             return univers
         }
 
@@ -253,15 +253,15 @@ internal object OccurrencesProuvees {
          * @param position l'offset de l'usage à lier ;
          * @return la liaison ; `null` sans univers.
          */
-        internal fun liaisonA(uri: String, position: Int): MarcheTypee.Liaison? {
-            val univers = universDe(uri) ?: return null
-            val arbre = arbreDe(uri) ?: return null
-            val cle = uri to (regionContenant(arbre.noeud, position)?.debut ?: -1)
-            return liaisonsParRegion.getOrPut(cle) {
-                MarcheTypee.Liaison(
-                    arbre = arbre,
+        internal fun linkA(uri: String, position: Int): MarcheTypee.Link? {
+            val univers = universOf(uri) ?: return null
+            val tree = treeOf(uri) ?: return null
+            val key = uri to (regionContenant(tree.node, position)?.start ?: -1)
+            return linksPerRegion.getOrPut(key) {
+                MarcheTypee.Link(
+                    tree = tree,
                     univers = univers,
-                    region = regionContenant(arbre.noeud, position),
+                    region = regionContenant(tree.node, position),
                 )
             }
         }
@@ -277,12 +277,12 @@ internal object OccurrencesProuvees {
          * @param uriCourante l'URI du document consulté ;
          * @return les URI candidates, pré-filtrées.
          */
-        internal fun fichiersParContenu(nom: String, uriCourante: String): List<String> {
-            val ordre = LinkedHashSet<String>()
-            ordre.add(uriCourante)
-            for (uri in ordreDocuments) ordre.add(uri)
-            for (uri in urisScan) ordre.add(uri)
-            return ordre.filter { uri -> texteDe(uri)?.let { it.contains(nom) } == true }
+        internal fun filesPerContenu(name: String, uriCurrent: String): List<String> {
+            val order = LinkedHashSet<String>()
+            order.add(uriCurrent)
+            for (uri in orderDocuments) order.add(uri)
+            for (uri in urisScan) order.add(uri)
+            return order.filter { uri -> textOf(uri)?.let { it.contains(name) } == true }
         }
 
         /**
@@ -298,19 +298,19 @@ internal object OccurrencesProuvees {
          * @param uriCourante l'URI du document consulté ;
          * @return les URI candidates, pré-filtrées.
          */
-        internal fun fichiersCandidats(cible: Cible, uriCourante: String): List<String> {
-            val ordre = LinkedHashSet<String>()
-            ordre.add(cible.uriDeclarante)
-            ordre.add(uriCourante)
-            for (uri in ordreDocuments) ordre.add(uri)
-            for (uri in urisScan) ordre.add(uri)
-            return ordre.filter { uri ->
-                uri == cible.uriDeclarante || texteDe(uri)?.let { it.contains(cible.nom) } == true
+        internal fun filesCandidates(target: Target, uriCurrent: String): List<String> {
+            val order = LinkedHashSet<String>()
+            order.add(target.uriDeclaring)
+            order.add(uriCurrent)
+            for (uri in orderDocuments) order.add(uri)
+            for (uri in urisScan) order.add(uri)
+            return order.filter { uri ->
+                uri == target.uriDeclaring || textOf(uri)?.let { it.contains(target.name) } == true
             }
         }
 
         /** La lecture disque tolérante d'un fichier du scan (null si inaccessible). */
-        private fun lireFichier(uri: String): String? {
+        private fun lireFile(uri: String): String? {
             return try {
                 String(Files.readAllBytes(Paths.get(java.net.URI(uri))), Charsets.UTF_8)
             } catch (_: Exception) {
@@ -336,21 +336,21 @@ internal object OccurrencesProuvees {
      * demandée) ; liste vide sans cible prouvable.
      */
     internal fun references(
-        document: DocumentOuvert,
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        inclureDeclaration: Boolean,
-        montage: Montage,
-    ): List<EmplacementKotlin> {
-        val cible = cibleSousPoint(document, uri, deplacement, montage) ?: return emptyList()
-        val resultat = mutableListOf<EmplacementKotlin>()
-        if (inclureDeclaration) {
-            resultat.add(EmplacementKotlin(uri = cible.uriDeclarante, plage = cible.plageNom))
+        move: Int,
+        includeDeclaration: Boolean,
+        assembly: Assembly,
+    ): List<LocationKotlin> {
+        val target = targetSubPoint(document, uri, move, assembly) ?: return emptyList()
+        val result = mutableListOf<LocationKotlin>()
+        if (includeDeclaration) {
+            result.add(LocationKotlin(uri = target.uriDeclaring, range = target.rangeName))
         }
-        for (uriFichier in montage.fichiersCandidats(cible, uri)) {
-            resultat.addAll(usagesDans(uriFichier, cible, montage))
+        for (uriFile in assembly.filesCandidates(target, uri)) {
+            result.addAll(usagesIn(uriFile, target, assembly))
         }
-        return resultat
+        return result
     }
 
     /**
@@ -364,21 +364,21 @@ internal object OccurrencesProuvees {
      * @return les surlignages (déclaration ECRITURE en tête si le document
      * la porte, usages LECTURE en ordre du document) ; liste vide sans cible.
      */
-    internal fun surlignages(
-        document: DocumentOuvert,
+    internal fun highlights(
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: Montage,
-    ): List<SurlignageDocumentKotlin> {
-        val cible = cibleSousPoint(document, uri, deplacement, montage) ?: return emptyList()
-        val resultat = mutableListOf<SurlignageDocumentKotlin>()
-        if (cible.uriDeclarante == uri) {
-            resultat.add(SurlignageDocumentKotlin(plage = cible.plageNom, genre = GenreSurlignageKotlin.ECRITURE))
+        move: Int,
+        assembly: Assembly,
+    ): List<HighlightingDocumentKotlin> {
+        val target = targetSubPoint(document, uri, move, assembly) ?: return emptyList()
+        val result = mutableListOf<HighlightingDocumentKotlin>()
+        if (target.uriDeclaring == uri) {
+            result.add(HighlightingDocumentKotlin(range = target.rangeName, kind = KindHighlightingKotlin.WRITE))
         }
-        for (emplacement in usagesDans(uri, cible, montage)) {
-            resultat.add(SurlignageDocumentKotlin(plage = emplacement.plage, genre = GenreSurlignageKotlin.LECTURE))
+        for (location in usagesIn(uri, target, assembly)) {
+            result.add(HighlightingDocumentKotlin(range = location.range, kind = KindHighlightingKotlin.READ))
         }
-        return resultat
+        return result
     }
 
     /**
@@ -392,16 +392,16 @@ internal object OccurrencesProuvees {
      * @return la plage et son placeholder ; `null` hors identifiant ou sans
      * cible prouvable (jamais deviné).
      */
-    internal fun plageRenommable(
-        document: DocumentOuvert,
-        deplacement: Int,
-        montage: Montage,
-    ): PlageRenommableKotlin? {
-        val jeton = jetonIdentifierA(document.arbre.noeud, deplacement) ?: return null
-        if (cibleSousPoint(document, "", deplacement, montage, jeton) == null) return null
-        return PlageRenommableKotlin(
-            plage = PlageTexte(jeton.debut, jeton.fin),
-            placeholder = jeton.texte,
+    internal fun rangeRenamable(
+        document: DocumentOpened,
+        move: Int,
+        assembly: Assembly,
+    ): RangeRenamableKotlin? {
+        val token = tokenIdentifierA(document.tree.node, move) ?: return null
+        if (targetSubPoint(document, "", move, assembly, token) == null) return null
+        return RangeRenamableKotlin(
+            range = RangeText(token.start, token.end),
+            placeholder = token.text,
         )
     }
 
@@ -416,13 +416,13 @@ internal object OccurrencesProuvees {
      * @param montage la matière de la preuve ;
      * @return les emplacements à éditer ; liste VIDE sans cible prouvée.
      */
-    internal fun renommage(
-        document: DocumentOuvert,
+    internal fun rename(
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: Montage,
-    ): List<EmplacementKotlin> {
-        return references(document, uri, deplacement, inclureDeclaration = true, montage = montage)
+        move: Int,
+        assembly: Assembly,
+    ): List<LocationKotlin> {
+        return references(document, uri, move, includeDeclaration = true, assembly = assembly)
     }
 
     // ------------------------------------------------------------------
@@ -443,166 +443,166 @@ internal object OccurrencesProuvees {
      * par [plageRenommable] — évite la double marche) ;
      * @return la cible ; `null` sans cible prouvable (D3).
      */
-    private fun cibleSousPoint(
-        document: DocumentOuvert,
+    private fun targetSubPoint(
+        document: DocumentOpened,
         uri: String,
-        deplacement: Int,
-        montage: Montage,
-        identifiantConnu: JetonBrut? = null,
-    ): Cible? {
-        val arbre = document.arbre
-        val paquet = arbre.directivePackage()?.nomQualifie().orEmpty()
-        val sites = sitesDeclaration(arbre)
+        move: Int,
+        assembly: Assembly,
+        identifiantKnown: TokenRaw? = null,
+    ): Target? {
+        val tree = document.tree
+        val pkg = tree.directivePackage()?.nameQualifie().orEmpty()
+        val sites = sitesDeclaration(tree)
 
         // 1. L'IDENTIFIANT sous le caret : le site de déclaration désigné
         // d'abord, puis la cascade de portées de l'usage.
-        val identifiant = identifiantConnu ?: jetonIdentifierA(arbre.noeud, deplacement)
+        val identifiant = identifiantKnown ?: tokenIdentifierA(tree.node, move)
         if (identifiant != null) {
             val auSite = sites
-                .filter { it.plageNom.debut == identifiant.debut && it.plageNom.fin == identifiant.fin }
-                .minByOrNull { it.noeud.fin - it.noeud.debut }
-            if (auSite != null) return cibleDuSite(auSite, uri, paquet)
-            return cibleDeLUsage(arbre, uri, paquet, sites, identifiant, montage)
+                .filter { it.rangeName.start == identifiant.start && it.rangeName.end == identifiant.end }
+                .minByOrNull { it.node.end - it.node.start }
+            if (auSite != null) return targetOfSite(auSite, uri, pkg)
+            return targetOfLUsage(tree, uri, pkg, sites, identifiant, assembly)
         }
 
         // 2. Le repli MOT-CLÉ (ADR 0218) : la déclaration englobante dont
         // l'EN-TÊTE couvre le caret — le mot-clé de déclaration vit dans
         // l'en-tête, jamais dans le corps.
-        val jetonMotCle = jetonMotCleDeclarationA(arbre.noeud, deplacement) ?: return null
+        val tokenWordKey = tokenWordKeyDeclarationA(tree.node, move) ?: return null
         val englobante = sites
             .filter { site ->
-                site.noeud.debut <= jetonMotCle.debut && jetonMotCle.fin <= site.noeud.fin &&
-                    jetonMotCle.debut < debutDuCorps(site.noeud)
+                site.node.start <= tokenWordKey.start && tokenWordKey.end <= site.node.end &&
+                    tokenWordKey.start < startOfBody(site.node)
             }
-            .minByOrNull { it.noeud.fin - it.noeud.debut }
+            .minByOrNull { it.node.end - it.node.start }
             ?: return null
-        return cibleDuSite(englobante, uri, paquet)
+        return targetOfSite(englobante, uri, pkg)
     }
 
     /**
      * La cible d'un USAGE NU (la cascade de portées — chaque étape prouve
      * ou passe la main, jamais ne devine).
      */
-    private fun cibleDeLUsage(
-        arbre: KtFichier,
+    private fun targetOfLUsage(
+        tree: KtFile,
         uri: String,
-        paquet: String,
+        pkg: String,
         sites: List<Site>,
-        identifiant: JetonBrut,
-        montage: Montage,
-    ): Cible? {
-        val nom = identifiant.texte
+        identifiant: TokenRaw,
+        assembly: Assembly,
+    ): Target? {
+        val name = identifiant.text
 
         // 1. La LOCALE / le PARAMÈTRE lié positionnellement (l'ombre la plus
         // récente avant l'usage gagne) — l'ombrage est la preuve.
-        val liee = declarationLocaleLiee(arbre, identifiant.debut, nom)
-        if (liee != null) return cibleDuSite(liee, uri, paquet)
+        val liee = declarationLocaleLiee(tree, identifiant.start, name)
+        if (liee != null) return targetOfSite(liee, uri, pkg)
 
         // 2. Le MEMBRE NU de la pile des this (le proprietaireFqcn prouve
         // le déclarant — propriété de constructeur comprise, ADR 0206).
-        val univers = montage.universDe(uri)
+        val univers = assembly.universOf(uri)
         if (univers != null) {
-            val liaison = montage.liaisonA(uri, identifiant.debut)
-            if (liaison != null) {
-                val membre = Couches.aPosition(arbre, univers, liaison, identifiant.debut).membre(nom)
-                if (membre != null) {
-                    return cibleMembre(nom, membre.proprietaireFqcn, montage)
+            val link = assembly.linkA(uri, identifiant.start)
+            if (link != null) {
+                val member = Couches.aPosition(tree, univers, link, identifiant.start).member(name)
+                if (member != null) {
+                    return targetMember(name, member.ownerFqcn, assembly)
                 }
             }
         }
 
         // 3. La déclaration TOP-LEVEL du MÊME FICHIER (ADR 0204 : la garde
         // d'homonymie ne confond plus la cible avec un homonyme du paquet).
-        val topDuFichier = sites.firstOrNull { it.conteneur == Conteneur.TOP && it.nom == nom }
-        if (topDuFichier != null) return cibleDuSite(topDuFichier, uri, paquet)
+        val topOfFile = sites.firstOrNull { it.container == Container.TOP && it.name == name }
+        if (topOfFile != null) return targetOfSite(topOfFile, uri, pkg)
 
         // 4. Le TYPE du modèle (paquet préféré, nom globalement unique).
-        val type = montage.modele.typeParNomSimple(nom, paquet)
+        val type = assembly.model.typePerNameSimple(name, pkg)
         if (type != null) {
-            return cibleType(type.nomSimple, type.fqcn, type.uri, montage)
+            return targetType(type.nameSimple, type.fqcn, type.uri, assembly)
         }
 
         // 5. L'import EXACT : un type du PROJET sous le chemin importé (un
         // import de bibliothèque ne se renomme pas ici — silence, D3).
-        for (directive in arbre.imports()) {
-            if (directive.estJoker()) continue
-            val chemin = directive.nomQualifie() ?: continue
-            if (chemin.substringAfterLast('.') != nom && directive.alias() != nom) continue
-            monteTypeDuChemin(chemin, montage)?.let { return it }
+        for (directive in tree.imports()) {
+            if (directive.isJoker()) continue
+            val path = directive.nameQualifie() ?: continue
+            if (path.substringAfterLast('.') != name && directive.alias() != name) continue
+            monteTypeOfPath(path, assembly)?.let { return it }
         }
 
         // 6. L'APPELABLE de premier niveau du PAQUET courant.
-        val appelable = montage.modele.appelables(nom, paquet).firstOrNull()
-        if (appelable != null) {
-            return cibleAppele(nom, appelable.paquetSource, appelable.uri, montage)
+        val callable = assembly.model.callables(name, pkg).firstOrNull()
+        if (callable != null) {
+            return targetAppele(name, callable.pkgSource, callable.uri, assembly)
         }
         return null
     }
 
     /** La cible d'un site de déclaration (le genre porte la portée de preuve). */
-    private fun cibleDuSite(site: Site, uri: String, paquet: String): Cible? {
-        val fqcnEnglobant = (listOf(paquet) + site.chemin).filter { it.isNotEmpty() }.joinToString(".")
+    private fun targetOfSite(site: Site, uri: String, pkg: String): Target? {
+        val fqcnEnglobant = (listOf(pkg) + site.path).filter { it.isNotEmpty() }.joinToString(".")
         return when {
-            site.estType -> Cible(
-                nom = site.nom,
-                genre = GenreCible.TYPE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
-                fqcnDeclarant = if (fqcnEnglobant.isEmpty()) site.nom else "$fqcnEnglobant.${site.nom}",
+            site.isType -> Target(
+                name = site.name,
+                kind = KindTarget.TYPE,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
+                fqcnDeclaring = if (fqcnEnglobant.isEmpty()) site.name else "$fqcnEnglobant.${site.name}",
             )
-            site.conteneur == Conteneur.PRIMAIRE && site.avecValVar -> Cible(
+            site.container == Container.PRIMAIRE && site.withValVar -> Target(
                 // Une PROPRIÉTÉ DE CONSTRUCTEUR : le déclarant est la
                 // CLASSE PORTEUSE (le chemin des englobants, SANS le nom
                 // du membre — miroir de MembreHerite.proprietaireFqcn).
-                nom = site.nom,
-                genre = GenreCible.MEMBRE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
-                fqcnDeclarant = fqcnEnglobant.takeIf { it.isNotEmpty() },
+                name = site.name,
+                kind = KindTarget.MEMBER,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
+                fqcnDeclaring = fqcnEnglobant.takeIf { it.isNotEmpty() },
             )
-            site.conteneur == Conteneur.CORPS_CLASSE -> Cible(
+            site.container == Container.BODY_CLASS -> Target(
                 // Un MEMBRE du corps : le déclarant est la classe porteuse.
-                nom = site.nom,
-                genre = GenreCible.MEMBRE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
-                fqcnDeclarant = fqcnEnglobant.takeIf { it.isNotEmpty() },
+                name = site.name,
+                kind = KindTarget.MEMBER,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
+                fqcnDeclaring = fqcnEnglobant.takeIf { it.isNotEmpty() },
             )
-            site.conteneur == Conteneur.PRIMAIRE -> Cible(
+            site.container == Container.PRIMAIRE -> Target(
                 // Paramètre NU du constructeur primaire : la portée de
                 // construction (la liaison ne le lie pas — usages perdus,
                 // jamais faux ; pas couvert par la fiche, D3 assumé).
-                nom = site.nom,
-                genre = GenreCible.PARAMETRE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
+                name = site.name,
+                kind = KindTarget.PARAMETER,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
             )
-            site.conteneur == Conteneur.BLOC -> Cible(
+            site.container == Container.BLOC -> Target(
                 // Une déclaration dans un bloc de fonction (locale — une
                 // fonction locale y vit pareil : preuve positionnelle).
-                nom = site.nom,
-                genre = GenreCible.LOCALE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
+                name = site.name,
+                kind = KindTarget.LOCALE,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
             )
-            site.conteneur == Conteneur.PARAMETRES -> Cible(
-                nom = site.nom,
-                genre = GenreCible.PARAMETRE,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
+            site.container == Container.PARAMETERS -> Target(
+                name = site.name,
+                kind = KindTarget.PARAMETER,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
             )
-            else -> Cible(
-                nom = site.nom,
-                genre = GenreCible.APPELABLE_TOP,
-                uriDeclarante = uri,
-                plageNom = site.plageNom,
-                paquet = paquet,
+            else -> Target(
+                name = site.name,
+                kind = KindTarget.CALLABLE_TOP,
+                uriDeclaring = uri,
+                rangeName = site.rangeName,
+                pkg = pkg,
             )
         }
     }
@@ -614,56 +614,56 @@ internal object OccurrencesProuvees {
      * la cible n'existe pas (un renommage sans déclaration serait un
      * renommage partiel : 0 conflit manqué exige mieux, D3).
      */
-    private fun cibleMembre(nom: String, fqcnDeclarant: String, montage: Montage): Cible? {
-        val type = montage.modele.type(fqcnDeclarant) ?: return null
-        val uriDeclarante = type.uri ?: return null
-        val arbre = montage.arbreDe(uriDeclarante) ?: return null
-        val paquet = arbre.directivePackage()?.nomQualifie().orEmpty()
-        val plageNom = siteMembreDe(arbre, paquet, fqcnDeclarant, nom) ?: return null
-        return Cible(
-            nom = nom,
-            genre = GenreCible.MEMBRE,
-            uriDeclarante = uriDeclarante,
-            plageNom = plageNom,
-            paquet = paquet,
-            fqcnDeclarant = fqcnDeclarant,
+    private fun targetMember(name: String, fqcnDeclaring: String, assembly: Assembly): Target? {
+        val type = assembly.model.type(fqcnDeclaring) ?: return null
+        val uriDeclaring = type.uri ?: return null
+        val tree = assembly.treeOf(uriDeclaring) ?: return null
+        val pkg = tree.directivePackage()?.nameQualifie().orEmpty()
+        val rangeName = siteMemberOf(tree, pkg, fqcnDeclaring, name) ?: return null
+        return Target(
+            name = name,
+            kind = KindTarget.MEMBER,
+            uriDeclaring = uriDeclaring,
+            rangeName = rangeName,
+            pkg = pkg,
+            fqcnDeclaring = fqcnDeclaring,
         )
     }
 
     /** La cible d'un TYPE par nom simple + FQCN + URI déclarante. */
-    private fun cibleType(nom: String, fqcn: String, uri: String?, montage: Montage): Cible? {
+    private fun targetType(name: String, fqcn: String, uri: String?, assembly: Assembly): Target? {
         if (uri == null) return null
-        val arbre = montage.arbreDe(uri) ?: return null
-        val paquet = arbre.directivePackage()?.nomQualifie().orEmpty()
-        val plageNom = siteTypeDe(arbre, fqcn) ?: return null
-        return Cible(
-            nom = nom,
-            genre = GenreCible.TYPE,
-            uriDeclarante = uri,
-            plageNom = plageNom,
-            paquet = paquet,
-            fqcnDeclarant = fqcn,
+        val tree = assembly.treeOf(uri) ?: return null
+        val pkg = tree.directivePackage()?.nameQualifie().orEmpty()
+        val rangeName = siteTypeOf(tree, fqcn) ?: return null
+        return Target(
+            name = name,
+            kind = KindTarget.TYPE,
+            uriDeclaring = uri,
+            rangeName = rangeName,
+            pkg = pkg,
+            fqcnDeclaring = fqcn,
         )
     }
 
     /** La cible d'un APPELABLE top-level (paquet source + URI déclarante). */
-    private fun cibleAppele(nom: String, paquet: String, uri: String, montage: Montage): Cible? {
-        val arbre = montage.arbreDe(uri) ?: return null
-        val site = sitesDeclaration(arbre)
-            .firstOrNull { it.conteneur == Conteneur.TOP && it.nom == nom } ?: return null
-        return Cible(
-            nom = nom,
-            genre = GenreCible.APPELABLE_TOP,
-            uriDeclarante = uri,
-            plageNom = site.plageNom,
-            paquet = paquet,
+    private fun targetAppele(name: String, pkg: String, uri: String, assembly: Assembly): Target? {
+        val tree = assembly.treeOf(uri) ?: return null
+        val site = sitesDeclaration(tree)
+            .firstOrNull { it.container == Container.TOP && it.name == name } ?: return null
+        return Target(
+            name = name,
+            kind = KindTarget.CALLABLE_TOP,
+            uriDeclaring = uri,
+            rangeName = site.rangeName,
+            pkg = pkg,
         )
     }
 
     /** La cible du type du modèle porté par un chemin importé (étape 5). */
-    private fun monteTypeDuChemin(chemin: String, montage: Montage): Cible? {
-        val type = montage.modele.type(chemin) ?: return null
-        return cibleType(type.nomSimple, type.fqcn, type.uri, montage)
+    private fun monteTypeOfPath(path: String, assembly: Assembly): Target? {
+        val type = assembly.model.type(path) ?: return null
+        return targetType(type.nameSimple, type.fqcn, type.uri, assembly)
     }
 
     // ------------------------------------------------------------------
@@ -679,120 +679,120 @@ internal object OccurrencesProuvees {
      * @param montage la matière de la preuve ;
      * @return les emplacements des usages liés, en ordre du document.
      */
-    private fun usagesDans(uriFichier: String, cible: Cible, montage: Montage): List<EmplacementKotlin> {
-        val arbre = montage.arbreDe(uriFichier) ?: return emptyList()
-        val estDeclarant = uriFichier == cible.uriDeclarante
-        val paquetF = arbre.directivePackage()?.nomQualifie().orEmpty()
+    private fun usagesIn(uriFile: String, target: Target, assembly: Assembly): List<LocationKotlin> {
+        val tree = assembly.treeOf(uriFile) ?: return emptyList()
+        val isDeclaring = uriFile == target.uriDeclaring
+        val pkgF = tree.directivePackage()?.nameQualifie().orEmpty()
 
         // L'import EXACT de la cible dans ce fichier (alias compris) — le
         // segment du chemin importé est une référence à éditer.
-        val cheminCible = when (cible.genre) {
-            GenreCible.TYPE -> cible.fqcnDeclarant ?: cible.nom
-            GenreCible.APPELABLE_TOP -> if (cible.paquet.isEmpty()) cible.nom else "${cible.paquet}.${cible.nom}"
+        val pathTarget = when (target.kind) {
+            KindTarget.TYPE -> target.fqcnDeclaring ?: target.name
+            KindTarget.CALLABLE_TOP -> if (target.pkg.isEmpty()) target.name else "${target.pkg}.${target.name}"
             else -> null
         }
-        val importExact = cheminCible?.let { chemin ->
-            arbre.imports().firstOrNull { directive ->
-                !directive.estJoker() && directive.nomQualifie() == chemin
+        val importExact = pathTarget?.let { path ->
+            tree.imports().firstOrNull { directive ->
+                !directive.isJoker() && directive.nameQualifie() == path
             }
         }
         val alias = importExact?.alias()
 
         // Les noms cherchés : le nom de la cible, et l'ALIAS sous lequel le
         // fichier l'importe (les usages d'alias sont des usages liés).
-        val nomsCherches = mutableSetOf(cible.nom)
-        if (alias != null) nomsCherches.add(alias)
+        val namesCherches = mutableSetOf(target.name)
+        if (alias != null) namesCherches.add(alias)
 
-        val usages = collecterUsages(arbre, nomsCherches)
-        val resultat = mutableListOf<EmplacementKotlin>()
+        val usages = collectUsages(tree, namesCherches)
+        val result = mutableListOf<LocationKotlin>()
 
         // La DIRECTIVE d'import exacte : le segment du chemin (le nom) est
         // une référence à éditer — miroir IntelliJ (le renommage liste
         // aussi l'import à renommer).
         if (importExact != null) {
-            segmentImporte(importExact, cible.nom)?.let { plage ->
-                resultat.add(EmplacementKotlin(uri = uriFichier, plage = plage))
+            segmentImported(importExact, target.name)?.let { range ->
+                result.add(LocationKotlin(uri = uriFile, range = range))
             }
         }
 
-        when (cible.genre) {
-            GenreCible.LOCALE, GenreCible.PARAMETRE -> {
-                if (!estDeclarant) return resultat
+        when (target.kind) {
+            KindTarget.LOCALE, KindTarget.PARAMETER -> {
+                if (!isDeclaring) return result
                 for (usage in usages) {
-                    if (usage.estSelecteur || usage.dansType) continue
-                    val liee = declarationLocaleLiee(arbre, usage.debut, cible.nom)
-                    if (liee != null && liee.plageNom == cible.plageNom) {
-                        resultat.add(emplacementDe(uriFichier, usage))
+                    if (usage.isSelector || usage.inType) continue
+                    val liee = declarationLocaleLiee(tree, usage.start, target.name)
+                    if (liee != null && liee.rangeName == target.rangeName) {
+                        result.add(locationOf(uriFile, usage))
                     }
                 }
             }
-            GenreCible.MEMBRE -> {
-                val univers = montage.universDe(uriFichier)
-                if (univers == null) return resultat
+            KindTarget.MEMBER -> {
+                val univers = assembly.universOf(uriFile)
+                if (univers == null) return result
                 // La garde d'HOMONYMIE DÉCLARANTE : un fichier qui DÉCLARE
                 // lui-même ce membre (même fqcn déclarant) lie ses usages à
                 // SA déclaration — la COPIE FANTÔME du scan d'un document
                 // ouvert (URI distincte, même contenu) est écartée ainsi,
                 // miroir de la garde top-level des appelables et des types.
-                if (!estDeclarant &&
-                    siteMembreDe(arbre, paquetF, cible.fqcnDeclarant.orEmpty(), cible.nom) != null
+                if (!isDeclaring &&
+                    siteMemberOf(tree, pkgF, target.fqcnDeclaring.orEmpty(), target.name) != null
                 ) {
-                    return resultat
+                    return result
                 }
                 for (usage in usages) {
-                    if (usage.estSelecteur) {
+                    if (usage.isSelector) {
                         // Le sélecteur QUALIFIÉ : le typage du récepteur puis
                         // la clôture — le proprietaireFqcn désigne le déclarant.
                         val qualifie = usage.qualifie ?: continue
-                        val recepteur = qualifie.enfants.firstOrNull() ?: continue
-                        val liaison = montage.liaisonA(uriFichier, recepteur.debut) ?: continue
-                        val type = TypageBorne.typeDeLexpression(recepteur, univers, liaison)
-                        if (type is TypeValeur.Projet) {
-                            val membre = univers.clotureDe(type.type)?.membre(cible.nom)
-                            if (membre != null && membre.proprietaireFqcn == cible.fqcnDeclarant) {
-                                resultat.add(emplacementDe(uriFichier, usage))
+                        val receiver = qualifie.children.firstOrNull() ?: continue
+                        val link = assembly.linkA(uriFile, receiver.start) ?: continue
+                        val type = TypingBound.typeOfLexpression(receiver, univers, link)
+                        if (type is TypeValue.Project) {
+                            val member = univers.clotureOf(type.type)?.member(target.name)
+                            if (member != null && member.ownerFqcn == target.fqcnDeclaring) {
+                                result.add(locationOf(uriFile, usage))
                             }
                         }
                     } else {
                         // L'usage NU : la PILE des this à la position — le
                         // proprietaireFqcn du membre de la couche.
-                        val liaison = montage.liaisonA(uriFichier, usage.debut) ?: continue
-                        val membre = Couches.aPosition(arbre, univers, liaison, usage.debut)
-                            .membre(usage.texte)
-                        if (membre != null && membre.proprietaireFqcn == cible.fqcnDeclarant) {
-                            resultat.add(emplacementDe(uriFichier, usage))
+                        val link = assembly.linkA(uriFile, usage.start) ?: continue
+                        val member = Couches.aPosition(tree, univers, link, usage.start)
+                            .member(usage.text)
+                        if (member != null && member.ownerFqcn == target.fqcnDeclaring) {
+                            result.add(locationOf(uriFile, usage))
                         }
                     }
                 }
             }
-            GenreCible.APPELABLE_TOP -> {
-                val visible = estDeclarant ||
+            KindTarget.CALLABLE_TOP -> {
+                val visible = isDeclaring ||
                     importExact != null ||
-                    visibleParPaquet(arbre, cible, montage, chercherTypes = false)
+                    visiblePerPkg(tree, target, assembly, findTypes = false)
                 if (visible) {
                     for (usage in usages) {
-                        if (usage.estSelecteur || usage.dansType) continue
-                        if (alias != null && usage.texte == cible.nom && !estDeclarant) continue
-                        if (alias == null && usage.texte != cible.nom) continue
-                        resultat.add(emplacementDe(uriFichier, usage))
+                        if (usage.isSelector || usage.inType) continue
+                        if (alias != null && usage.text == target.name && !isDeclaring) continue
+                        if (alias == null && usage.text != target.name) continue
+                        result.add(locationOf(uriFile, usage))
                     }
                 }
             }
-            GenreCible.TYPE -> {
-                val visible = estDeclarant ||
+            KindTarget.TYPE -> {
+                val visible = isDeclaring ||
                     importExact != null ||
-                    visibleParPaquet(arbre, cible, montage, chercherTypes = true)
+                    visiblePerPkg(tree, target, assembly, findTypes = true)
                 if (visible) {
                     for (usage in usages) {
-                        if (usage.estSelecteur) continue
-                        if (alias != null && usage.texte == cible.nom && !estDeclarant) continue
-                        if (alias == null && usage.texte != cible.nom) continue
-                        resultat.add(emplacementDe(uriFichier, usage))
+                        if (usage.isSelector) continue
+                        if (alias != null && usage.text == target.name && !isDeclaring) continue
+                        if (alias == null && usage.text != target.name) continue
+                        result.add(locationOf(uriFile, usage))
                     }
                 }
             }
         }
-        return resultat.sortedBy { it.plage.debut }
+        return result.sortedBy { it.range.start }
     }
 
     /**
@@ -807,34 +807,34 @@ internal object OccurrencesProuvees {
      * @param chercherTypes `true` pour la famille des TYPES, `false` pour
      * celle des APPELABLES (les familles ne se masquent pas entre elles).
      */
-    private fun visibleParPaquet(arbre: KtFichier, cible: Cible, montage: Montage, chercherTypes: Boolean): Boolean {
-        val paquetF = arbre.directivePackage()?.nomQualifie().orEmpty()
-        val homonymeLocal = homonymeTopLevel(arbre, cible.nom, chercherTypes)
-        if (paquetF == cible.paquet && !homonymeLocal) return true
+    private fun visiblePerPkg(tree: KtFile, target: Target, assembly: Assembly, findTypes: Boolean): Boolean {
+        val pkgF = tree.directivePackage()?.nameQualifie().orEmpty()
+        val homonymeLocal = homonymeTopLevel(tree, target.name, findTypes)
+        if (pkgF == target.pkg && !homonymeLocal) return true
 
         // Les JOKERS porteurs : les jokers dont le paquet rend le nom visible
         // (un appelable ou un type du modèle y vit) — exactement UN porteur
         // qui est le paquet de la cible prouve, sinon silence.
-        val jokers = arbre.imports().filter { it.estJoker() }.mapNotNull { it.nomQualifie() }
+        val jokers = tree.imports().filter { it.isJoker() }.mapNotNull { it.nameQualifie() }
         if (jokers.isEmpty()) return false
-        val porteurs = jokers.filter { paquetJ ->
-            if (chercherTypes) {
-                montage.modele.typeParNomSimple(cible.nom, paquetJ) != null
+        val holders = jokers.filter { pkgJ ->
+            if (findTypes) {
+                assembly.model.typePerNameSimple(target.name, pkgJ) != null
             } else {
-                montage.modele.appelables(cible.nom, paquetJ).isNotEmpty()
+                assembly.model.callables(target.name, pkgJ).isNotEmpty()
             }
         }
-        return porteurs.size == 1 && porteurs.single() == cible.paquet && !homonymeLocal
+        return holders.size == 1 && holders.single() == target.pkg && !homonymeLocal
     }
 
     /**
      * Le fichier porte-t-il un HOMONYME top-level de la même famille (la
      * déclaration locale du fichier PRIME — l'usage désigne ELLE).
      */
-    private fun homonymeTopLevel(arbre: KtFichier, nom: String, chercherTypes: Boolean): Boolean {
-        for (site in sitesDeclaration(arbre)) {
-            if (site.conteneur != Conteneur.TOP || site.nom != nom) continue
-            if (chercherTypes == site.estType) return true
+    private fun homonymeTopLevel(tree: KtFile, name: String, findTypes: Boolean): Boolean {
+        for (site in sitesDeclaration(tree)) {
+            if (site.container != Container.TOP || site.name != name) continue
+            if (findTypes == site.isType) return true
         }
         return false
     }
@@ -844,35 +844,35 @@ internal object OccurrencesProuvees {
      * chemin (`outils.triple` → la plage de `triple`) — la référence à
      * éditer au renommage, jamais l'alias (miroir IntelliJ).
      */
-    private fun segmentImporte(directive: KtDirectiveImport, nom: String): PlageTexte? {
-        val chemin = directive.premierEnfantDeGenre(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
-            ?: directive.premierEnfantDeGenre(KtNodeTypes.REFERENCE_EXPRESSION)
+    private fun segmentImported(directive: KtDirectiveImport, name: String): RangeText? {
+        val path = directive.firstChildOfKind(KtNodeTypes.DOT_QUALIFIED_EXPRESSION)
+            ?: directive.firstChildOfKind(KtNodeTypes.REFERENCE_EXPRESSION)
             ?: return null
-        val segments = collecterUsagesArbre(chemin, setOf(nom))
-        return segments.lastOrNull()?.let { PlageTexte(it.debut, it.fin) }
+        val segments = collectUsagesTree(path, setOf(name))
+        return segments.lastOrNull()?.let { RangeText(it.start, it.end) }
     }
 
     /** L'emplacement d'un usage candidat. */
-    private fun emplacementDe(uri: String, usage: Usage): EmplacementKotlin =
-        EmplacementKotlin(uri = uri, plage = PlageTexte(usage.debut, usage.fin))
+    private fun locationOf(uri: String, usage: Usage): LocationKotlin =
+        LocationKotlin(uri = uri, range = RangeText(usage.start, usage.end))
 
     // ------------------------------------------------------------------
     // Les marches de l'arbre.
     // ------------------------------------------------------------------
 
     /** Le conteneur d'un site (la portée de sa preuve). */
-    private enum class Conteneur {
+    private enum class Container {
         /** Premier niveau du fichier (ou du bloc d'un script). */
         TOP,
 
         /** Corps de classe (membre). */
-        CORPS_CLASSE,
+        BODY_CLASS,
 
         /** Bloc de fonction (locale). */
         BLOC,
 
         /** Liste de paramètres d'une fonction. */
-        PARAMETRES,
+        PARAMETERS,
 
         /** Constructeur primaire (paramètre, propriété de constructeur). */
         PRIMAIRE,
@@ -885,21 +885,21 @@ internal object OccurrencesProuvees {
      * s'y joue).
      */
     private class Site(
-        internal val noeud: NoeudArbre,
-        internal val genreNoeud: SyntaxElementType,
-        internal val nom: String,
-        internal val plageNom: PlageTexte,
-        internal val conteneur: Conteneur,
-        internal val chemin: List<String>,
-        internal val avecValVar: Boolean,
-        internal val portee: NoeudArbre?,
+        internal val node: NodeTree,
+        internal val kindNode: SyntaxElementType,
+        internal val name: String,
+        internal val rangeName: RangeText,
+        internal val container: Container,
+        internal val path: List<String>,
+        internal val withValVar: Boolean,
+        internal val portee: NodeTree?,
     ) {
 
         /** Le site déclare-t-il un TYPE (classe, objet, enum, typealias). */
-        internal val estType: Boolean =
-            genreNoeud == KtNodeTypes.CLASS ||
-                genreNoeud == KtNodeTypes.OBJECT_DECLARATION ||
-                genreNoeud == KtNodeTypes.TYPEALIAS
+        internal val isType: Boolean =
+            kindNode == KtNodeTypes.CLASS ||
+                kindNode == KtNodeTypes.OBJECT_DECLARATION ||
+                kindNode == KtNodeTypes.TYPEALIAS
     }
 
     /**
@@ -914,48 +914,48 @@ internal object OccurrencesProuvees {
      * @param arbre la racine du document ;
      * @return les sites en ordre du document.
      */
-    private fun sitesDeclaration(arbre: KtFichier): List<Site> {
-        val resultat = mutableListOf<Site>()
-        val racine = arbre.noeud
-        val porteurs: List<NoeudArbre> =
-            racine.enfants.firstOrNull { it.genre == KtNodeTypes.SCRIPT }
-                ?.enfants?.firstOrNull { it.genre == KtNodeTypes.BLOCK }?.enfants
-                ?: racine.enfants
+    private fun sitesDeclaration(tree: KtFile): List<Site> {
+        val result = mutableListOf<Site>()
+        val root = tree.node
+        val holders: List<NodeTree> =
+            root.children.firstOrNull { it.kind == KtNodeTypes.SCRIPT }
+                ?.children?.firstOrNull { it.kind == KtNodeTypes.BLOCK }?.children
+                ?: root.children
 
-        fun nomDe(noeud: NoeudArbre): String? =
-            noeud.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER }?.texte
+        fun nameOf(node: NodeTree): String? =
+            node.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER }?.text
 
-        fun marcher(
-            noeud: NoeudArbre,
-            conteneur: Conteneur,
-            chemin: List<String>,
-            dansPrimaire: Boolean,
-            portee: NoeudArbre?,
+        fun walk(
+            node: NodeTree,
+            container: Container,
+            path: List<String>,
+            inPrimaire: Boolean,
+            portee: NodeTree?,
         ) {
-            val estDeclaration = noeud.genre in FabriqueGenres.DECLARATIONS
-            val estParametre = noeud.genre == KtNodeTypes.VALUE_PARAMETER
-            if (estDeclaration || estParametre) {
-                val nom = nomDe(noeud)
-                if (nom != null) {
-                    val plage = noeud.jetonsPropres
-                        .firstOrNull { it.genre == KtTokens.IDENTIFIER }
-                        ?.let { PlageTexte(it.debut, it.fin) }
-                    if (plage != null) {
-                        val conteneurSite = when {
-                            estParametre && dansPrimaire -> Conteneur.PRIMAIRE
-                            estParametre -> Conteneur.PARAMETRES
-                            else -> conteneur
+            val isDeclaration = node.kind in FabriqueKinds.DECLARATIONS
+            val isParameter = node.kind == KtNodeTypes.VALUE_PARAMETER
+            if (isDeclaration || isParameter) {
+                val name = nameOf(node)
+                if (name != null) {
+                    val range = node.tokensPropres
+                        .firstOrNull { it.kind == KtTokens.IDENTIFIER }
+                        ?.let { RangeText(it.start, it.end) }
+                    if (range != null) {
+                        val containerSite = when {
+                            isParameter && inPrimaire -> Container.PRIMAIRE
+                            isParameter -> Container.PARAMETERS
+                            else -> container
                         }
-                        resultat.add(
+                        result.add(
                             Site(
-                                noeud = noeud,
-                                genreNoeud = noeud.genre,
-                                nom = nom,
-                                plageNom = plage,
-                                conteneur = conteneurSite,
-                                chemin = chemin,
-                                avecValVar = noeud.jetonsPropres.any {
-                                    it.genre == KtTokens.VAL_KEYWORD || it.genre == KtTokens.VAR_KEYWORD
+                                node = node,
+                                kindNode = node.kind,
+                                name = name,
+                                rangeName = range,
+                                container = containerSite,
+                                path = path,
+                                withValVar = node.tokensPropres.any {
+                                    it.kind == KtTokens.VAL_KEYWORD || it.kind == KtTokens.VAR_KEYWORD
                                 },
                                 portee = portee,
                             ),
@@ -967,17 +967,17 @@ internal object OccurrencesProuvees {
                 // entre, le corps de classe aussi. Un type TRONQUÉ sans
                 // nom n'ouvre pas de chemin (ses membres restent au
                 // chemin courant — jamais faux).
-                if (estDeclaration &&
-                    (noeud.genre == KtNodeTypes.CLASS || noeud.genre == KtNodeTypes.OBJECT_DECLARATION)
+                if (isDeclaration &&
+                    (node.kind == KtNodeTypes.CLASS || node.kind == KtNodeTypes.OBJECT_DECLARATION)
                 ) {
-                    val cheminDesMembres = if (nom != null) chemin + nom else chemin
-                    for (enfant in noeud.enfants) {
-                        val primaire = enfant.genre == KtNodeTypes.PRIMARY_CONSTRUCTOR ||
-                            enfant.genre == KtNodeTypes.VALUE_PARAMETER_LIST
-                        marcher(
-                            enfant,
-                            if (enfant.genre == KtNodeTypes.CLASS_BODY) Conteneur.CORPS_CLASSE else conteneur,
-                            cheminDesMembres,
+                    val pathSomeMembers = if (name != null) path + name else path
+                    for (child in node.children) {
+                        val primaire = child.kind == KtNodeTypes.PRIMARY_CONSTRUCTOR ||
+                            child.kind == KtNodeTypes.VALUE_PARAMETER_LIST
+                        walk(
+                            child,
+                            if (child.kind == KtNodeTypes.CLASS_BODY) Container.BODY_CLASS else container,
+                            pathSomeMembers,
                             primaire,
                             portee,
                         )
@@ -985,66 +985,66 @@ internal object OccurrencesProuvees {
                     return
                 }
             }
-            for (enfant in noeud.enfants) {
-                val conteneurEnfant = when (enfant.genre) {
-                    KtNodeTypes.CLASS_BODY -> Conteneur.CORPS_CLASSE
+            for (child in node.children) {
+                val containerChild = when (child.kind) {
+                    KtNodeTypes.CLASS_BODY -> Container.BODY_CLASS
                     // Un BLOC rencontré en cours de marche est TOUJOURS un
                     // CORPS (de fonction, de lambda, de contrôle) — le bloc
                     // RACINE d'un script vit à part : ses declarations sont
                     // exposées au niveau TOP par les porteurs (jamais par
                     // ici, la marche n'y descend pas).
-                    KtNodeTypes.BLOCK -> Conteneur.BLOC
-                    else -> conteneur
+                    KtNodeTypes.BLOCK -> Container.BLOC
+                    else -> container
                 }
-                val porteeEnfant = when {
+                val porteeChild = when {
                     // Les paramètres directs d'une FUN vivent dans TOUT son
                     // corps — la FUN porteuse est leur portée.
-                    noeud.genre == KtNodeTypes.FUN &&
-                        enfant.genre == KtNodeTypes.VALUE_PARAMETER_LIST -> noeud
+                    node.kind == KtNodeTypes.FUN &&
+                        child.kind == KtNodeTypes.VALUE_PARAMETER_LIST -> node
                     // Les déclarations d'un BLOC y vivent jusqu'à sa fin.
-                    enfant.genre == KtNodeTypes.BLOCK && conteneurEnfant == Conteneur.BLOC -> enfant
+                    child.kind == KtNodeTypes.BLOCK && containerChild == Container.BLOC -> child
                     else -> portee
                 }
-                marcher(
-                    enfant,
-                    conteneurEnfant,
-                    chemin,
-                    dansPrimaire || enfant.genre == KtNodeTypes.PRIMARY_CONSTRUCTOR,
-                    porteeEnfant,
+                walk(
+                    child,
+                    containerChild,
+                    path,
+                    inPrimaire || child.kind == KtNodeTypes.PRIMARY_CONSTRUCTOR,
+                    porteeChild,
                 )
             }
         }
-        for (porteur in porteurs) {
-            if (porteur.genre == KtNodeTypes.PACKAGE_DIRECTIVE || porteur.genre == KtNodeTypes.IMPORT_LIST) continue
-            marcher(porteur, Conteneur.TOP, emptyList(), false, null)
+        for (holder in holders) {
+            if (holder.kind == KtNodeTypes.PACKAGE_DIRECTIVE || holder.kind == KtNodeTypes.IMPORT_LIST) continue
+            walk(holder, Container.TOP, emptyList(), false, null)
         }
-        return resultat
+        return result
     }
 
     /**
      * Le SITE du membre d'un type (recherche par FQCN déclarant + nom) —
      * le corps de classe ET le constructeur primaire (`val`/`var`).
      */
-    internal fun siteMembreDe(arbre: KtFichier, paquet: String, fqcnDeclarant: String, nom: String): PlageTexte? {
-        for (site in sitesDeclaration(arbre)) {
-            if (site.nom != nom) continue
-            if (site.conteneur != Conteneur.CORPS_CLASSE && site.conteneur != Conteneur.PRIMAIRE) continue
-            if (site.conteneur == Conteneur.PRIMAIRE && !site.avecValVar) continue
-            val fqcnSite = (listOf(paquet) + site.chemin).filter { it.isNotEmpty() }.joinToString(".")
-            if (fqcnSite == fqcnDeclarant) return site.plageNom
+    internal fun siteMemberOf(tree: KtFile, pkg: String, fqcnDeclaring: String, name: String): RangeText? {
+        for (site in sitesDeclaration(tree)) {
+            if (site.name != name) continue
+            if (site.container != Container.BODY_CLASS && site.container != Container.PRIMAIRE) continue
+            if (site.container == Container.PRIMAIRE && !site.withValVar) continue
+            val fqcnSite = (listOf(pkg) + site.path).filter { it.isNotEmpty() }.joinToString(".")
+            if (fqcnSite == fqcnDeclaring) return site.rangeName
         }
         return null
     }
 
     /** Le SITE du type déclaré par FQCN (la plage de son nom). */
-    private fun siteTypeDe(arbre: KtFichier, fqcn: String): PlageTexte? {
-        val paquet = arbre.directivePackage()?.nomQualifie().orEmpty()
-        for (site in sitesDeclaration(arbre)) {
-            if (!site.estType || site.conteneur != Conteneur.TOP && site.conteneur != Conteneur.CORPS_CLASSE) continue
-            val fqcnSite = (listOf(paquet) + site.chemin + site.nom)
+    private fun siteTypeOf(tree: KtFile, fqcn: String): RangeText? {
+        val pkg = tree.directivePackage()?.nameQualifie().orEmpty()
+        for (site in sitesDeclaration(tree)) {
+            if (!site.isType || site.container != Container.TOP && site.container != Container.BODY_CLASS) continue
+            val fqcnSite = (listOf(pkg) + site.path + site.name)
                 .filter { it.isNotEmpty() }
                 .joinToString(".")
-            if (fqcnSite == fqcn) return site.plageNom
+            if (fqcnSite == fqcn) return site.rangeName
         }
         return null
     }
@@ -1063,26 +1063,26 @@ internal object OccurrencesProuvees {
      * @return le site de la déclaration liée ; `null` si aucune portée locale
      * ne porte le nom à cette position.
      */
-    private fun declarationLocaleLiee(arbre: KtFichier, position: Int, nom: String): Site? {
-        return sitesDeclaration(arbre)
+    private fun declarationLocaleLiee(tree: KtFile, position: Int, name: String): Site? {
+        return sitesDeclaration(tree)
             .filter { site ->
-                (site.conteneur == Conteneur.PARAMETRES || site.conteneur == Conteneur.BLOC) &&
-                    site.nom == nom &&
-                    site.noeud.fin <= position &&
+                (site.container == Container.PARAMETERS || site.container == Container.BLOC) &&
+                    site.name == name &&
+                    site.node.end <= position &&
                     site.portee != null &&
-                    site.portee.debut <= position && position <= site.portee.fin
+                    site.portee.start <= position && position <= site.portee.end
             }
-            .maxByOrNull { it.noeud.fin }
+            .maxByOrNull { it.node.end }
     }
 
     /** Un usage candidat collecté par la marche des références. */
     private class Usage(
-        internal val debut: Int,
-        internal val fin: Int,
-        internal val texte: String,
-        internal val estSelecteur: Boolean,
-        internal val qualifie: NoeudArbre?,
-        internal val dansType: Boolean,
+        internal val start: Int,
+        internal val end: Int,
+        internal val text: String,
+        internal val isSelector: Boolean,
+        internal val qualifie: NodeTree?,
+        internal val inType: Boolean,
     )
 
     /**
@@ -1094,17 +1094,17 @@ internal object OccurrencesProuvees {
      * @param noms les noms cherchés (le nom de la cible et son alias) ;
      * @return les usages en ordre du document.
      */
-    private fun collecterUsages(arbre: KtFichier, noms: Set<String>): List<Usage> {
-        val resultat = mutableListOf<Usage>()
-        marcherUsages(arbre.noeud, noms, dansType = false, resultat)
-        return resultat
+    private fun collectUsages(tree: KtFile, names: Set<String>): List<Usage> {
+        val result = mutableListOf<Usage>()
+        walkUsages(tree.node, names, inType = false, result)
+        return result
     }
 
     /** La marche des références d'un sous-arbre (segment d'import compris). */
-    private fun collecterUsagesArbre(racine: NoeudArbre, noms: Set<String>): List<Usage> {
-        val resultat = mutableListOf<Usage>()
-        marcherUsages(racine, noms, dansType = false, resultat)
-        return resultat
+    private fun collectUsagesTree(root: NodeTree, names: Set<String>): List<Usage> {
+        val result = mutableListOf<Usage>()
+        walkUsages(root, names, inType = false, result)
+        return result
     }
 
     /**
@@ -1113,29 +1113,29 @@ internal object OccurrencesProuvees {
      * drapeau sélecteur (sa preuve passe par le typage du récepteur), les
      * références sous TYPE_REFERENCE portent le drapeau de type.
      */
-    private fun marcherUsages(
-        noeud: NoeudArbre,
-        noms: Set<String>,
-        dansType: Boolean,
-        resultat: MutableList<Usage>,
+    private fun walkUsages(
+        node: NodeTree,
+        names: Set<String>,
+        inType: Boolean,
+        result: MutableList<Usage>,
     ) {
-        when (noeud.genre) {
+        when (node.kind) {
             KtNodeTypes.PACKAGE_DIRECTIVE, KtNodeTypes.IMPORT_LIST, KtNodeTypes.IMPORT_DIRECTIVE -> return
             KtNodeTypes.TYPE_REFERENCE -> {
-                for (enfant in noeud.enfants) marcherUsages(enfant, noms, true, resultat)
+                for (child in node.children) walkUsages(child, names, true, result)
                 return
             }
             KtNodeTypes.DOT_QUALIFIED_EXPRESSION, KtNodeTypes.SAFE_ACCESS_EXPRESSION -> {
-                val recepteur = noeud.enfants.firstOrNull()
-                val selecteur = noeud.enfants.lastOrNull()
-                if (recepteur != null && selecteur != null && recepteur !== selecteur) {
-                    marcherUsages(recepteur, noms, dansType, resultat)
-                    poserSelecteur(selecteur, noeud, noms, dansType, resultat)
+                val receiver = node.children.firstOrNull()
+                val selector = node.children.lastOrNull()
+                if (receiver != null && selector != null && receiver !== selector) {
+                    walkUsages(receiver, names, inType, result)
+                    placeSelector(selector, node, names, inType, result)
                     // Les arguments du sélecteur appelé se marchent aussi.
-                    if (selecteur.genre == KtNodeTypes.CALL_EXPRESSION) {
-                        for (enfant in selecteur.enfants) {
-                            if (enfant.genre == KtNodeTypes.REFERENCE_EXPRESSION) continue
-                            marcherUsages(enfant, noms, dansType, resultat)
+                    if (selector.kind == KtNodeTypes.CALL_EXPRESSION) {
+                        for (child in selector.children) {
+                            if (child.kind == KtNodeTypes.REFERENCE_EXPRESSION) continue
+                            walkUsages(child, names, inType, result)
                         }
                     }
                     return
@@ -1143,62 +1143,62 @@ internal object OccurrencesProuvees {
             }
             else -> Unit
         }
-        if (noeud.genre == KtNodeTypes.REFERENCE_EXPRESSION) {
-            val texte = noeud.texteCanonique
-            if (texte in noms) {
-                resultat.add(
+        if (node.kind == KtNodeTypes.REFERENCE_EXPRESSION) {
+            val text = node.textCanonique
+            if (text in names) {
+                result.add(
                     Usage(
-                        debut = noeud.debut,
-                        fin = noeud.fin,
-                        texte = texte,
-                        estSelecteur = false,
+                        start = node.start,
+                        end = node.end,
+                        text = text,
+                        isSelector = false,
                         qualifie = null,
-                        dansType = dansType,
+                        inType = inType,
                     ),
                 )
             }
             return
         }
-        for (enfant in noeud.enfants) marcherUsages(enfant, noms, dansType, resultat)
+        for (child in node.children) walkUsages(child, names, inType, result)
     }
 
     /** Pose le drapeau SÉLECTEUR sur la référence du dernier segment. */
-    private fun poserSelecteur(
-        selecteur: NoeudArbre,
-        qualifie: NoeudArbre,
-        noms: Set<String>,
-        dansType: Boolean,
-        resultat: MutableList<Usage>,
+    private fun placeSelector(
+        selector: NodeTree,
+        qualifie: NodeTree,
+        names: Set<String>,
+        inType: Boolean,
+        result: MutableList<Usage>,
     ) {
-        when (selecteur.genre) {
+        when (selector.kind) {
             KtNodeTypes.REFERENCE_EXPRESSION -> {
-                val texte = selecteur.texteCanonique
-                if (texte in noms) {
-                    resultat.add(
+                val text = selector.textCanonique
+                if (text in names) {
+                    result.add(
                         Usage(
-                            debut = selecteur.debut,
-                            fin = selecteur.fin,
-                            texte = texte,
-                            estSelecteur = true,
+                            start = selector.start,
+                            end = selector.end,
+                            text = text,
+                            isSelector = true,
                             qualifie = qualifie,
-                            dansType = dansType,
+                            inType = inType,
                         ),
                     )
                 }
             }
             KtNodeTypes.CALL_EXPRESSION -> {
-                val callee = selecteur.enfants.firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
+                val callee = selector.children.firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
                 if (callee != null) {
-                    val texte = callee.texteCanonique
-                    if (texte in noms) {
-                        resultat.add(
+                    val text = callee.textCanonique
+                    if (text in names) {
+                        result.add(
                             Usage(
-                                debut = callee.debut,
-                                fin = callee.fin,
-                                texte = texte,
-                                estSelecteur = true,
+                                start = callee.start,
+                                end = callee.end,
+                                text = text,
+                                isSelector = true,
                                 qualifie = qualifie,
-                                dansType = dansType,
+                                inType = inType,
                             ),
                         )
                     }
@@ -1213,7 +1213,7 @@ internal object OccurrencesProuvees {
     // ------------------------------------------------------------------
 
     /** Les genres de nœuds qui sont des déclarations nommées (miroir FabriqueKt). */
-    private object FabriqueGenres {
+    private object FabriqueKinds {
         internal val DECLARATIONS: Set<SyntaxElementType> = setOf(
             KtNodeTypes.CLASS,
             KtNodeTypes.OBJECT_DECLARATION,
@@ -1225,18 +1225,18 @@ internal object OccurrencesProuvees {
     }
 
     /** Le jeton IDENTIFIER qui contient l'offset du caret (ou `null`). */
-    private fun jetonIdentifierA(racine: NoeudArbre, deplacement: Int): JetonBrut? {
-        var trouve: JetonBrut? = null
-        fun marcher(noeud: NoeudArbre) {
-            for (jeton in noeud.jetonsPropres) {
-                if (jeton.genre == KtTokens.IDENTIFIER && jeton.debut <= deplacement && deplacement < jeton.fin) {
-                    trouve = jeton
+    private fun tokenIdentifierA(root: NodeTree, move: Int): TokenRaw? {
+        var found: TokenRaw? = null
+        fun walk(node: NodeTree) {
+            for (token in node.tokensPropres) {
+                if (token.kind == KtTokens.IDENTIFIER && token.start <= move && move < token.end) {
+                    found = token
                 }
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 
     /**
@@ -1244,8 +1244,8 @@ internal object OccurrencesProuvees {
      * `class`, `interface`, `object`, `val`, `var`, `typealias` — le
      * vocabulaire des en-têtes de déclaration.
      */
-    private fun jetonMotCleDeclarationA(racine: NoeudArbre, deplacement: Int): JetonBrut? {
-        val motsCles = setOf(
+    private fun tokenWordKeyDeclarationA(root: NodeTree, move: Int): TokenRaw? {
+        val wordsKeys = setOf(
             KtTokens.FUN_MODIFIER,
             KtTokens.CLASS_KEYWORD,
             KtTokens.INTERFACE_KEYWORD,
@@ -1254,17 +1254,17 @@ internal object OccurrencesProuvees {
             KtTokens.VAR_KEYWORD,
             KtTokens.TYPE_ALIAS_KEYWORD,
         )
-        var trouve: JetonBrut? = null
-        fun marcher(noeud: NoeudArbre) {
-            for (jeton in noeud.jetonsPropres) {
-                if (jeton.genre in motsCles && jeton.debut <= deplacement && deplacement < jeton.fin) {
-                    trouve = jeton
+        var found: TokenRaw? = null
+        fun walk(node: NodeTree) {
+            for (token in node.tokensPropres) {
+                if (token.kind in wordsKeys && token.start <= move && move < token.end) {
+                    found = token
                 }
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 
     /**
@@ -1272,27 +1272,27 @@ internal object OccurrencesProuvees {
      * d'un type) — l'EN-TÊTE vit avant ; une déclaration sans corps est
      * toute en-tête (corps d'expression compris).
      */
-    private fun debutDuCorps(noeud: NoeudArbre): Int {
-        val corps = noeud.enfants.firstOrNull {
-            it.genre == KtNodeTypes.BLOCK || it.genre == KtNodeTypes.CLASS_BODY
+    private fun startOfBody(node: NodeTree): Int {
+        val body = node.children.firstOrNull {
+            it.kind == KtNodeTypes.BLOCK || it.kind == KtNodeTypes.CLASS_BODY
         }
-        return corps?.debut ?: noeud.fin
+        return body?.start ?: node.end
     }
 
     /**
      * La RÉGION contenant un point : la plus profonde déclaration de
      * fonction ou de propriété (miroir de la complétion — la liaison y vit).
      */
-    private fun regionContenant(racine: NoeudArbre, deplacement: Int): NoeudArbre? {
-        var trouve: NoeudArbre? = null
-        fun marcher(noeud: NoeudArbre) {
-            if (deplacement < noeud.debut || deplacement > noeud.fin) return
-            if (noeud.genre == KtNodeTypes.FUN || noeud.genre == KtNodeTypes.PROPERTY) {
-                trouve = noeud
+    private fun regionContenant(root: NodeTree, move: Int): NodeTree? {
+        var found: NodeTree? = null
+        fun walk(node: NodeTree) {
+            if (move < node.start || move > node.end) return
+            if (node.kind == KtNodeTypes.FUN || node.kind == KtNodeTypes.PROPERTY) {
+                found = node
             }
-            noeud.enfants.forEach(::marcher)
+            node.children.forEach(::walk)
         }
-        marcher(racine)
-        return trouve
+        walk(root)
+        return found
     }
 }

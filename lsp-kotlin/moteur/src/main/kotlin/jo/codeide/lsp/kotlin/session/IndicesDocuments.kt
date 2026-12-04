@@ -7,14 +7,14 @@
 // composée, un suffixe non modélisé, une arité divergente).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.GenreIndiceKotlin
-import jo.codeide.lsp.kotlin.api.IndiceKotlin
-import jo.codeide.lsp.kotlin.parse.NoeudArbre
-import jo.codeide.lsp.kotlin.parse.kt.KtFichier
+import jo.codeide.lsp.kotlin.api.KindIndexKotlin
+import jo.codeide.lsp.kotlin.api.IndexKotlin
+import jo.codeide.lsp.kotlin.parse.NodeTree
+import jo.codeide.lsp.kotlin.parse.kt.KtFile
 import jo.codeide.lsp.kotlin.resolve.MarcheTypee
-import jo.codeide.lsp.kotlin.resolve.PileThis
-import jo.codeide.lsp.kotlin.resolve.TypageBorne
-import jo.codeide.lsp.kotlin.resolve.TypeValeur
+import jo.codeide.lsp.kotlin.resolve.StackThis
+import jo.codeide.lsp.kotlin.resolve.TypingBound
+import jo.codeide.lsp.kotlin.resolve.TypeValue
 import jo.codeide.lsp.kotlin.resolve.UniversPreuves
 import org.jetbrains.kotlin.kmp.lexer.KtTokens
 import org.jetbrains.kotlin.kmp.parser.KtNodeTypes
@@ -57,17 +57,17 @@ internal object IndicesDocuments {
      * liste VIDE sans preuve (D3).
      */
     internal fun indices(
-        document: DocumentOuvert,
+        document: DocumentOpened,
         univers: UniversPreuves?,
-        debutPlage: Int,
-        finPlage: Int,
-    ): List<IndiceKotlin> {
-        val resultat = mutableListOf<IndiceKotlin>()
-        val liaison = univers?.let {
-            MarcheTypee.Liaison(arbre = it.arbre, univers = it, region = null)
+        startRange: Int,
+        endRange: Int,
+    ): List<IndexKotlin> {
+        val result = mutableListOf<IndexKotlin>()
+        val link = univers?.let {
+            MarcheTypee.Link(tree = it.tree, univers = it, region = null)
         }
-        marcher(document.arbre.noeud, univers, liaison, debutPlage, finPlage, resultat)
-        return resultat.sortedWith(compareBy({ it.debut }, { it.genre.ordinal }))
+        walk(document.tree.node, univers, link, startRange, endRange, result)
+        return result.sortedWith(compareBy({ it.start }, { it.kind.ordinal }))
     }
 
     /**
@@ -75,31 +75,31 @@ internal object IndicesDocuments {
      * ordre du document (les nœuds se visitent en profondeur, l'ordre de
      * collecte suit l'ordre d'écriture).
      */
-    private fun marcher(
-        noeud: NoeudArbre,
+    private fun walk(
+        node: NodeTree,
         univers: UniversPreuves?,
-        liaison: MarcheTypee.Liaison?,
-        debutPlage: Int,
-        finPlage: Int,
-        resultat: MutableList<IndiceKotlin>,
+        link: MarcheTypee.Link?,
+        startRange: Int,
+        endRange: Int,
+        result: MutableList<IndexKotlin>,
     ) {
         // Le nœud doit INTERSECTER la plage pour porter des indices (la
         // borne de la fiche : les indices ne sortent JAMAIS de la plage).
-        if (noeud.fin <= debutPlage || noeud.debut >= finPlage) return
-        when (noeud.genre) {
+        if (node.end <= startRange || node.start >= endRange) return
+        when (node.kind) {
             KtNodeTypes.PROPERTY -> {
-                indicesPropriete(noeud, univers, liaison, debutPlage, finPlage, resultat)
-                noeud.enfants.forEach { marcher(it, univers, liaison, debutPlage, finPlage, resultat) }
+                indicesProperty(node, univers, link, startRange, endRange, result)
+                node.children.forEach { walk(it, univers, link, startRange, endRange, result) }
             }
             KtNodeTypes.CALL_EXPRESSION -> {
-                indicesAppel(noeud, univers, debutPlage, finPlage, resultat)
-                noeud.enfants.forEach { marcher(it, univers, liaison, debutPlage, finPlage, resultat) }
+                indicesCall(node, univers, startRange, endRange, result)
+                node.children.forEach { walk(it, univers, link, startRange, endRange, result) }
             }
             KtNodeTypes.FUNCTION_LITERAL -> {
-                indicesLitteral(litteral = noeud, univers, liaison, debutPlage, finPlage, resultat)
-                noeud.enfants.forEach { marcher(it, univers, liaison, debutPlage, finPlage, resultat) }
+                indicesLiteral(literal = node, univers, link, startRange, endRange, result)
+                node.children.forEach { walk(it, univers, link, startRange, endRange, result) }
             }
-            else -> noeud.enfants.forEach { marcher(it, univers, liaison, debutPlage, finPlage, resultat) }
+            else -> node.children.forEach { walk(it, univers, link, startRange, endRange, result) }
         }
     }
 
@@ -111,23 +111,23 @@ internal object IndicesDocuments {
      * Les indices TYPE d'une propriété sans type écrit : l'initialiseur
      * d'un type CERTAIN type la déclaration (ancré sur le NOM).
      */
-    private fun indicesPropriete(
-        propriete: NoeudArbre,
+    private fun indicesProperty(
+        property: NodeTree,
         univers: UniversPreuves?,
-        liaison: MarcheTypee.Liaison?,
-        debutPlage: Int,
-        finPlage: Int,
-        resultat: MutableList<IndiceKotlin>,
+        link: MarcheTypee.Link?,
+        startRange: Int,
+        endRange: Int,
+        result: MutableList<IndexKotlin>,
     ) {
-        if (univers == null || liaison == null) return
+        if (univers == null || link == null) return
         // Un type ÉCRIT porte déjà l'information : aucun indice.
-        if (propriete.enfants.any { it.genre == KtNodeTypes.TYPE_REFERENCE }) return
-        val nom = propriete.jetonsPropres.firstOrNull { it.genre == KtTokens.IDENTIFIER } ?: return
-        if (nom.debut < debutPlage || nom.debut >= finPlage) return
-        val initialiseur = initialiseurDe(propriete) ?: return
-        val type = typeCertainDe(initialiseur, univers, liaison) ?: return
-        resultat.add(
-            IndiceKotlin(libelle = type, genre = GenreIndiceKotlin.TYPE, debut = nom.debut, fin = nom.debut + 1),
+        if (property.children.any { it.kind == KtNodeTypes.TYPE_REFERENCE }) return
+        val name = property.tokensPropres.firstOrNull { it.kind == KtTokens.IDENTIFIER } ?: return
+        if (name.start < startRange || name.start >= endRange) return
+        val initializer = initializerOf(property) ?: return
+        val type = typeCertainOf(initializer, univers, link) ?: return
+        result.add(
+            IndexKotlin(label = type, kind = KindIndexKotlin.TYPE, start = name.start, end = name.start + 1),
         )
     }
 
@@ -135,12 +135,12 @@ internal object IndicesDocuments {
      * L'initialiseur d'une propriété (le dernier enfant expression —
      * miroir de [MarcheTypee] : type écrit, délégue et accesseurs exclus).
      */
-    private fun initialiseurDe(propriete: NoeudArbre): NoeudArbre? {
-        return propriete.enfants.lastOrNull {
-            it.genre != KtNodeTypes.TYPE_REFERENCE &&
-                it.genre != KtNodeTypes.MODIFIER_LIST &&
-                it.genre != KtNodeTypes.PROPERTY_DELEGATE &&
-                it.genre != KtNodeTypes.PROPERTY_ACCESSOR
+    private fun initializerOf(property: NodeTree): NodeTree? {
+        return property.children.lastOrNull {
+            it.kind != KtNodeTypes.TYPE_REFERENCE &&
+                it.kind != KtNodeTypes.MODIFIER_LIST &&
+                it.kind != KtNodeTypes.PROPERTY_DELEGATE &&
+                it.kind != KtNodeTypes.PROPERTY_ACCESSOR
         }
     }
 
@@ -153,28 +153,28 @@ internal object IndicesDocuments {
      *
      * @return le nom SIMPLE du type (`Int`, `Vue`) ; `null` si incertain.
      */
-    private fun typeCertainDe(
-        initialiseur: NoeudArbre,
+    private fun typeCertainOf(
+        initializer: NodeTree,
         univers: UniversPreuves,
-        liaison: MarcheTypee.Liaison,
+        link: MarcheTypee.Link,
     ): String? {
         // Les suffixes non modélisés : l'entier non signé (`1u`) n'a pas de
         // type décidable à cet étage (fiche 015 : « suffixe non modélisé »).
-        if (initialiseur.genre == KtNodeTypes.INTEGER_CONSTANT ||
-            initialiseur.genre == KtNodeTypes.FLOAT_CONSTANT
+        if (initializer.kind == KtNodeTypes.INTEGER_CONSTANT ||
+            initializer.kind == KtNodeTypes.FLOAT_CONSTANT
         ) {
-            val texte = initialiseur.texteCanonique
-            if (texte.endsWith("u") || texte.endsWith("U")) return null
+            val text = initializer.textCanonique
+            if (text.endsWith("u") || text.endsWith("U")) return null
         }
-        return when (val type = TypageBorne.typeDeLexpression(initialiseur, univers, liaison)) {
+        return when (val type = TypingBound.typeOfLexpression(initializer, univers, link)) {
             null -> null
-            is TypeValeur.Projet -> type.type.nomSimple
-            is TypeValeur.Jvm -> nomSimple(type.fqcn)
+            is TypeValue.Project -> type.type.nameSimple
+            is TypeValue.Jvm -> nameSimple(type.fqcn)
         }
     }
 
     /** Le nom SIMPLE d'un FQCN (`kotlin.String` → `String`, `A$B` → `B`). */
-    private fun nomSimple(fqcn: String): String =
+    private fun nameSimple(fqcn: String): String =
         fqcn.substringAfterLast('.').substringAfterLast('$')
 
     // ------------------------------------------------------------------
@@ -185,43 +185,43 @@ internal object IndicesDocuments {
      * Les indices PARAMETRE d'un appel : chaque argument POSITIONNEL dont
      * le nom du paramètre est PROUVÉ porte son nom (ancré sur l'argument).
      */
-    private fun indicesAppel(
-        appel: NoeudArbre,
+    private fun indicesCall(
+        call: NodeTree,
         univers: UniversPreuves?,
-        debutPlage: Int,
-        finPlage: Int,
-        resultat: MutableList<IndiceKotlin>,
+        startRange: Int,
+        endRange: Int,
+        result: MutableList<IndexKotlin>,
     ) {
         if (univers == null) return
-        val nom = appel.enfants
-            .firstOrNull { it.genre == KtNodeTypes.REFERENCE_EXPRESSION }
-            ?.texteCanonique.orEmpty()
-        if (nom.isEmpty()) return
-        val liste = appel.enfants
-            .firstOrNull { it.genre == KtNodeTypes.VALUE_ARGUMENT_LIST } ?: return
-        val arguments = liste.enfants.filter { it.genre == KtNodeTypes.VALUE_ARGUMENT }
+        val name = call.children
+            .firstOrNull { it.kind == KtNodeTypes.REFERENCE_EXPRESSION }
+            ?.textCanonique.orEmpty()
+        if (name.isEmpty()) return
+        val list = call.children
+            .firstOrNull { it.kind == KtNodeTypes.VALUE_ARGUMENT_LIST } ?: return
+        val arguments = list.children.filter { it.kind == KtNodeTypes.VALUE_ARGUMENT }
         if (arguments.isEmpty()) return
         // Les candidates du projet (modèle de symboles — document courant,
         // scan des racines) : les paramètres par nom.
-        val candidates = univers.modele.appelables(nom, univers.paquet)
+        val candidates = univers.model.callables(name, univers.pkg)
         if (candidates.isEmpty()) return
-        for ((indice, argument) in arguments.withIndex()) {
+        for ((index, argument) in arguments.withIndex()) {
             // Un argument NOMMÉ porte déjà son nom : JAMAIS d'indice.
-            if (argument.enfants.any { it.genre == KtNodeTypes.VALUE_ARGUMENT_NAME }) continue
-            if (argument.debut < debutPlage || argument.debut >= finPlage) continue
+            if (argument.children.any { it.kind == KtNodeTypes.VALUE_ARGUMENT_NAME }) continue
+            if (argument.start < startRange || argument.start >= endRange) continue
             // Les noms proposés par les candidates à CET index : l'indice
             // n'est émis que si elles s'ACCORDENT (divergence : silence).
-            val noms = candidates
-                .mapNotNull { it.parametres.getOrNull(indice)?.nom }
+            val names = candidates
+                .mapNotNull { it.parameters.getOrNull(index)?.name }
                 .filter { it.isNotEmpty() }
                 .distinct()
-            if (noms.size != 1) continue
-            resultat.add(
-                IndiceKotlin(
-                    libelle = noms.single(),
-                    genre = GenreIndiceKotlin.PARAMETRE,
-                    debut = argument.debut,
-                    fin = argument.debut + 1,
+            if (names.size != 1) continue
+            result.add(
+                IndexKotlin(
+                    label = names.single(),
+                    kind = KindIndexKotlin.PARAMETER,
+                    start = argument.start,
+                    end = argument.start + 1,
                 ),
             )
         }
@@ -237,56 +237,56 @@ internal object IndicesDocuments {
      * paramètre écrit et l'attente à UN paramètre ; sinon un TYPE par
      * paramètre écrit SANS type, à arité ÉGALE seulement.
      */
-    private fun indicesLitteral(
-        litteral: NoeudArbre,
+    private fun indicesLiteral(
+        literal: NodeTree,
         univers: UniversPreuves?,
-        liaison: MarcheTypee.Liaison?,
-        debutPlage: Int,
-        finPlage: Int,
-        resultat: MutableList<IndiceKotlin>,
+        link: MarcheTypee.Link?,
+        startRange: Int,
+        endRange: Int,
+        result: MutableList<IndexKotlin>,
     ) {
         if (univers == null) return
-        val arbre = univers.arbre
-        val listeParams = litteral.enfants
-            .firstOrNull { it.genre == KtNodeTypes.VALUE_PARAMETER_LIST }
-        if (listeParams == null) {
+        val tree = univers.tree
+        val listParams = literal.children
+            .firstOrNull { it.kind == KtNodeTypes.VALUE_PARAMETER_LIST }
+        if (listParams == null) {
             // `it` implicite : l'attente à UN paramètre seul le prouve
             // (une locale nommée `it` prime — garde TypageBorne).
-            if (litteral.debut < debutPlage || litteral.debut >= finPlage) return
-            val attente = TypageBorne.attenteLambdaAuPoint(
-                arbre, litteral.debut, univers, liaison, PileThis.VIDE,
+            if (literal.start < startRange || literal.start >= endRange) return
+            val wait = TypingBound.waitLambdaAuPoint(
+                tree, literal.start, univers, link, StackThis.VIDE,
             ) ?: return
-            if (attente.size != 1) return
-            resultat.add(
-                IndiceKotlin(
-                    libelle = "it: ${attente.single()}",
-                    genre = GenreIndiceKotlin.LAMBDA,
-                    debut = litteral.debut,
-                    fin = litteral.debut + 1,
+            if (wait.size != 1) return
+            result.add(
+                IndexKotlin(
+                    label = "it: ${wait.single()}",
+                    kind = KindIndexKotlin.LAMBDA,
+                    start = literal.start,
+                    end = literal.start + 1,
                 ),
             )
             return
         }
         // Paramètres EXPLICITES : un TYPE par nom sans type écrit, à arité
         // ÉGALE de l'attente (divergente : AUCUN indice du littéral).
-        val params = listeParams.enfants.filter { it.genre == KtNodeTypes.VALUE_PARAMETER }
+        val params = listParams.children.filter { it.kind == KtNodeTypes.VALUE_PARAMETER }
         if (params.isEmpty()) return
-        val attente = TypageBorne.attenteLambdaAuPoint(
-            arbre, litteral.debut, univers, liaison, PileThis.VIDE,
+        val wait = TypingBound.waitLambdaAuPoint(
+            tree, literal.start, univers, link, StackThis.VIDE,
         ) ?: return
-        if (attente.size != params.size) return
-        for ((indice, parametre) in params.withIndex()) {
-            if (parametre.enfants.any { it.genre == KtNodeTypes.TYPE_REFERENCE }) continue
-            val nom = parametre.jetonsPropres
-                .firstOrNull { it.genre == KtTokens.IDENTIFIER } ?: continue
-            if (nom.debut < debutPlage || nom.debut >= finPlage) continue
-            val type = attente.getOrNull(indice) ?: continue
-            resultat.add(
-                IndiceKotlin(
-                    libelle = type,
-                    genre = GenreIndiceKotlin.TYPE,
-                    debut = nom.debut,
-                    fin = nom.debut + 1,
+        if (wait.size != params.size) return
+        for ((index, parameter) in params.withIndex()) {
+            if (parameter.children.any { it.kind == KtNodeTypes.TYPE_REFERENCE }) continue
+            val name = parameter.tokensPropres
+                .firstOrNull { it.kind == KtTokens.IDENTIFIER } ?: continue
+            if (name.start < startRange || name.start >= endRange) continue
+            val type = wait.getOrNull(index) ?: continue
+            result.add(
+                IndexKotlin(
+                    label = type,
+                    kind = KindIndexKotlin.TYPE,
+                    start = name.start,
+                    end = name.start + 1,
                 ),
             )
         }

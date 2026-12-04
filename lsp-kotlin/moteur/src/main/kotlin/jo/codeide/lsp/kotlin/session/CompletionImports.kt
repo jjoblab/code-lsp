@@ -4,10 +4,10 @@
 // de la fiche 008 Java). Code NEUF jjoblab (clean-room).
 package jo.codeide.lsp.kotlin.session
 
-import jo.codeide.lsp.kotlin.api.NaturePropositionKotlin
-import jo.codeide.lsp.kotlin.api.PropositionKotlin
-import jo.codeide.lsp.kotlin.index.VueAppelables
-import jo.codeide.lsp.kotlin.resolve.VueJvmMembres
+import jo.codeide.lsp.kotlin.api.NatureProposalKotlin
+import jo.codeide.lsp.kotlin.api.ProposalKotlin
+import jo.codeide.lsp.kotlin.index.ViewCallables
+import jo.codeide.lsp.kotlin.resolve.ViewJvmMembers
 
 /**
  * Le régime d'IMPORT (étage 3 — fiche 045) : le caret vit dans une
@@ -42,40 +42,40 @@ internal object CompletionImports {
      * paquet — les fonctions top-level `Text` s'importent comme les
      * types, comportement IDE).
      */
-    internal fun collecter(
-        cheminTape: String,
-        vueJvm: VueJvmMembres?,
-        index: VueAppelables? = null,
-    ): List<PropositionKotlin> {
-        if (vueJvm == null) return emptyList()
+    internal fun collect(
+        pathTape: String,
+        viewJvm: ViewJvmMembers?,
+        index: ViewCallables? = null,
+    ): List<ProposalKotlin> {
+        if (viewJvm == null) return emptyList()
         // Le parent et le préfixe : sans point, TOUT le chemin tapé est le
         // préfixe du niveau racine (parent vide).
-        val parent = if (cheminTape.contains('.')) cheminTape.substringBeforeLast('.') else ""
-        val prefixe = cheminTape.substringAfterLast('.')
+        val parent = if (pathTape.contains('.')) pathTape.substringBeforeLast('.') else ""
+        val prefix = pathTape.substringAfterLast('.')
 
-        val propositions = LinkedHashMap<String, PropositionKotlin>()
+        val proposals = LinkedHashMap<String, ProposalKotlin>()
 
         // 1. Les SOUS-PAQUETS DIRECTS du parent — dominants (fiche 008
         // Java : « dominants sur les seuls types directs »).
-        for (sousPaquet in vueJvm.sousPaquetsDirects(parent)) {
-            val nomSimple = sousPaquet.substringAfterLast('.')
-            if (prefixe.isNotEmpty() && !nomSimple.startsWith(prefixe)) continue
-            propositions[nomSimple] = PropositionKotlin(
-                libelle = nomSimple,
-                nature = NaturePropositionKotlin.PAQUET,
-                detail = sousPaquet,
+        for (subPkg in viewJvm.subPkgsDirects(parent)) {
+            val nameSimple = subPkg.substringAfterLast('.')
+            if (prefix.isNotEmpty() && !nameSimple.startsWith(prefix)) continue
+            proposals[nameSimple] = ProposalKotlin(
+                label = nameSimple,
+                nature = NatureProposalKotlin.PKG,
+                detail = subPkg,
             )
         }
 
         // 2. Les TYPES DIRECTS du parent (l'import se termine ici : FQCN
         // en détail ET en import éditable).
-        for (fqcn in vueJvm.typesDansPaquet(parent)) {
-            val nomSimple = fqcn.substringAfterLast('.')
-            if (prefixe.isNotEmpty() && !nomSimple.startsWith(prefixe)) continue
-            if (nomSimple in propositions) continue
-            propositions[nomSimple] = PropositionKotlin(
-                libelle = nomSimple,
-                nature = NaturePropositionKotlin.CLASSE,
+        for (fqcn in viewJvm.typesInPkg(parent)) {
+            val nameSimple = fqcn.substringAfterLast('.')
+            if (prefix.isNotEmpty() && !nameSimple.startsWith(prefix)) continue
+            if (nameSimple in proposals) continue
+            proposals[nameSimple] = ProposalKotlin(
+                label = nameSimple,
+                nature = NatureProposalKotlin.CLASSE,
                 detail = fqcn,
                 fqcnImport = fqcn,
             )
@@ -87,23 +87,23 @@ internal object CompletionImports {
         // .material3.Text` est la forme écrite par l'IDE, fqcnImport
         // éditable compris).
         if (index != null && parent.isNotEmpty()) {
-            for (appelable in index.topDansPaquet(prefixe, parent, LIMITE_APPELABLES)) {
-                if (appelable.nom in propositions) continue
-                propositions[appelable.nom] = PropositionKotlin(
-                    libelle = appelable.nom,
-                    nature = if (appelable.genre == jo.codeide.lsp.kotlin.index.GenreAppelable.PROPRIETE) {
-                        NaturePropositionKotlin.PROPRIETE
+            for (callable in index.topInPkg(prefix, parent, LIMIT_CALLABLES)) {
+                if (callable.name in proposals) continue
+                proposals[callable.name] = ProposalKotlin(
+                    label = callable.name,
+                    nature = if (callable.kind == jo.codeide.lsp.kotlin.index.KindCallable.PROPERTY) {
+                        NatureProposalKotlin.PROPERTY
                     } else {
-                        NaturePropositionKotlin.FONCTION
+                        NatureProposalKotlin.FUNCTION
                     },
-                    detail = "${appelable.conteneur} (${appelable.paquet})",
-                    fqcnImport = "${appelable.paquet}.${appelable.nom}",
+                    detail = "${callable.container} (${callable.pkg})",
+                    fqcnImport = "${callable.pkg}.${callable.name}",
                 )
             }
         }
-        return propositions.values.toList()
+        return proposals.values.toList()
     }
 
     /** La borne de la marche des appelables du paquet (anti-déluge). */
-    private const val LIMITE_APPELABLES: Int = 200
+    private const val LIMIT_CALLABLES: Int = 200
 }

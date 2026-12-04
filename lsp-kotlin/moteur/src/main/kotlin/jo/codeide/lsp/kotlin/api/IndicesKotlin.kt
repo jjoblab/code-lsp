@@ -6,17 +6,17 @@
 // dépendance LSP4J ni Android — frontière D6.
 package jo.codeide.lsp.kotlin.api
 
-import jo.codeide.lsp.kotlin.parse.kt.PlageTexte
+import jo.codeide.lsp.kotlin.parse.kt.RangeText
 
 /**
  * Le genre d'un INDICE EN LIGNE (inlay hint — fiche 015) : ce que l'indice
  * décore, dans le vocabulaire neutre du moteur (l'hôte traduit en
  * `InlayHintKind` LSP).
  */
-public enum class GenreIndiceKotlin {
+public enum class KindIndexKotlin {
 
     /** Le NOM d'un paramètre devant un argument positionnel (`a =` avant `1`). */
-    PARAMETRE,
+    PARAMETER,
 
     /** Le TYPE d'une déclaration sans type écrit (`: Int` après `entier`). */
     TYPE,
@@ -38,11 +38,11 @@ public enum class GenreIndiceKotlin {
  * @property fin l'offset de FIN de l'ancre (le plus souvent `debut + 1`,
  * l'indice vit sur la tête de l'ancre).
  */
-public class IndiceKotlin(
-    public val libelle: String,
-    public val genre: GenreIndiceKotlin,
-    public val debut: Int,
-    public val fin: Int,
+public class IndexKotlin(
+    public val label: String,
+    public val kind: KindIndexKotlin,
+    public val start: Int,
+    public val end: Int,
 )
 
 /**
@@ -59,11 +59,11 @@ public class IndiceKotlin(
  * @property plageNom l'emplacement du NOM dans son fichier (`null` si le
  * scan n'en a pas retenu — la sélection relève alors du client).
  */
-public class SymboleEspaceKotlin(
-    public val nom: String,
-    public val genre: GenreSymboleKotlin,
+public class SymbolSpaceKotlin(
+    public val name: String,
+    public val kind: KindSymbolKotlin,
     public val uri: String,
-    public val plageNom: PlageTexte?,
+    public val rangeName: RangeText?,
     /**
      * Le FQCN du symbole BIBLIOTHÈQUE (chantier J — les classes du
      * classpath se proposent dans workspace/symbol, leur location se
@@ -83,6 +83,6 @@ public class SymboleEspaceKotlin(
  * plage du fichier entier) ; une position hors arbre porte le FICHIER
  * SEUL (rien n'est inventé).
  */
-public class ChaineSelectionKotlin(
-    public val plages: List<PlageTexte>,
+public class ChainSelectionKotlin(
+    public val ranges: List<RangeText>,
 )

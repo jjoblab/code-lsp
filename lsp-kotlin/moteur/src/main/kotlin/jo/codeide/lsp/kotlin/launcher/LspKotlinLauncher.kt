@@ -6,12 +6,12 @@
 package jo.codeide.lsp.kotlin.launcher
 
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.EntreeClasspathKotlin
-import jo.codeide.lsp.kotlin.api.KindEntreeKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
-import jo.codeide.lsp.kotlin.api.SessionLangageKotlin
-import jo.codeide.lsp.kotlin.protocole.CapacitesServeur
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.api.EntryClasspathKotlin
+import jo.codeide.lsp.kotlin.api.KindEntryKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
+import jo.codeide.lsp.kotlin.api.KotlinLanguageSession
+import jo.codeide.lsp.kotlin.protocol.ServerCapabilityCatalog
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.services.LanguageClient
 import java.io.InputStream
@@ -98,7 +98,7 @@ public fun main(args: Array<String>) {
             exitProcess(0)
         }
         CliOutcome.VersionRequested -> {
-            println("$NAME ${CapacitesServeur.versionDuPack()}")
+            println("$NAME ${ServerCapabilityCatalog.versionOfPack()}")
             exitProcess(0)
         }
         is CliOutcome.UsageError -> {
@@ -124,24 +124,24 @@ private fun start(options: LauncherOptions) {
     }
     wireLogging(options.logFile)
 
-    val sessionFactory: (Path?) -> SessionLangageKotlin? = { announcedRoot ->
+    val sessionFactory: (Path?) -> KotlinLanguageSession? = { announcedRoot ->
         // --racine PRIME sur le rootUri de initialize (l'argument est la
         // volonté explicite de l'appelant) ; le NOURRISSAGE complet de la
         // ligne de commande rejoint la session : racine + sources
         // additionnelles, entrées du classpath (jars/AAR, empreinte
         // sha-256 du rôle d'hôte).
         val root = options.projectRoot ?: announcedRoot
-        val session = ServiceMoteurLangageKotlin.unique.creerSession()
+        val session = KotlinLanguageEngineService.unique.createSession()
         val entries = options.classpathJars.map(::classpathEntryOf)
         val sourceRoots = listOfNotNull(root?.toString()) + options.sourceRoots.map { it.toString() }
         if (entries.isNotEmpty() || sourceRoots.isNotEmpty()) {
             session.definirClasspath(
-                ClasspathKotlin(entrees = entries, racinesSources = sourceRoots),
+                ClasspathKotlin(entries = entries, rootsSources = sourceRoots),
             )
         }
         session
     }
-    val server = ServeurLangageKotlin(fabriqueSession = sessionFactory)
+    val server = ServerLanguageKotlin(fabriqueSession = sessionFactory)
     server.setStandaloneMode(true)
 
     if (options.port == null) {
@@ -161,14 +161,14 @@ private fun start(options: LauncherOptions) {
  * @param path le fichier annoncé.
  * @return l'entrée de classpath correspondante.
  */
-private fun classpathEntryOf(path: Path): EntreeClasspathKotlin = EntreeClasspathKotlin(
+private fun classpathEntryOf(path: Path): EntryClasspathKotlin = EntryClasspathKotlin(
     kind = if (path.toString().endsWith(".aar", ignoreCase = true)) {
-        KindEntreeKotlin.AAR
+        KindEntryKotlin.AAR
     } else {
-        KindEntreeKotlin.JAR
+        KindEntryKotlin.JAR
     },
-    chemin = path.toString(),
-    empreinte = sha256Fingerprint(path),
+    path = path.toString(),
+    fingerprint = sha256Fingerprint(path),
 )
 
 /**
@@ -242,12 +242,12 @@ private fun sha256Fingerprint(path: Path): String = try {
  * @param transport le nom du transport, pour la bannière stderr.
  */
 private fun serveStreams(
-    server: ServeurLangageKotlin,
+    server: ServerLanguageKotlin,
     input: InputStream,
     output: OutputStream,
     transport: String,
 ) {
-    System.err.println("$NAME ${CapacitesServeur.versionDuPack()} — transport $transport, attente du client")
+    System.err.println("$NAME ${ServerCapabilityCatalog.versionOfPack()} — transport $transport, attente du client")
     val launcher = Launcher.Builder<LanguageClient>()
         .setLocalService(server)
         .setRemoteInterface(LanguageClient::class.java)
