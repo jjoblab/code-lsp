@@ -131,9 +131,13 @@ val jarLanceur = tasks.register<Jar>("jarLanceur") {
     description = "Jar autonome du serveur lspjava : moteur + lanceur CLI (manifeste Main-Class + Class-Path vers lib/)."
     archiveFileName.set("lspjava.jar")
     destinationDirectory.set(layout.buildDirectory.dir("jar-lanceur"))
-    // Sortie COMPILÉE du main : classes + version.properties générée
-    // (fiche 059 I7 — serverInfo.version jamais fantôme).
-    from(sourceSets.main.get().output)
+    dependsOn(tasks.jar)
+    // Contenu EXACT de l'artefact moteur (source de vérité unique : classes,
+    // version.properties générée fiche 059 I7) — son manifeste est remplacé
+    // par celui du lanceur ci-dessous.
+    from(zipTree(tasks.jar.get().archiveFile.get().asFile)) {
+        exclude("META-INF/MANIFEST.MF")
+    }
     manifest {
         attributes(
             "Main-Class" to "jo.codeide.lsp.java.lanceur.LanceurLspJavaKt",
