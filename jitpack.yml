@@ -1,0 +1,10 @@
+# Configuration JitPack (construction à la demande du dépôt public).
+# La commande PAR DÉFAUT de JitPack exclut « lint » (-xlint), un task qui
+# n'existe plus depuis le retrait du module Android :host — l'exclusion
+# d'un task absent fait échouer Gradle 9. On fournit donc la commande
+# explicite (JitPack transmet $RELEASE_VERSION, ex. 2.0.0 pour v2.0.0 ;
+# le groupe est fixe : com.github.jjoblab) et le JDK 21 des toolchains.
+jdk:
+  - openjdk21
+install:
+  - ./gradlew clean -Pgroup=com.github.jjoblab -Pversion=$RELEASE_VERSION -xtest assemble publishToMavenLocal --console=plain

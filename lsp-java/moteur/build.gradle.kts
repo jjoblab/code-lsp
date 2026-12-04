@@ -413,7 +413,7 @@ publishing {
     publications {
         create<MavenPublication>("moteur") {
             from(components["java"])
-            groupId = "jo.codeide.lsp.java"
+            groupId = (findProperty("group") as String?) ?: "jo.codeide.lsp.java"
             artifactId = "jo-codeide-lsp-java"
             version = project.version.toString()
 

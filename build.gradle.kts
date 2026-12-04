@@ -476,7 +476,12 @@ plugins {
 // paquet jo.codeide.lsp.java STABLE). Validation locale : :java:test
 // 862/862 verts + :kotlin:test vert (digeste re-signée) + fumées 2.0.0.
 allprojects {
-    version = "2.0.0"
+    // JitPack (build à la demande du dépôt public, https://jitpack.io)
+    // appelle ce build avec -Pgroup=com.github.jjoblab -Pversion=<tag> :
+    // on honore ces propriétés pour publier sous com.github.jjoblab:<tag>
+    // (consommation anonyme). Sans elles (CI, publish.yml, usage local),
+    // les coordonnées du dépôt restent inchangées.
+    version = (findProperty("version") as String?) ?: "2.0.0"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES
