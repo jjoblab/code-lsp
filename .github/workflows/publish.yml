@@ -115,7 +115,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(grep -oP '^\s*version = "\K[^"]+' build.gradle.kts | head -1)
+          # Version dérivée du TAG (règle du dépôt : tag v2.0.1 = version
+          # 2.0.1 dans build.gradle.kts) — PLUS de grep de build.gradle.kts :
+          # l'expression multi-lignes du renommage (findProperty + repli)
+          # a déjà produit une version VIDE (release « v », zips « - », v2.0.1
+          # jamais publié — 04/12/2026).
+          VERSION="${GITHUB_REF_NAME#v}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           declare -A TACHES=(
             ["jo/codeide/lsp/java/jo-codeide-lsp-java"]=":java:publishMoteurPublicationToGitHubPackagesRepository"
