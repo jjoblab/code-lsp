@@ -10,4 +10,4 @@
 jdk:
   - openjdk21
 install:
-  - ./gradlew clean -Pgroup=com.github.jjoblab -Pversion=$(git describe --tags --exact-match | sed 's/^v//') -xtest assemble publishToMavenLocal --console=plain
+  - ./gradlew clean -PgroupIdJitpack=com.github.jjoblab.code-lsp -Pversion=$(git describe --tags --exact-match | sed 's/^v//') -xtest assemble publishToMavenLocal --console=plain
