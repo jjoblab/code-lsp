@@ -25,7 +25,8 @@ bin/lspkotlin --racine /chemin/du/projet
 | `--stdio` | transport stdio (défaut) |
 | `--port <N>` | transport TCP sur localhost ; `0` = port libre, affiché sur stderr |
 | `--racine <rép>` | racine des sources du projet (défaut : `rootUri` de `initialize`) |
-| `--jar <fichier>` | jar/aar du classpath du projet — répétable, ordre conservé |
+| `--source <rép>` | racine source ADDITIONNELLE — répétable (modules frères) |
+| `--jar <fichier>` | jar/aar du classpath du projet — répétable, ordre conservé (AAR normalisés du cache Gradle compris) |
 | `--journal <fichier>` | journalisation dans un fichier (défaut : stderr) |
 | `--version` / `-V` | afficher la version puis sortir |
 | `--aide` / `--help` / `-h` | l'aide complète |

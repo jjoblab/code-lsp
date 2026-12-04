@@ -140,7 +140,7 @@ val jarLanceur = tasks.register<Jar>("jarLanceur") {
     }
     manifest {
         attributes(
-            "Main-Class" to "jo.codeide.lsp.java.lanceur.LanceurLspJavaKt",
+            "Main-Class" to "jo.codeide.lsp.java.launcher.LspJavaLauncherKt",
             "Implementation-Title" to "lspjava",
             "Implementation-Version" to project.version.toString(),
         )
@@ -187,12 +187,12 @@ tasks.assemble {
     dependsOn(tasks.named("distribuer"))
 }
 
-// La FUMÉE (LanceurFumeeTest) exige le dossier DÉPLOYÉ : les tests de la
+// La FUMÉE (LauncherSmokeTest) exige le dossier DÉPLOYÉ : les tests de la
 // suite standard construisent la distribution d'abord. L'auto-skip honnête
 // du test reste la porte de sortie d'une exécution sans build (IDE).
 tasks.test {
     dependsOn(preparerDistribution)
-    systemProperty("lanceur.distribution", dossierDistribution.get().asFile.absolutePath)
+    systemProperty("launcher.distribution", dossierDistribution.get().asFile.absolutePath)
 }
 
 // ---------------------------------------------------------------------------

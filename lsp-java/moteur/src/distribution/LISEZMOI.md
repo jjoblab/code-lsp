@@ -25,8 +25,11 @@ bin/lspjava --racine /chemin/du/projet
 | `--stdio` | transport stdio (défaut) |
 | `--port <N>` | transport TCP sur localhost ; `0` = port libre, affiché sur stderr |
 | `--racine <rép>` | racine du projet analysé (défaut : `rootUri` de `initialize`) |
-| `--jar <fichier>` | jar du classpath du projet — répétable, ordre conservé |
+| `--source <rép>` | racine source ADDITIONNELLE — répétable (modules frères, générés) |
+| `--jar <fichier>` | jar du classpath du projet — répétable, ordre conservé (les `-sources.jar` du cache Gradle nourrissent la source décompilée) |
+| `--android-jar <f>` | `android.jar` de la plateforme — allume le régime pré-classpath (`android.*`, modèle Android) |
 | `--jdk-home <rép>` | JDK de compilation du projet (défaut : JDK courant) |
+| `--compliance <N>` | niveau de compliance du projet (défaut : 17) |
 | `--journal <fichier>` | journalisation dans un fichier (défaut : stderr) |
 | `--version` / `-V` | afficher la version puis sortir |
 | `--aide` / `--help` / `-h` | l'aide complète |
