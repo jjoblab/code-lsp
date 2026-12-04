@@ -7,15 +7,18 @@
 > (`lsp-kotlin/docs/etudes/moteur-kotlin/`) et l'en-tête de version du module.
 > Format : **Ajouté / Modifié / Corrigé**.
 
-## 1.16.0 — autonomie des serveurs (04/12/2026, branche refonte/autonomie-serveurs)
+## 1.16.0 — autonomie des serveurs + nourrissage (04/12/2026, branche refonte/autonomie-serveurs)
 
 - **Ajouté** : le serveur est **autonome et complet** — lanceur de ligne
-  de commande (`jo.codeide.lsp.kotlin.lanceur`, code neuf, miroir
-  lspjava) : `--version`, `--aide`/`--help`/`-h`, `--stdio` (défaut),
-  `--port <N>` (TCP localhost, `0` = port libre), `--racine`, `--jar`
-  (répétable, jar ou aar, empreinte de contenu sha-256 — le rôle d'hôte
-  attendu par le moteur), `--journal`. PAS d'option `--jdk-home` : la
-  session Kotlin n'expose pas de home JDK (différence assumée, documentée).
+  de commande (`jo.codeide.lsp.kotlin.launcher`, code neuf, miroir
+  lspjava, identifiants anglais + KDoc français depuis l'étape 2) :
+  `--version`, `--aide`/`--help`/`-h`, `--stdio` (défaut),
+  `--port <N>` (TCP localhost, `0` = port libre), `--racine`, `--source`
+  (racines additionnelles), `--jar` (répétable, jar ou aar, empreinte de
+  contenu sha-256 — le rôle d'hôte attendu par le moteur), `--journal`.
+  PAS d'options `--jdk-home`/`--compliance` : la session Kotlin n'expose
+  ni home JDK ni compliance (différence assumée, documentée). Le
+  nourrissage est documenté dans USAGE.md §6.0.
 - **Ajouté** : tâche `:kotlin:distribuer` — distribution prête à l'emploi
   (`bin/lspkotlin[.cmd]`, `lib/lspkotlin.jar` = contenu EXACT de
   l'artefact du module (grammaire vendorée + notices

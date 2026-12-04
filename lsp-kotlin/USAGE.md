@@ -102,6 +102,7 @@ Trois modes :
    bin/lspkotlin --version                        # « lspkotlin <version> »
    bin/lspkotlin                                  # serveur LSP sur stdio
    bin/lspkotlin --racine /chemin/projet          # racine des sources
+   bin/lspkotlin --source /chemin/module-frère    # racine additionnelle
    bin/lspkotlin --jar libs/app.aar               # classpath du projet
    bin/lspkotlin --port 4444                      # TCP localhost (0 = libre)
    bin/lspkotlin --journal /tmp/lspkotlin.log     # journalisation fichier
@@ -118,8 +119,22 @@ Trois modes :
    `Main-Class` + `Class-Path`), les tiers de `lib/` — jamais fusionnés
    (ADR 0017) —, `LISEZMOI.md`, `LICENSE`, `NOTICE` (zip
    `build/distributions/lspkotlin-<version>.zip`). La fumée CI
-   (`LanceurFumeeTest`) lance le jar DÉPLOYÉ en sous-processus et tient la
+   (`LauncherSmokeTest`) lance le jar DÉPLOYÉ en sous-processus et tient la
    session complète initialize → didOpen → hover → shutdown → exit.
+
+   **Nourrissage** (miroir de ce que l'hôte Android pousse après sync —
+   les `--jar` prennent les entrées ordonnées du classpath, AAR normalisés
+   du cache Gradle compris ; l'empreinte de contenu sha-256 est posée par
+   le lanceur dans le rôle d'hôte) : `--racine` + `--source` nourrissent
+   le scan des sources et les classes synthétiques R/BuildConfig ;
+   `--jar` nourrit l'index des appelables et les attentes de lambda. Sans
+   nourrissage : régime « projet seul » (symboles du projet, `kt.unresolved`
+   silencieux — honnêteté documentée). Exemple :
+
+   ```sh
+   bin/lspkotlin --racine ~/projets/monapp/app/src/main/kotlin \
+                --jar ~/.gradle/caches/transforms-3/transformed/material-1.12.0/jars/classes.jar
+   ```
 
 1. **In-process (embarqué)** : construire le serveur et le brancher sur le
    câble lsp4j de l'hôte — c'est l'assemblage éprouvé par le harnais

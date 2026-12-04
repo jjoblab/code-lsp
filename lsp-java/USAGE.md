@@ -132,6 +132,7 @@ bin/lspjava --version                       # « lspjava <version> »
 bin/lspjava                                 # serveur LSP sur stdio
 bin/lspjava --racine /chemin/projet         # racine imposée
 bin/lspjava --jar libs/app.jar              # classpath du projet
+bin/lspjava --android-jar $SDK/platforms/android-37.2/android.jar
 bin/lspjava --port 4444                     # TCP localhost (0 = port libre)
 bin/lspjava --journal /tmp/lspjava.log      # journalisation fichier
 bin/lspjava --aide                          # usage complet
@@ -141,11 +142,44 @@ bin/lspjava --aide                          # usage complet
 |---|---|---|
 | transport | `--stdio` (défaut) / `--port <N>` | stdio, ou TCP localhost (`0` = port libre, affiché sur stderr) |
 | `--racine` | `--racine <rép>` / `--racine=<rép>` | racine du projet analysé (défaut : `rootUri` de `initialize`) |
+| `--source` | `--source <rép>` (répétable) | racine source ADDITIONNELLE (modules frères, générés) |
 | `--jar` | `--jar <f>` (répétable) | jar du classpath du projet, ordre conservé |
+| `--android-jar` | `--android-jar <f>` | `android.jar` de la plateforme (régime pré-classpath) |
 | `--jdk-home` | `--jdk-home <rép>` | JDK de compilation du projet (défaut : JDK courant) |
+| `--compliance` | `--compliance <N>` | niveau de compliance du projet (défaut : 17) |
 | `--journal` | `--journal <f>` | journalisation dans un fichier (défaut : stderr) |
 | `--version` | `--version` / `-V` | version du serveur puis sortie |
 | `--aide` | `--aide` / `--help` / `-h` | usage puis sortie |
+
+#### Nourrissage — travailler à pleine capacité
+
+Un moteur de langage ne travaille bien que NOURRI. Ce que CodeIDE (l'hôte
+Android) résout par sa sync Gradle (protocole tooling v8) se pose ici en
+arguments (miroir ligne de commande ↔ hôte) :
+
+| Nourrissage hôte (CodeIDE) | Option du serveur autonome | Effet moteur |
+|---|---|---|
+| racines sources des modules actifs (main + générés) | `--racine` + `--source` (répétable) | sources du projet : symboles, navigation, diagnostics |
+| entrées du classpath (jars + AAR normalisés du cache Gradle `~/.gradle/caches/transforms-*`) | `--jar` (répétable, ordre conservé) | types des bibliothèques : complétion/résolution des dépendances |
+| **android.jar** de la plateforme du projet (branché DÈS l'ouverture — régime pré-classpath) | `--android-jar` | `android.*` + modèle Android sans sync |
+| sources attachées (`-sources.jar`, `src.zip` du JDK) | `--jar` avec le jar de sources (cache Gradle modules-2) | `decompiledSource` : source attachée plutôt que le stub binaire |
+| JDK de compilation (`lib/src.zip`, `lib/modules`) | `--jdk-home` | plateforme `java.*` par jrt + sources attachées du JDK |
+| compliance par module | `--compliance` | niveau de compilation du projet |
+
+Exemple complet pour un projet Android :
+
+```sh
+bin/lspjava --racine ~/projets/monapp/app/src/main \
+            --jdk-home /opt/jdk-17 \
+            --android-jar ~/Android/Sdk/platforms/android-37.2/android.jar \
+            --jar ~/.gradle/caches/modules-2/files-2.1/…/guava-33.jar
+```
+
+> Le régime VIVANT multi-modules à chaud (`remplacerContexteModule`,
+> index CIDX partagé, vues croisées) reste le rôle de l'HÔTE (§4.5) ; le
+> serveur autonome sert le régime FIGÉ nourri une fois à la ligne de
+> commande — les moteurs par module et la reconfiguration à chaud
+> exigent l'orchestration d'un hôte.
 
 Conventions de la ligne de commande : toute valeur invalide est REFUSÉE
 avec message et code de sortie 2 (jamais corrigée silencieusement) ;
@@ -161,7 +195,7 @@ fusionné dans le jar serveur, ADR 0017), les dépendances tierces,
 autonome, sérialiseur des capabilities maison) vit DÉSORMAIS dans le
 lanceur — le même code, écrit une fois (`jo.codeide.lsp.java.lanceur`).
 
-> La fumée CI (`LanceurFumeeTest`) lance le jar DÉPLOYÉ en sous-processus
+> La fumée CI (`LauncherSmokeTest`) lance le jar DÉPLOYÉ en sous-processus
 > et tient la session complète initialize → didOpen → hover → shutdown →
 > exit : la distribution est vérifiée comme un ÉDITEUR la consomme, pas
 > seulement comme le dépôt la construit.

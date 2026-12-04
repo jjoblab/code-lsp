@@ -460,8 +460,18 @@ plugins {
 // d'analyse des arguments). Kotlin : CapacitesServeur.versionDuPack
 // devient PUBLIC (même source que serverInfo). Aucun changement des
 // artefacts Maven ni des surfaces LSP (matrices verrouillées intactes).
-// Validation locale : :java:test :kotlin:test :index:test :model:test
-// :ecj-art:test :testing:test :xml:test verts + fumées 6/6.
+// ÉTAPE 2 (mission propriétaire du 04/12 au soir) : lspxml rejoint les
+// serveurs autonomes — couche protocole LSP4J NEUFE (jo.lspxml.server,
+// identifiants ANGLAIS/KDoc français — règle nouvelle du propriétaire :
+// seuls commentaires et KDoc restent français, le renommage du dépôt
+// existant est un plan séparé) + lanceur + distribution + 23 tests ;
+// NOURRISSAGE par arguments partout (--source, --android-jar,
+// --compliance, --platform, --aar — miroir de ce que l'hôte CodeIDE
+// pousse via le protocole tooling v8, étudié sur le clone de l'app) ;
+// les paquets lanceur (étape 1) deviennent launcher (identifiants
+// anglais). publish.yml joint les TROIS zips à la release du tag.
+// Validation locale : :java:test :kotlin:test :xml:test verts (fumées
+// incluses) + suites :index/:model/:ecj-art/:testing vertes.
 allprojects {
     version = "1.16.0"
 

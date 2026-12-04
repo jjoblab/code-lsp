@@ -36,11 +36,12 @@
 #
 # EXTENSION « autonomie des serveurs » (04/12/2026, refonte/autonomie-
 # serveurs, Q-AS2) : sur push de TAG, les DISTRIBUTIONS AUTONOMES
-# (lspjava-<version>.zip, lspkotlin-<version>.zip — bin/, lib/, licences,
-# LISEZMOI) sont ATTACHÉES à la release GitHub du tag — téléchargement
-# PUBLIC sans jeton (contrairement à GitHub Packages Maven) : un curl
-# suffit pour consommer le serveur. L'étape court APRÈS la vérification
-# complète et la publication Maven (jamais avant — même exigence R5).
+# (lspjava-<version>.zip, lspkotlin-<version>.zip, lspxml-<version>.zip —
+# bin/, lib/, licences, LISEZMOI) sont ATTACHÉES à la release GitHub du
+# tag — téléchargement PUBLIC sans jeton (contrairement à GitHub Packages
+# Maven) : un curl suffit pour consommer le serveur. L'étape court APRÈS
+# la vérification complète et la publication Maven (jamais avant — même
+# exigence R5).
 name: Publication
 
 on:
@@ -163,7 +164,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.existant.outputs.version }}
         run: |
-          ./gradlew :java:distribuer :kotlin:distribuer --no-daemon --stacktrace
+          ./gradlew :java:distribuer :kotlin:distribuer :xml:distribuer --no-daemon --stacktrace
           TAG="v${VERSION}"
           gh release view "${TAG}" --json name >/dev/null 2>&1 \
             || gh release create "${TAG}" --title "${TAG}" \
@@ -171,5 +172,6 @@ jobs:
           gh release upload "${TAG}" \
             "lsp-java/moteur/build/distributions/lspjava-${VERSION}.zip" \
             "lsp-kotlin/moteur/build/distributions/lspkotlin-${VERSION}.zip" \
+            "lsp-xml/moteur/build/distributions/lspxml-${VERSION}.zip" \
             --clobber
           echo "Release ${TAG} : distributions jointes (téléchargeables sans jeton)."

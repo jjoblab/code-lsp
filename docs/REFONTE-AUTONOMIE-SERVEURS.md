@@ -39,9 +39,9 @@ comportements seuls ont inspiré la conception) guide la cible :
 
 | Serveur | Distribution | Ligne de commande | Statut |
 |---|---|---|---|
-| **lspjava** | `bin/lspjava[.cmd]` + `lib/lspjava.jar` + `lib/ecj-3.40.0-art.jar` + tiers + `LISEZMOI.md`/`LICENSE`/`NOTICE` | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--jar`, `--jdk-home`, `--journal` | **LIVRÉ** (commits `9c73141`, `d53cd99`) |
-| **lspkotlin** | `bin/lspkotlin[.cmd]` + `lib/lspkotlin.jar` (grammaire vendorée + notices incluses) + tiers | idem, SANS `--jdk-home` (la session Kotlin n'expose pas de home JDK — une option fantôme serait un mensonge d'interface) | **LIVRÉ** (commit `d53cd99`) |
-| **lspxml** | — | — | **À ÉTUDIER** (§5) |
+| **lspjava** | `bin/lspjava[.cmd]` + `lib/lspjava.jar` + `lib/ecj-3.40.0-art.jar` + tiers + `LISEZMOI.md`/`LICENSE`/`NOTICE` | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--source`, `--jar`, `--android-jar`, `--jdk-home`, `--compliance`, `--journal` | **LIVRÉ** (commits `9c73141`, `d53cd99` + étape 2) |
+| **lspkotlin** | `bin/lspkotlin[.cmd]` + `lib/lspkotlin.jar` (grammaire vendorée + notices incluses) + tiers | idem, SANS `--jdk-home`/`--compliance` (la session Kotlin n'expose ni home JDK ni compliance — une option fantôme serait un mensonge d'interface) | **LIVRÉ** (commit `d53cd99` + étape 2) |
+| **lspxml** | `bin/lspxml[.cmd]` + `lib/lspxml.jar` (moteur + couche protocole LSP4J neuve) + tiers | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--source`, `--platform`, `--aar`, `--journal` | **LIVRÉ** (étape 2 — §5) |
 
 Principes directeurs (détaillés dans les ADR 0033/0137) :
 
@@ -87,18 +87,20 @@ curl -L -O https://github.com/jjoblab/code-lsp/releases/download/v<version>/lspj
 Les artefacts Maven (GitHub Packages) restent inchangés — les
 consommateurs en place (CodeIDE, `:host`) ne sont pas touchés.
 
-## 5. Le serveur XML — l'étape suivante (non livrée)
+## 5. Le serveur XML — LIVRÉ (étape 2)
 
-Le pack XML (`:xml`) est déjà AUTONOME comme pack : zéro dépendance,
-SPI `jo.lspxml.api.MoteurLangageXml` + descripteur de pack. Mais il
-n'embarque **pas de couche LSP** : le protocole vit dans l'hôte (AAR
-`:host` via cel-lsp). Rendre le serveur XML utilisable en ligne de
-commande exige donc un étage NEUF — `ServeurLangageXml` (lsp4j) au-dessus
-de `SessionLangageXml` — avec sa matrice de capacités honnête (les
-méthodes servies : diagnostics, complétion, survol, définitions,
-correctifs, symboles, pliage, renommage, formatage, couleurs…), ses cas
-dorés et son cahier. Ce chantier est **consigné, pas commencé** : décision
-d'étape au propriétaire (l'ADR 0033 §« conséquences » l'anticipe).
+Le pack XML (`:xml`) était autonome comme BIBLIOTHÈQUE (zéro dépendance,
+SPI `jo.lspxml.api.MoteurLangageXml` + descripteur de pack) mais sans
+couche LSP — le protocole vivait dans l'hôte Android (`:host` via
+cel-lsp). L'étape 2 livre l'étage neuf : **`XmlLanguageServer**
+(`jo.lspxml.server`, lsp4j, identifiants anglais + KDoc français) +
+lanceur CLI + distribution + 23 tests** (11 options, 8 protocole —
+matrice de capacités honnête, gardes -32002/-32600, conversion exacte des
+plages, 4 fumée sur le jar DÉPLOYÉ, diagnostics vérifiés sur le fil).
+Le moteur et le SPI restent INCHANGÉS (suite reprise 259 tests / 0 échec) ;
+l'hôte Android garde sa propre couche — les deux coexistent. lsp4j rejoint
+le POM du pack en runtime (miroir :kotlin étage 6 : la couche protocole
+est le seul importateur, le moteur reste libre de lsp4j).
 
 ## 6. Demandes d'interface (fichiers racine touchés)
 
@@ -117,7 +119,27 @@ cette conversation en fait foi) :
 
 ## 7. Journal du chantier
 
-- **04/12/2026** — exploration (USAGE/ADR/build des trois serveurs + hôte ;
+- **04/12/2026 (étape 2 — mission du propriétaire du 04/12 au soir)** —
+  NOURRISSAGE (les serveurs « ont besoin d'être nourris ») : étude de la
+  consommation réelle dans jjoblab/CodeIDE (clone consulté — EditorViewModel
+  nourrit les sessions via le protocole tooling v8 : racines sources, jars
+  du cache Gradle, android.jar branché DÈS l'ouverture, JDK, index CIDX,
+  modèle persisté, cascades Kotlin/XML) ; les options de la ligne de
+  commande reflètent désormais CE nourrissage : `--source` partout,
+  `--android-jar`/`--compliance` (lspjava), `--platform`/`--aar` (lspxml) ;
+  USAGE.md de chaque serveur documente la table nourrissage hôte ↔ option.
+  XML LIVRÉ (§5). RÈGLE NOUVELLE du propriétaire : **identifiants du code
+  neuf en ANGLAIS, commentaires/KDoc seuls en français** — les paquets
+  `lanceur` deviennent `launcher` (LspJavaLauncher, LspKotlinLauncher,
+  LspXmlLauncher, LauncherOptions, CliOutcome, parseArguments), tests
+  renommés (LauncherOptionsTest, LauncherSmokeTest) ; le renommage du
+  reste du dépôt est un PLAN SÉPARÉ du propriétaire. INCIDENT CI : le run
+  de la branche était ROUGE sur le job « Banc parité croisée T » — cause
+  : le secret Actions `ORACLE_TOKEN` (clone de l'oracle codeide-lsp,
+  archivé privé) avait EXPIRÉ (main verte le 14/11, échec identique le
+  04/12) ; secret RENOUVELÉ avec le jeton fourni par le propriétaire
+  (API secrets, sealed box) + run RELANCÉ : **VERT** (10/10 jobs).
+- **04/12/2026 (étape 1)** — exploration (USAGE/ADR/build des trois serveurs + hôte ;
   constat §1) ; branche `refonte/autonomie-serveurs` créée ; lspjava :
   lanceur + distribution + 15 tests (12 analyse + 3 fumée, 0 échec) ;
   lspkotlin : idem + `versionDuPack()` public ; refactor jarLanceur en

@@ -6,14 +6,20 @@
 > chaque version (validation, pièges, référentiels) vit dans l'en-tête de
 > version cité. Format : **Ajouté / Modifié / Corrigé**.
 
-## 1.16.0 — autonomie des serveurs (04/12/2026, branche refonte/autonomie-serveurs)
+## 1.16.0 — autonomie des serveurs + nourrissage (04/12/2026, branche refonte/autonomie-serveurs)
 
 - **Ajouté** : le serveur est **autonome et complet** — lanceur de ligne
-  de commande (`jo.codeide.lsp.java.lanceur`, code neuf) : `--version`,
+  de commande (`jo.codeide.lsp.java.launcher`, code neuf, identifiants
+  anglais + KDoc français depuis l'étape 2) : `--version`,
   `--aide`/`--help`/`-h`, `--stdio` (défaut), `--port <N>` (TCP localhost,
-  `0` = port libre affiché sur stderr), `--racine`, `--jar` (répétable),
-  `--jdk-home`, `--journal` ; formes `--option valeur` et `--option=valeur`,
-  refus explicite des arguments incorrects (code de sortie 2).
+  `0` = port libre affiché sur stderr), `--racine`, `--source` (racines
+  additionnelles), `--jar` (répétable), `--android-jar` (régime
+  pré-classpath), `--jdk-home`, `--compliance`, `--journal` ; formes
+  `--option valeur` et `--option=valeur`, refus explicite des arguments
+  incorrects (code de sortie 2). Le NOURRISSAGE est documenté table par
+  table dans USAGE.md §4.1 (miroir de ce que l'hôte CodeIDE pousse par le
+  protocole tooling v8 : racines, jars du cache Gradle, android.jar dès
+  l'ouverture, sources attachées, JDK, compliance).
 - **Ajouté** : tâche `:java:distribuer` — distribution prête à l'emploi
   (`bin/lspjava[.cmd]`, `lib/lspjava.jar` à manifeste `Main-Class` +
   `Class-Path`, compagnon ecj-art et tiers de `lib/` — jamais fusionnés,
