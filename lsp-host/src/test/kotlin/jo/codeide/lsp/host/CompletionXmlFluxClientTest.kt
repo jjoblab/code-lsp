@@ -268,12 +268,12 @@ class CompletionXmlFluxClientTest {
             ),
         )
         val decalageAttribut = texteD.indexOf("android:te") + "android:te".length
-        val attributs = completionA(texteD, decalageAttribut)
+        val attributes = completionA(texteD, decalageAttribut)
         assertTrue(
-            attributs.contains("android:text"),
-            "attribut android:text proposé sous l'apostrophe : $attributs",
+            attributes.contains("android:text"),
+            "attribut android:text proposé sous l'apostrophe : $attributes",
         )
-        assertFalse(attributs.isEmpty())
+        assertFalse(attributes.isEmpty())
 
         // 4d. isIncomplete honnête (XP16) : une liste courte n'est PAS
         //     marquée incomplète.

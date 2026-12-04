@@ -115,7 +115,7 @@ public class SessionLspXml(
                 // pendant la fenêtre de sous-lecture (index froid) se
                 // REPUBLIENT avec les VRAIS diagnostics.
                 if (evenement.phase == jo.lspxml.api.PhaseIndexationXml.PRET ||
-                    evenement.phase == jo.lspxml.api.PhaseIndexationXml.PARTIEL
+                    evenement.phase == jo.lspxml.api.PhaseIndexationXml.PARTIAL
                 ) {
                     republierServeursVivants()
                 }
@@ -324,8 +324,8 @@ public class SessionLspXml(
                     jo.lspxml.api.PhaseIndexationXml.INITIAL -> PhaseIndexation.INITIAL
                     jo.lspxml.api.PhaseIndexationXml.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
                     jo.lspxml.api.PhaseIndexationXml.PRET -> PhaseIndexation.PRET
-                    jo.lspxml.api.PhaseIndexationXml.PARTIEL -> PhaseIndexation.PARTIEL
-                    jo.lspxml.api.PhaseIndexationXml.ERREUR -> PhaseIndexation.ERREUR
+                    jo.lspxml.api.PhaseIndexationXml.PARTIAL -> PhaseIndexation.PARTIAL
+                    jo.lspxml.api.PhaseIndexationXml.ERROR -> PhaseIndexation.ERROR
                 },
             faits = evenement.faits,
             total = evenement.total,
@@ -334,8 +334,8 @@ public class SessionLspXml(
             erreurs = evenement.erreurs,
             phaseDetaillee =
                 when (evenement.phaseDetaillee) {
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.NONE -> PhaseDetailleeIndexation.NONE
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
                     jo.lspxml.api.PhaseDetailleeIndexationXml.SOURCES -> PhaseDetailleeIndexation.SOURCES
                 },
             listeTravail =
@@ -344,8 +344,8 @@ public class SessionLspXml(
                         nom = entree.nom,
                         etat =
                             when (entree.etat) {
-                                jo.lspxml.api.EtatEntreeTravailXml.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
-                                jo.lspxml.api.EtatEntreeTravailXml.ACTIF -> EtatEntreeTravailIndexation.ACTIF
+                                jo.lspxml.api.EtatEntreeTravailXml.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
+                                jo.lspxml.api.EtatEntreeTravailXml.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
                                 jo.lspxml.api.EtatEntreeTravailXml.TERMINE -> EtatEntreeTravailIndexation.TERMINE
                                 jo.lspxml.api.EtatEntreeTravailXml.REPRIS -> EtatEntreeTravailIndexation.REPRIS
                                 jo.lspxml.api.EtatEntreeTravailXml.ECARTE -> EtatEntreeTravailIndexation.ECARTE

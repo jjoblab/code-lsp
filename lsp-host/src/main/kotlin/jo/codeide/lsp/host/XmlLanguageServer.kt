@@ -296,7 +296,7 @@ internal class XmlLanguageServer(
     /** Gravité LSP d'une gravité neutre. */
     private fun severiteLspDe(severity: SeveriteXml): DiagnosticSeverity =
         when (severity) {
-            SeveriteXml.ERREUR -> DiagnosticSeverity.Error
+            SeveriteXml.ERROR -> DiagnosticSeverity.Error
             SeveriteXml.WARNING -> DiagnosticSeverity.Warning
         }
 
@@ -327,7 +327,7 @@ internal class XmlLanguageServer(
             val document = params.textDocument
             val uri = document.uri
             documents[uri] = DocumentLsp(document.text, document.version)
-            session.ouvrirDocument(uri, document.text)
+            session.openDocument(uri, document.text)
             publier(uri)
         }
 
@@ -359,7 +359,7 @@ internal class XmlLanguageServer(
         override fun didClose(params: DidCloseTextDocumentParams) {
             val uri = params.textDocument.uri
             documents.remove(uri)
-            session.fermerDocument(uri)
+            session.closeDocument(uri)
             // Vidange LSP : les squiggles partent avec le document.
             try {
                 client?.publishDiagnostics(PublishDiagnosticsParams(uri, emptyList()))
@@ -563,7 +563,7 @@ internal class XmlLanguageServer(
             if (locations.isEmpty()) {
                 return futureEnEchec(sansCible(uri, params.position))
             }
-            return CompletableFuture.completedFuture(editionsRenommage(locations, params.newName))
+            return CompletableFuture.completedFuture(editsRename(locations, params.newName))
         }
 
         /**
@@ -894,7 +894,7 @@ internal class XmlLanguageServer(
          * = occurrence OMISE, jamais une édition fausse).
          */
         @Suppress("SwallowedException")
-        private fun editionsRenommage(
+        private fun editsRename(
             locations: List<jo.lspxml.api.EmplacementXml>,
             nouveauNom: String,
         ): WorkspaceEdit {

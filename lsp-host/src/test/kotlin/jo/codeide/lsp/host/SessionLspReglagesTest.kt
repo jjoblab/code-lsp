@@ -168,11 +168,11 @@ class SessionLspReglagesTest {
             )
 
         session.appliquerClasspath(fixture.resultatClasspath(jar))
-        val refus = session.viderCache()
+        val refusal = session.viderCache()
         assertTrue(
-            refus is ResultatVidageCache.Refusee &&
-                refus.raison == RaisonRefusVidage.INDEXATION_EN_COURS,
-            "vidage refusé pendant une indexation en vol : $refus",
+            refusal is ResultatVidageCache.Refusee &&
+                refusal.raison == RaisonRefusVidage.INDEXATION_EN_COURS,
+            "vidage refusé pendant une indexation en vol : $refusal",
         )
 
         verrou.countDown()

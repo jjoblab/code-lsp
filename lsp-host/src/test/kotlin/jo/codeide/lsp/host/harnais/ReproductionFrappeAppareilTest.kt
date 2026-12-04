@@ -64,7 +64,7 @@ public class ReproductionFrappeAppareilTest {
             //    l'app après la connexion (le simple fait de toucher le
             //    document déclenche le surlignage).
             var result = "OK"
-            val surbrillances =
+            val highlights =
                 runCatching {
                     connexion.distant.textDocumentService
                         .documentHighlight(
@@ -74,7 +74,7 @@ public class ReproductionFrappeAppareilTest {
                     result = "ÉCHEC documentHighlight : ${echec.javaClass.simpleName} : ${echec.message}"
                     null
                 }
-            println("[REPRO] documentHighlight → $result (${surbrillances?.size ?: -1} éléments)")
+            println("[REPRO] documentHighlight → $result (${highlights?.size ?: -1} éléments)")
 
             // 3. inlayHint sur les lignes 0-36 (l'app le demande à
             //    l'ouverture puis après chaque frappe).
@@ -159,7 +159,7 @@ public class ReproductionFrappeAppareilTest {
 
             // Le fil défaillant produit des Internal error — on ÉCHOUE
             // explicitement pour faire sortir le stderr du serveur.
-            check(surbrillances != null) { "documentHighlight a échoué (Internal error ?) — voir stderr" }
+            check(highlights != null) { "documentHighlight a échoué (Internal error ?) — voir stderr" }
             check(indices != null) { "inlayHint a échoué (Internal error ?) — voir stderr" }
             check(completions != null) { "completion a échoué (Internal error ?) — voir stderr" }
         } finally {

@@ -32,15 +32,15 @@ class AlignementLsp4jTest {
     fun `la resolution prend lsp4j 0-22-0 et le moteur fonctionne dessous`() {
         // La classe LanguageServer vient du jar RESOLU (0.22.0 par
         // cel-lsp — la plus haute gagne).
-        val localisation =
+        val location =
             org.eclipse.lsp4j.services.LanguageServer::class.java
                 .protectionDomain
                 ?.codeSource
                 ?.location
-        assertNotNull(localisation) { "lsp4j chargé d'un jar connu" }
+        assertNotNull(location) { "lsp4j chargé d'un jar connu" }
         assertTrue(
-            localisation.toString().contains(VERSION_LSP4J),
-            "lsp4j résolu attendu $VERSION_LSP4J, trouvé $localisation",
+            location.toString().contains(VERSION_LSP4J),
+            "lsp4j résolu attendu $VERSION_LSP4J, trouvé $location",
         )
 
         // Le moteur vendored sous CE runtime : le cycle nominal complet.

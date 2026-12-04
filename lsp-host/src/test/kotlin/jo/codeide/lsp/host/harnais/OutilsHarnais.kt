@@ -481,18 +481,18 @@ public object OutilsHarnais {
     }
 
     /** Ouvre un document du projet (URI disque) et attend sa première publication. */
-    public fun open(
+    public fun ouvrir(
         connexion: Connexion,
         cheminRelatif: String,
         version: Int = 1,
     ): String {
         val uri = File(connexion.root, cheminRelatif).toURI().toString()
         val text = File(connexion.root, cheminRelatif).readText()
-        return open(connexion, uri, text, version)
+        return ouvrir(connexion, uri, text, version)
     }
 
     /** Ouvre un document VIRTUEL (texte arbitraire) et attend sa publication. */
-    public fun open(
+    public fun ouvrir(
         connexion: Connexion,
         uri: String,
         text: String,

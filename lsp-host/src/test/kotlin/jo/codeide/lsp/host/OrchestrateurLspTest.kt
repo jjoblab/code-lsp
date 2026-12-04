@@ -85,11 +85,11 @@ class OrchestrateurLspTest {
     fun `moteurs par module et resolution par les sources du frere`() {
         val (session, fixture, _, _) = sessionSurFixture()
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
             // DEUX moteurs distincts (lot E) — :app et :lib.
-            val moteurApp = environnement.engine(":app")
-            val moteurLib = environnement.engine(":lib")
+            val moteurApp = environment.engine(":app")
+            val moteurLib = environment.engine(":lib")
             assertNotSame(moteurApp, moteurLib)
 
             // Le diagnostic de :app résout alpha.Alpha : par les SOURCES
@@ -98,7 +98,7 @@ class OrchestrateurLspTest {
             val main = fixture.dossierApp.resolve("Main.java")
             Files.writeString(main, SOURCE_MAIN)
             val diagnostics = moteurApp.diagnose(main.toString(), SOURCE_MAIN)
-            val erreurs = diagnostics.filter { it.severity == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+            val erreurs = diagnostics.filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(emptyList<String>(), erreurs.map { it.message })
         } finally {
             session.close()
@@ -122,28 +122,28 @@ class OrchestrateurLspTest {
                     compatibiliteSourceParNom = mapOf(":app" to "8", ":lib" to "21"),
                 ),
             )
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
 
             // Le niveau POSÉ sur chaque contexte (brut, tel que le
             // modèle l'a normalisé).
-            assertEquals("8", environnement.engine(":app").complianceModule())
-            assertEquals("21", environnement.engine(":lib").complianceModule())
+            assertEquals("8", environment.engine(":app").complianceModule())
+            assertEquals("21", environment.engine(":lib").complianceModule())
 
             // Chaque moteur est construit avec SON niveau.
-            assertEquals("8", environnement.engine(":app").complianceDemandee())
-            assertEquals("21", environnement.engine(":lib").complianceDemandee())
+            assertEquals("8", environment.engine(":app").complianceDemandee())
+            assertEquals("21", environment.engine(":lib").complianceDemandee())
 
             // Deuxième sync IDENTIQUE : pas de retrait du niveau (no-op
             // système conservé — les moteurs ne sont pas reconstruits).
-            val moteurAvant = environnement.engine(":app")
+            val moteurAvant = environment.engine(":app")
             session.appliquerClasspath(
                 fixture.resultatClasspath(
                     jar,
                     compatibiliteSourceParNom = mapOf(":app" to "8", ":lib" to "21"),
                 ),
             )
-            assertEquals(moteurAvant, environnement.engine(":app"), "sync redondant : moteur conservé")
+            assertEquals(moteurAvant, environment.engine(":app"), "sync redondant : moteur conservé")
         } finally {
             session.close()
         }
@@ -321,10 +321,10 @@ class OrchestrateurLspTest {
                 androidJar = plateforme.toFile(),
             )
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
             assertTrue(
-                environnement.jarsDefaut().any { it.fileName.toString() == "android.jar" },
+                environment.jarsDefaut().any { it.fileName.toString() == "android.jar" },
                 "le contexte par défaut porte la plateforme du toolchain",
             )
         } finally {
@@ -347,21 +347,21 @@ class OrchestrateurLspTest {
                 androidJar = plateforme.toFile(),
             )
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
             val sources = Files.createDirectories(root.resolve("src/app"))
             val androidMain = sources.resolve("AndroidMain.java")
             Files.writeString(androidMain, SOURCE_ANDROID_MAIN)
-            environnement.remplacerContexteModule(
+            environment.replaceContextModule(
                 null,
-                environnement.racinesDefaut() + sources.parent,
-                environnement.jarsDefaut(),
+                environment.rootsDefaut() + sources.parent,
+                environment.jarsDefaut(),
             )
             val erreurs =
-                environnement
+                environment
                     .engine()
                     .diagnose(androidMain.toString(), SOURCE_ANDROID_MAIN)
-                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(emptyList<String>(), erreurs.map { it.message })
         } finally {
             session.close()
@@ -385,15 +385,15 @@ class OrchestrateurLspTest {
             )
         try {
             session.appliquerClasspath(fixture.resultatClasspath(jar, androidJar = plateforme))
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
             val android = fixture.dossierApp.resolve("AndroidMain.java")
             Files.writeString(android, SOURCE_ANDROID_MAIN)
             val erreurs =
-                environnement
+                environment
                     .engine(":app")
                     .diagnose(android.toString(), SOURCE_ANDROID_MAIN)
-                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(
                 emptyList<String>(),
                 erreurs.map { it.message },
@@ -439,15 +439,15 @@ class OrchestrateurLspTest {
             )
             // Les moteurs sont nourris SANS sync : Main.java résout
             // alpha.Alpha par le classpath relu du disque.
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.serveur() as jo.codeide.lsp.java.protocole.JavaLanguageServer).environment()!!
             val main = fixture.dossierApp.resolve("Main.java")
             Files.writeString(main, SOURCE_MAIN)
             val erreurs =
-                environnement
+                environment
                     .engine(":app")
                     .diagnose(main.toString(), SOURCE_MAIN)
-                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(
                 emptyList<String>(),
                 erreurs.map { it.message },
@@ -504,8 +504,8 @@ class OrchestrateurLspTest {
         runBlocking {
             withTimeout(60_000) {
                 session.etatIndexation.first {
-                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIEL ||
-                        it.phase == PhaseIndexation.ERREUR
+                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIAL ||
+                        it.phase == PhaseIndexation.ERROR
                 }
             }
         }

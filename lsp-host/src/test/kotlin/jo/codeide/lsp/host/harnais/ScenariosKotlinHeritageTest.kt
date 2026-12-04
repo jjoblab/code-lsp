@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 @Suppress("TooManyFunctions")
 class ScenariosKotlinHeritageTest {
     /** Ouvre un fichier du projet (texte disque) et retourne l'URI. */
-    private fun open(
+    private fun ouvrir(
         connexion: OutilsHarnais.Connexion,
         cheminRelatif: String,
         text: String,
@@ -79,7 +79,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = open(connexion, "src/jo/demo/MonActivite.kt", source)
+            val uri = ouvrir(connexion, "src/jo/demo/MonActivite.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(
                 0,
@@ -108,7 +108,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = open(connexion, "src/jo/demo/Inconnu.kt", source)
+            val uri = ouvrir(connexion, "src/jo/demo/Inconnu.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(1, nonResolus.size, "le vrai inconnu DOIT rester signalé")
             assertEquals(DiagnosticSeverity.Error, nonResolus.single().severity)
@@ -133,7 +133,7 @@ class ScenariosKotlinHeritageTest {
 
                 open class BaseActivite : Activity()
                 """.trimIndent() + "\n"
-            open(connexion, "src/jo/demo/BaseActivite.kt", base)
+            ouvrir(connexion, "src/jo/demo/BaseActivite.kt", base)
             val enfant =
                 """
                 package jo.demo
@@ -144,7 +144,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = open(connexion, "src/jo/demo/Enfant.kt", enfant)
+            val uri = ouvrir(connexion, "src/jo/demo/Enfant.kt", enfant)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(
                 0,
@@ -171,7 +171,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = open(connexion, "src/jo/demo/TouteSeule.kt", source)
+            val uri = ouvrir(connexion, "src/jo/demo/TouteSeule.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(1, nonResolus.size, "sans supertype, la voie héritée ne prouve RIEN")
             assertTrue(nonResolus.single().message.contains("methodeQuiNexistePas"))

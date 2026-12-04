@@ -395,9 +395,9 @@ class XmlLanguageServerTest {
         assertEquals(org.eclipse.lsp4j.SymbolKind.Module, root.kind, "RACINE → SymbolKind.Module")
         // Deux enfants : TextView + Button (tous deux VUE → SymbolKind.Class).
         assertEquals(2, root.children.size, "deux enfants déclarés")
-        val names = root.children.map { it.name }
-        assertTrue(names.contains("TextView"), "TextView présent dans l'outline")
-        assertTrue(names.contains("Button"), "Button présent dans l'outline")
+        val noms = root.children.map { it.name }
+        assertTrue(noms.contains("TextView"), "TextView présent dans l'outline")
+        assertTrue(noms.contains("Button"), "Button présent dans l'outline")
         // La selectionRange est STRICTEMENT incluse dans range (spéc LSP).
         root.children.forEach { enfant ->
             assertTrue(enfant.range.start.line <= enfant.selectionRange.start.line, "selectionRange dans range")
@@ -423,9 +423,9 @@ class XmlLanguageServerTest {
                 ).join()
         val root = symbols.single().right
         assertEquals("resources", root.name, "racine values = <resources>")
-        val names = root.children.map { it.name }
-        assertTrue(names.contains("string[hello]"), "entrée string[name] marquée")
-        assertTrue(names.contains("color[bg]"), "entrée color[name] marquée")
+        val noms = root.children.map { it.name }
+        assertTrue(noms.contains("string[hello]"), "entrée string[name] marquée")
+        assertTrue(noms.contains("color[bg]"), "entrée color[name] marquée")
         espace.close()
     }
 
@@ -541,7 +541,7 @@ class XmlLanguageServerTest {
     // ── S3 : rename borné + formatage ──────────────────────────────────
 
     /** Ouvre [texte] au [uri] donné (didOpen complet). */
-    private fun open(
+    private fun ouvrir(
         espace: Espace,
         uri: String,
         text: String,
@@ -557,10 +557,10 @@ class XmlLanguageServerTest {
         espace.serveur.initialize(InitializeParams()).join()
         val texte1 = "<Button android:id=\"@+id/valider\"/>"
         val uri1 = "file:///res/layout/form.xml"
-        open(espace, uri1, texte1)
+        ouvrir(espace, uri1, texte1)
         val texte2 = "<Button android:id=\"@id/valider\"/>"
         val uri2 = "file:///res/layout/confirm.xml"
-        open(espace, uri2, texte2)
+        ouvrir(espace, uri2, texte2)
 
         val position = org.eclipse.lsp4j.Position(0, texte1.indexOf("@+id/valider") + "@+id/".length)
         // prepareRename : plage du nom + placeholder.
@@ -602,7 +602,7 @@ class XmlLanguageServerTest {
         val espace = espaceAvecEspion()
         espace.serveur.initialize(InitializeParams()).join()
         val uri = "file:///res/layout/main.xml"
-        open(espace, uri, "<TextView android:text=\"pas une reference\"/>")
+        ouvrir(espace, uri, "<TextView android:text=\"pas une reference\"/>")
         val erreur =
             org.junit.jupiter.api.assertThrows<java.util.concurrent.CompletionException> {
                 espace.serveur.textDocumentService
@@ -629,7 +629,7 @@ class XmlLanguageServerTest {
         espace.serveur.initialize(InitializeParams()).join()
         val uri = "file:///res/values/strings.xml"
         val desordonne = "<resources>\n<string name=\"a\">Bonjour</string>\n</resources>\n"
-        open(espace, uri, desordonne)
+        ouvrir(espace, uri, desordonne)
         val edits =
             espace.serveur.textDocumentService
                 .formatting(

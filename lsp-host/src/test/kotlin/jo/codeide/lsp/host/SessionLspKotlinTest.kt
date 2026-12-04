@@ -431,7 +431,7 @@ class SessionLspKotlinTest {
         /** Previews rendues par previews(uri) (test de passe-plat C1). */
         public var previewsRendues: Map<String, List<PreviewKotlin>> = emptyMap()
 
-        override fun open(
+        override fun ouvrir(
             uri: String,
             text: CharSequence,
         ) {

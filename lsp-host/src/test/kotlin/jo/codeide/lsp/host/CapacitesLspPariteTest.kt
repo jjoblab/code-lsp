@@ -1,7 +1,7 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.java.EnvironnementCompilation
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
+import jo.codeide.lsp.java.CompilationEnvironment
+import jo.codeide.lsp.java.protocole.JavaLanguageServer
 import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.lspxml.api.SessionLangageXml
 import org.eclipse.lsp4j.InitializeParams
@@ -53,7 +53,7 @@ import java.util.concurrent.TimeUnit
 class CapacitesLspPariteTest {
     @Test
     fun `java - table = capacites reelles du serveur`() {
-        val serveur = ServeurLangageJava(EnvironnementCompilation()) {}
+        val serveur = JavaLanguageServer(CompilationEnvironment()) {}
         val capabilities = capaciteReelles(serveur)
         assertEquals(
             CapacitesAnnoncees.capabilities(LangageLsp.JAVA) - CapaciteLsp.DIAGNOSTICS,
@@ -91,7 +91,7 @@ class CapacitesLspPariteTest {
 
     @Test
     fun `java - table COMPLETE des capacites annoncees (L0)`() {
-        val serveur = ServeurLangageJava(EnvironnementCompilation()) {}
+        val serveur = JavaLanguageServer(CompilationEnvironment()) {}
         val result = serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_JAVA,
@@ -153,7 +153,7 @@ class CapacitesLspPariteTest {
     private fun tableComplete(capabilities: ServerCapabilities): Map<String, String> =
         LinkedHashMap<String, String>().apply {
             for (extraction in EXTRACTEURS) {
-                extraction(capabilities)?.let { (key, value) -> put(key, value) }
+                extraction(capabilities)?.let { (cle, value) -> put(cle, value) }
             }
         }
 

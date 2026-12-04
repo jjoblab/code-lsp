@@ -97,7 +97,7 @@ class SurveillantFichiersHoteTest {
         File(projet, "src/Moteur.kt").apply { writeText("class Moteur\n") }
         File(projet, "src/build.gradle.kts").apply { writeText("plugins {}\n") }
         File(projet, "src/activity_main.xml").apply { writeText("<LinearLayout />\n") }
-        val names =
+        val noms =
             surveillant()
                 .instantane()
                 .keys
@@ -105,7 +105,7 @@ class SurveillantFichiersHoteTest {
                 .sorted()
         assertEquals(
             listOf("Moteur.kt", "Reel.java", "activity_main.xml", "build.gradle.kts"),
-            names,
+            noms,
         )
     }
 

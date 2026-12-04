@@ -6,7 +6,7 @@ import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SessionLspXml
 import jo.codeide.lsp.host.SondesIndexPack
 import jo.codeide.lsp.host.XmlLanguageServer
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
+import jo.codeide.lsp.java.protocole.JavaLanguageServer
 import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
@@ -254,7 +254,7 @@ class ExperienceU2ViewsE2ETest {
         // ── Le MÊME espion pour les trois serveurs (comme l'éditeur) ──
         val espion = EspionClient()
 
-        val serveurJava = sessionJava.serveur() as ServeurLangageJava
+        val serveurJava = sessionJava.serveur() as JavaLanguageServer
         serveurJava.connect(espion)
         serveurJava.initialize(InitializeParams()).join()
         // Le protocole LSP EXIGE la notification initialized APRÈS la
@@ -302,7 +302,7 @@ class ExperienceU2ViewsE2ETest {
         runBlocking {
             withTimeout(300_000) {
                 facadeXml.etatIndexation.first {
-                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIEL
+                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIAL
                 }
             }
         }
@@ -475,7 +475,7 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderHovers(
-        serveurJava: ServeurLangageJava,
+        serveurJava: JavaLanguageServer,
         serveurKotlin: ServerLanguageKotlin,
         contenus: Map<File, String>,
         sources: File,
@@ -558,7 +558,7 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderCompletions(
-        serveurs: Triple<ServeurLangageJava, ServerLanguageKotlin, XmlLanguageServer>,
+        serveurs: Triple<JavaLanguageServer, ServerLanguageKotlin, XmlLanguageServer>,
         contenus: Map<File, String>,
         sources: File,
         projet: File,

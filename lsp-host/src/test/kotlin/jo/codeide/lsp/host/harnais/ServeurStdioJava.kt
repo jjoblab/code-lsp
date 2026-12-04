@@ -1,7 +1,7 @@
 package jo.codeide.lsp.host.harnais
 
 import jo.codeide.lsp.host.SessionLsp
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
+import jo.codeide.lsp.java.protocole.JavaLanguageServer
 import jo.codeide.tooling.protocol.ClasspathResult
 import kotlinx.serialization.json.Json
 import org.eclipse.lsp4j.InitializeParams
@@ -59,7 +59,7 @@ public object ServeurStdioJava {
      * la notification custom vit ICI.
      */
     private class ServeurHarnaisJava(
-        private val reel: ServeurLangageJava,
+        private val reel: JavaLanguageServer,
         private val nourrir: (String) -> Unit,
     ) : LanguageServer {
         override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> = reel.initialize(params)
@@ -114,7 +114,7 @@ public object ServeurStdioJava {
         // Le type statique est LanguageServer (façade publique) — la
         // fabrique de production retourne TOUJOURS le serveur du moteur
         // neuf (régime vivant, bascule §3.2.2).
-        val reel = session.serveur() as ServeurLangageJava
+        val reel = session.serveur() as JavaLanguageServer
         val serveur =
             ServeurHarnaisJava(reel) { chemin ->
                 val brut = json.decodeFromString(ClasspathResult.serializer(), File(chemin).readText())

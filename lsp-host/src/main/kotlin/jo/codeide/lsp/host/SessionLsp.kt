@@ -3,8 +3,8 @@ package jo.codeide.lsp.host
 import jo.codeeditor.lsp.LanguageServerDefinition
 import jo.codeeditor.lsp.connection.InProcessStreamConnectionProvider
 import jo.codeeditor.lsp.connection.StreamConnectionProvider
-import jo.codeide.lsp.java.EnvironnementCompilation
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
+import jo.codeide.lsp.java.CompilationEnvironment
+import jo.codeide.lsp.java.protocole.JavaLanguageServer
 import jo.codeide.lsp.model.AssociationFichier
 import jo.codeide.lsp.model.DepotModeleLsp
 import jo.codeide.lsp.model.LecteurStatistiquesFichier
@@ -115,7 +115,7 @@ public class SessionLsp(
      * le serveur (`ServeurLangageJava`) y vit SANS jamais le libérer,
      * la session le détient et le dispose à [close].
      */
-    private val environnement = EnvironnementCompilation(jdkHome = jdkHome)
+    private val environment = CompilationEnvironment(jdkHome = jdkHome)
 
     /** Dépôt du modèle LSP (instantanés publiés à chaque sync). */
     private val depot = DepotModeleLsp()
@@ -123,7 +123,7 @@ public class SessionLsp(
     /** Orchestrateur modèle/index/moteurs. */
     private val orchestrateur =
         OrchestrateurLsp(
-            environnement = environnement,
+            environment = environment,
             depot = depot,
             stockage = stockageIndex,
             scope = scope,
@@ -152,7 +152,7 @@ public class SessionLsp(
      * s'inscrit ici et se retire lui-même à son shutdown/exit (rappel
      * aLArret — aucun serveur mort ne reçoit d'événements de fichiers).
      */
-    private val serveursJava = java.util.concurrent.CopyOnWriteArrayList<ServeurLangageJava>()
+    private val serveursJava = java.util.concurrent.CopyOnWriteArrayList<JavaLanguageServer>()
 
     /**
      * Destinataires EXTERNES des événements de fichiers (lot L1 du plan
@@ -184,7 +184,7 @@ public class SessionLsp(
         // l'association — il n'était branché NULLE PART. Le moteur neuf
         // pose le routeur par PROPRIÉTÉ VAR (relue à chaque requête — même
         // contrat fiche 047).
-        environnement.routeurFichierModule = { chemin ->
+        environment.routeurFichierModule = { chemin ->
             depot.instantane.value
                 ?.let { projet -> AssociationFichier.associer(projet, chemin)?.nom }
         }
@@ -195,7 +195,7 @@ public class SessionLsp(
         // garde d'existence du remplacement — un SDK non installé laisse le
         // moteur en repli SANS erreur ici).
         if (androidJar != null && androidJar.isFile) {
-            environnement.remplacerContexteModule(
+            environment.replaceContextModule(
                 null,
                 emptyList(),
                 listOf(androidJar.toPath()),
@@ -465,9 +465,9 @@ public class SessionLsp(
         // `ServeurLangageJava(environnement) { rappel }` — UNE session par
         // projet, moteur résolu PAR REQUÊTE (routeur fiche 047), contextes
         // remplacés À CHAUD par les syncs (replaceAll fiche 034).
-        var inscrit: ServeurLangageJava? = null
+        var inscrit: JavaLanguageServer? = null
         val serveur =
-            ServeurLangageJava(environnement) {
+            JavaLanguageServer(environment) {
                 inscrit?.let { vivant -> serveursJava.remove(vivant) }
             }
         inscrit = serveur
@@ -514,7 +514,7 @@ public class SessionLsp(
         }
         attendreArretCoroutines()
         try {
-            environnement.dispose()
+            environment.dispose()
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "dispose de l'environnement échoué", t)
         }
@@ -628,16 +628,16 @@ public class SessionLsp(
         when (phase) {
             jo.codeide.lsp.index.PhaseIndex.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
             jo.codeide.lsp.index.PhaseIndex.PRET -> PhaseIndexation.PRET
-            jo.codeide.lsp.index.PhaseIndex.PARTIEL -> PhaseIndexation.PARTIEL
-            jo.codeide.lsp.index.PhaseIndex.ERREUR -> PhaseIndexation.ERREUR
+            jo.codeide.lsp.index.PhaseIndex.PARTIAL -> PhaseIndexation.PARTIAL
+            jo.codeide.lsp.index.PhaseIndex.ERROR -> PhaseIndexation.ERROR
         }
 
     private fun traduirePhaseDetaillee(phase: jo.codeide.lsp.index.PhaseDetailleeIndex): PhaseDetailleeIndexation =
         when (phase) {
             jo.codeide.lsp.index.PhaseDetailleeIndex.INITIAL -> PhaseDetailleeIndexation.INITIAL
-            jo.codeide.lsp.index.PhaseDetailleeIndex.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
+            jo.codeide.lsp.index.PhaseDetailleeIndex.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
             jo.codeide.lsp.index.PhaseDetailleeIndex.SOURCES -> PhaseDetailleeIndexation.SOURCES
-            jo.codeide.lsp.index.PhaseDetailleeIndex.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
+            jo.codeide.lsp.index.PhaseDetailleeIndex.NONE -> PhaseDetailleeIndexation.NONE
         }
 
     private fun traduireEntreeTravail(entree: jo.codeide.lsp.index.EntreeTravail): EntreeTravailIndexation =
@@ -648,8 +648,8 @@ public class SessionLsp(
 
     private fun traduireEtatEntree(etat: jo.codeide.lsp.index.EtatEntreeTravail): EtatEntreeTravailIndexation =
         when (etat) {
-            jo.codeide.lsp.index.EtatEntreeTravail.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
-            jo.codeide.lsp.index.EtatEntreeTravail.ACTIF -> EtatEntreeTravailIndexation.ACTIF
+            jo.codeide.lsp.index.EtatEntreeTravail.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
+            jo.codeide.lsp.index.EtatEntreeTravail.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
             jo.codeide.lsp.index.EtatEntreeTravail.TERMINE -> EtatEntreeTravailIndexation.TERMINE
             jo.codeide.lsp.index.EtatEntreeTravail.REPRIS -> EtatEntreeTravailIndexation.REPRIS
             jo.codeide.lsp.index.EtatEntreeTravail.ECARTE -> EtatEntreeTravailIndexation.ECARTE
@@ -753,10 +753,10 @@ public enum class PhaseIndexation {
     PRET,
 
     /** Partiel honnête — l'index reste un repli, jamais une autorité. */
-    PARTIEL,
+    PARTIAL,
 
     /** Erreur de construction (segments corrompus irrécupérables). */
-    ERREUR,
+    ERROR,
 }
 
 /** État d'indexation exposé à l'UI (découplé des types internes d'index).
@@ -773,7 +773,7 @@ public data class EtatIndexation(
     public val entreeCourante: String?,
     public val avertissements: List<String>,
     public val erreurs: List<String>,
-    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.AUCUNE,
+    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.NONE,
     public val listeTravail: List<EntreeTravailIndexation> = emptyList(),
     public val breakdownIndexeurs: List<BreakdownIndexeurIndexation> = emptyList(),
     public val dureesPhases: DureesPhasesIndexation? = null,

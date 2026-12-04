@@ -11,13 +11,13 @@ public enum class PhaseDetailleeIndexation {
     INITIAL,
 
     /** Indexation des bibliothèques et SDK (jars du classpath). */
-    BIBLIOTHEQUES,
+    LIBRARIES,
 
     /** Ré-analyse des fichiers sources du projet (`.java` etc.). */
     SOURCES,
 
     /** Phase inconnue ou non applicable (phase PRET/PARTIEL/ERREUR). */
-    AUCUNE,
+    NONE,
 }
 
 /**
@@ -26,10 +26,10 @@ public enum class PhaseDetailleeIndexation {
  */
 public enum class EtatEntreeTravailIndexation {
     /** En attente de traitement (pas encore commencée). */
-    EN_ATTENTE,
+    EN_WAIT,
 
     /** En cours de traitement (entrée active). */
-    ACTIF,
+    ACTIVE,
 
     /** Terminée avec succès (entrée indexée ou reprise valide). */
     TERMINE,

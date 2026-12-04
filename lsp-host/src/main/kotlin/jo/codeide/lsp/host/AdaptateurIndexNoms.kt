@@ -3,7 +3,7 @@ package jo.codeide.lsp.host
 import jo.codeide.lsp.index.Conteneur
 import jo.codeide.lsp.index.PhaseIndex
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.IndexNoms
+import jo.codeide.lsp.java.IndexNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.logging.Level
@@ -43,7 +43,7 @@ import java.util.logging.Logger
 internal class AdaptateurIndexNoms(
     private val view: VueIndex,
     scope: CoroutineScope,
-) : IndexNoms {
+) : IndexNames {
     init {
         // La collecte vit dans le scope de la session : annulée AVEC
         // lui (close) — pas de référence à retenir au-delà.
@@ -57,10 +57,10 @@ internal class AdaptateurIndexNoms(
     @Volatile
     private var pret: Boolean = false
 
-    override fun estPret(): Boolean = pret || view.etat.value.phase == PhaseIndex.PRET
+    override fun isPret(): Boolean = pret || view.etat.value.phase == PhaseIndex.PRET
 
-    override fun ajouterObservateurPret(observateur: () -> Unit) {
-        if (estPret()) {
+    override fun addObserverPret(observateur: () -> Unit) {
+        if (isPret()) {
             // Déjà prêt : notification immédiate, une fois (contrat SPI).
             observateur()
             return
@@ -71,11 +71,11 @@ internal class AdaptateurIndexNoms(
     // ReturnCount justifié (règle 8) : chaque clause de garde (vide,
     // introuvable, conteneur non-jar, levée) est une ISSUE distincte.
     @Suppress("ReturnCount")
-    override fun jarDe(fqcn: String): String? {
+    override fun jarOf(fqcn: String): String? {
         if (fqcn.isEmpty()) return null
         return try {
-            val localisation = view.localiser(fqcn) ?: return null
-            val conteneur = localisation.conteneur
+            val location = view.localiser(fqcn) ?: return null
+            val conteneur = location.conteneur
             if (conteneur is Conteneur.Jar) {
                 // Le moteur neuf consomme le CHEMIN du jar (String) — la
                 // lecture brute (LecteurZipBrut) est la sienne.

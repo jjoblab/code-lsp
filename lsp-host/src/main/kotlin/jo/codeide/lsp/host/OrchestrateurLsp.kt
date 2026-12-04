@@ -2,7 +2,7 @@ package jo.codeide.lsp.host
 
 import jo.codeide.lsp.index.ServiceIndexDisque
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.EnvironnementCompilation
+import jo.codeide.lsp.java.CompilationEnvironment
 import jo.codeide.lsp.model.ClasspathInstantane
 import jo.codeide.lsp.model.ConvertisseurModeleLsp
 import jo.codeide.lsp.model.DepotModeleLsp
@@ -65,7 +65,7 @@ import java.util.logging.Logger
  */
 @Suppress("TooManyFunctions")
 internal class OrchestrateurLsp(
-    private val environnement: EnvironnementCompilation,
+    private val environment: CompilationEnvironment,
     private val depot: DepotModeleLsp,
     private val stockage: File,
     private val scope: CoroutineScope,
@@ -240,7 +240,7 @@ internal class OrchestrateurLsp(
             view = nouvelleVue
             adaptateur = nouvelAdaptateur
             empreinteUnion = union.empreinte
-            environnement.setIndexNoms(nouvelAdaptateur)
+            environment.setIndexNames(nouvelAdaptateur)
             construction = svc.construire(nouvelleVue)
         }
     }
@@ -268,7 +268,7 @@ internal class OrchestrateurLsp(
             // Moteur neuf (bascule §3.2.2) : l'API qualifiée du lot E vit
             // sur le moteur RÉÉCRIT — chemins en Path (racines + jars),
             // niveau par module inchangé (S1-a).
-            environnement.remplacerContexteModule(
+            environment.replaceContextModule(
                 module.nom,
                 racinesSourcesDe(module, modulesParNom).map { it.toPath() },
                 jarsDe(module).map { it.toPath() },

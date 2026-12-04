@@ -151,7 +151,7 @@ class ReproductionGradleModeleE2ETest {
         facade.appliquerClasspath(result)
         attendrePhase(
             flux = facade.etatIndexation,
-            acceptable = { it == PhaseIndexation.PRET || it == PhaseIndexation.PARTIEL },
+            acceptable = { it == PhaseIndexation.PRET || it == PhaseIndexation.PARTIAL },
             description = "index Kotlin",
         )
         val serveur = facade.serveur() as ServerLanguageKotlin

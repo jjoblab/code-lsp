@@ -308,7 +308,7 @@ class SessionLspXmlTest {
 
         override val nombreDocuments: Int = 0
 
-        override fun ouvrirDocument(
+        override fun openDocument(
             uri: String,
             text: CharSequence,
         ) {
@@ -322,7 +322,7 @@ class SessionLspXmlTest {
             // Non journalisé : seules les fermetures comptent ici.
         }
 
-        override fun fermerDocument(uri: String) {
+        override fun closeDocument(uri: String) {
             // Non journalisé : seules les fermetures comptent ici.
         }
 
@@ -330,7 +330,7 @@ class SessionLspXmlTest {
             listOf(
                 DiagnosticXml(
                     code = "xml.test",
-                    severity = SeveriteXml.ERREUR,
+                    severity = SeveriteXml.ERROR,
                     message = "factice",
                     start = 0,
                     end = 1,
@@ -373,7 +373,7 @@ class SessionLspXmlTest {
     private class SessionFautive : SessionLangageXml {
         override val nombreDocuments: Int = 0
 
-        override fun ouvrirDocument(
+        override fun openDocument(
             uri: String,
             text: CharSequence,
         ) {
@@ -387,7 +387,7 @@ class SessionLspXmlTest {
             // Non sollicité : seule la poussée compte ici.
         }
 
-        override fun fermerDocument(uri: String) {
+        override fun closeDocument(uri: String) {
             // Non sollicité : seule la poussée compte ici.
         }
 
