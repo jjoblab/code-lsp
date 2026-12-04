@@ -496,10 +496,6 @@ allprojects {
                 .using(project(":kotlin"))
             substitute(module("jo.codeide.lsp.xml:jo-codeide-lsp-xml"))
                 .using(project(":xml"))
-            substitute(module("jo.codeide.lsp.model:jo-codeide-lsp-model"))
-                .using(project(":model"))
-            substitute(module("jo.codeide.lsp.index:jo-codeide-lsp-index"))
-                .using(project(":index"))
         }
     }
 }

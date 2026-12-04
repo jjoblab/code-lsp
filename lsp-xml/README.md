@@ -10,13 +10,13 @@
 > le serveur est **autonome et complet** — couche protocole LSP4J neuve
 > (`jo.lspxml.server`) + lanceur de ligne de commande
 > (`jo.lspxml.launcher`) + distribution prête à l'emploi. L'hôte Android
-> (`:host`) garde sa propre couche via cel-lsp : aucun changement pour lui.
+> l'ancien module `:host` a été RETIRÉ du dépôt le 04/12/2026 — ce serveur est autonome.
 
 ## État et version
 
 | Grandeur | Valeur | Source |
 |---|---|---|
-| Statut | **EN SERVICE** dans CodeIDE via `:host` (bascule du 13/11/2026) + **serveur autonome** depuis le 04/12/2026 | registre de publication |
+| Statut | **EN SERVICE** — serveur autonome `lspxml` (repris 13/11/2026, renommé anglais lot L3 le 04/12/2026, v0.134.20) | registre de publication |
 | Version du pack | celle du descripteur `jo/lspxml/pack/version.properties` (clé `version`, jamais codée) | ressource embarquée |
 | Tests | 259 tests repris (migration, 25 classes — 0 échec) + 23 tests neufs (11 options, 8 protocole, 4 fumée) | `./gradlew :xml:test` |
 | Distribution | `:xml:distribuer` → `build/distribution/lspxml/` + `lspxml-<version>.zip` | USAGE.md §1 |

@@ -70,10 +70,6 @@ jobs:
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # MIGRATION host/xml (13/11/2026) : le module :host (AAR Android)
-      # exige le SDK Android (compileSdk 37.2) et le dépôt frère
-      # codeide-tooling en build composite (protocole v8) — mêmes rites
-      # que le job « Build et tests » de ci.yml.
       - name: Récupérer codeide-tooling (build composite)
         run: git clone --depth 1 https://github.com/jjoblab/codeide-tooling.git ../codeide-tooling
 
@@ -126,9 +122,6 @@ jobs:
             ["jo/codeide/lsp/java/jo-codeide-lsp-java-ecj-art"]=":ecj-art:publishCompagnonEcjArtPublicationToGitHubPackagesRepository"
             ["jo/codeide/lsp/kotlin/jo-codeide-lsp-kotlin"]=":kotlin:publishMoteurPublicationToGitHubPackagesRepository"
             ["jo/codeide/lsp/xml/jo-codeide-lsp-xml"]=":xml:publishPackPublicationToGitHubPackagesRepository"
-            ["jo/codeide/lsp/host/jo-codeide-lsp-host"]=":host:publishMavenPublicationToGitHubPackagesRepository"
-            ["jo/codeide/lsp/model/jo-codeide-lsp-model"]=":model:publishSoclePublicationToGitHubPackagesRepository"
-            ["jo/codeide/lsp/index/jo-codeide-lsp-index"]=":index:publishSoclePublicationToGitHubPackagesRepository"
           )
           manquantes=""
           for chemin in "${!TACHES[@]}"; do

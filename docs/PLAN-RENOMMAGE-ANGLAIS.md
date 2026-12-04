@@ -42,7 +42,7 @@
 | **L1** | `lsp-java` (6 source sets : main, test, bancStubs, bench, piloteOracle, formatBanc) + 45 fichiers `lsp-host` + docs/scripts | 482 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : 862 tests verts/0 échec, 3 reliquats (faux positifs anglais), fumée dist verte |
 | L2 | `lsp-kotlin` (main/test/bench — vendor INTACT) + SPI + 37 fichiers `lsp-host` | 323 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite 677/677 verte, SPI renommé (KotlinLanguageEngineService), digeste re-signée |
 | L3 | `lsp-xml` (main/test) + SPI + 20 fichiers `lsp-host` | 106 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite verte, SPI renommé (XmlLanguageEngine), paquet jo.lspxml.resources couvert (filtre corpus affiné) |
-| L4 | `socle/index`, `socle/model`, `socle/testing`, `socle/ecj-art` | ~— | planifié (dernier : le socle est le plus consommé) |
+| L4 | `socle/index`, `socle/model`, `socle/testing`, `socle/ecj-art` | — | **CLOS PAR RETRAIT (04/12/2026)** : index/model/testing retirés du dépôt (intégration applicative — l'hôte CodeIDE sera réécrit autour des serveurs autonomes) ; `:ecj-art` gardé NON RENOMMÉ (shims câblés au jar ECJ patché : directives + noms de classes sur trois surfaces — risque > bénéfice) |
 | L5 | option : déplacer `socle/ecj-art` sous `lsp-java/compagnons/ecj-art` (cosmétique — le chemin `:ecj-art` ne change PAS ; la question propriétaire « vendoring ecj » est tranchée : le compagnon PATCHÉ reste produit au build et embarqué dans `lib/` de la dist — vendor un binaire de 2,5 Mo ferait perdre la reproductibilité documentée du patch ASM) | — | option consignée |
 
 Ordre L1→L4 choisi : lsp-java d'abord (demande propriétaire), puis les

@@ -333,7 +333,7 @@ Extrait of réponse (seule la capability maison est tronquée ici, voir §8) :
 
 ### 4.5 Le régime live — intégration hôte (multi-modules à chaud)
 
-Pour l'intégration CodeIDE (`:lsp:host`, docs/`INTEGRATION-CODEIDE.md`
+Pour l'intégration applicative HISTORIQUE (l'ancien `:lsp:host`, retiré du dépôt le 04/12/2026 ; docs/`INTEGRATION-CODEIDE.md`
 §3.3 option B), le server se built sur un **environment live**
 possédé par l'HÔTE au lieu of la fabrique figée :
 

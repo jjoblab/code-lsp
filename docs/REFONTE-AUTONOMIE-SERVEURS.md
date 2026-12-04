@@ -119,6 +119,21 @@ cette conversation en fait foi) :
 
 ## 7. Journal du chantier
 
+- **04/12/2026 (fin de journée — le dépôt devient 100 % moteurs)** —
+  retrait des modules d'intégration applicative : `lsp-host` (AAR
+  orchestrateur), `socle/index` (index CIDX du classpath fusion —
+  choix d'hôte, les moteurs n'en dépendent pas : vérifié, aucune
+  dépendance `project(…)` ni import croisé), `socle/model` (protocole
+  tooling v8), `socle/testing` (harnais d'intégration), sources
+  `lsp-kotlin/spike` (l'outillage scan ART reste, utilisé par la CI).
+  Le composite build `codeide-tooling` et le job CI « Gates Android »
+  disparaissent avec eux ; le lot L4 est clos par ce retrait (tentative
+  de renommage d'`:ecj-art` abandonnée : la liste de shims est câblée
+  aux directives et au jar ECJ patché — trois surfaces couplées, risque
+  > bénéfice). README racine et README/USAGE des moteurs réécrits en
+  conséquence : trois serveurs autonomes, intégration = affaire du
+  consommateur. Suites java/kotlin/xml/ecj-art vertes après retrait.
+
 - **04/12/2026 (lots L2 + L3 du plan de renommage)** — lsp-kotlin (323
   fichiers : pivots KotlinLanguageEngineService/ KotlinLanguageEngineCore/
   KotlinLanguageSession, paquets plis→folds et protocole→protocol, bancs
