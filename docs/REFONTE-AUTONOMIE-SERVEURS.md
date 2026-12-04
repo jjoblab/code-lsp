@@ -120,13 +120,19 @@ cette conversation en fait foi) :
 - **04/12/2026** — exploration (USAGE/ADR/build des trois serveurs + hôte ;
   constat §1) ; branche `refonte/autonomie-serveurs` créée ; lspjava :
   lanceur + distribution + 15 tests (12 analyse + 3 fumée, 0 échec) ;
-  lspkotlin : idem + `versionDuPack()` public (commit `d53cd99`) ;
-  `--version` vérifié sur les DEUX jars déployés (`lspjava 1.15.0`,
-  `lspkotlin 1.15.0` en tête de branche) ; suites locales :
-  `:java:test :index:test :model:test :ecj-art:test :testing:test :xml:test`
-  VERTES, `:kotlin:test` en cours au moment de l'écriture (constat
-  consigné au push) ; documentations USAGE/README/CHANGELOG des deux LSP
-  + ADR 0033/0137 + le présent chantier ; publication par release (§4).
+  lspkotlin : idem + `versionDuPack()` public ; refactor jarLanceur en
+  contenu exact de l'artefact (zipTree) ; documentations USAGE/README/
+  CHANGELOG des deux LSP + ADR 0033/0137 + le présent chantier ;
+  publication par release (§4) ; version **1.16.0** (distributions
+  re-construites et vérifiées : « lspjava 1.16.0 », « lspkotlin 1.16.0 »,
+  lanceurs 30/30 verts).
+- **Validation locale au 04/12** — `:java:test :index:test :model:test
+  :ecj-art:test :testing:test :xml:test` VERTES ; `:kotlin:test` VERTE
+  après re-signature de la baseline de parité (commit dédié, diff relu :
+  9 ajouts / 1 retrait, aucune dérive de grammaire — le test « tout le
+  dépôt se parse sans marqueur d'erreur » restait vert avant). `:host`
+  NON vérifié localement (exige SDK Android + dépôt frère codeide-tooling
+  — la CI reste l'arbitre, aucun fichier de :host n'est touché).
 - **Piège constaté (bac à sable)** : le démon COMPILATEUR Kotlin ignore
   `org.gradle.jvmargs` (JVM distincte) — en locale non UTF-8, le nom
   `Fiche052PliageFaçadeTest.kt` part mordu (`\u00E7` litéral) et

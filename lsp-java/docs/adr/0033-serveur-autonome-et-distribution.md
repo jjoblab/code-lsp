@@ -16,7 +16,7 @@ lsp4j — avec trois subtilités mesurées sans lesquelles le serveur se
 comporte mal en production : `setStandaloneMode(true)` (sinon `exit` ne
 tue pas le processus, fiche 055), l'enregistrement du sérialiseur
 `CapacitesServeur.serialisateurCapacites()` (sinon la capability maison
-`x-codeide.completionRanking` disparaît du fil, §4.3), le branchement
+`x-codeide.completionRanking` disparaît du fil, USAGE §4.4), le branchement
 client + la boucle d'écoute. USAGE.md §4 d'alors le disait : « le serveur
 n'impose pas de binaire autonome » — chaque intégrateur réécrivait ce
 montage.
