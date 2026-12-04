@@ -214,7 +214,7 @@ internal object SocleConsistency {
         val jars: List<Path>,
     ) {
         /** Les fichiers du NOYAU DUR (sources écrites à la main), tri déterministe. */
-        val filesNoyau: List<Path> by lazy { roots.flatMap { SocleConsistency.listerJava(it) } }
+        val filesCore: List<Path> by lazy { roots.flatMap { SocleConsistency.listerJava(it) } }
 
         /** Les fichiers GÉNÉRÉS par le build (R, BuildConfig, binding…), tri déterministe. */
         val filesGenerated: List<Path> by lazy { rootsGenerated.flatMap { SocleConsistency.listerJava(it) } }

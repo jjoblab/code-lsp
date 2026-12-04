@@ -222,7 +222,7 @@ class ComplementCatalogTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `all refusal honnetes of l addition portent leur pattern (oracle)`() {
+    fun `all refusal honnetes of l addition portent their pattern (oracle)`() {
         // SURCHARGE : deux méthodes du même sélecteur — étendre le candidat
         // le plus proche serait le choix d'ecj, pas celui de l'utilisateur.
         val overload = """
@@ -388,7 +388,7 @@ class ComplementCatalogTest {
     }
 
     @Test
-    fun `all refusal honnetes of move portent leur pattern (oracle)`() {
+    fun `all refusal honnetes of move portent their pattern (oracle)`() {
         // VARARGS : l'échange toucherait le paramètre étalé (toujours dernier).
         val varargs = """
             package demo;

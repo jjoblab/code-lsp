@@ -180,7 +180,7 @@ class P1EquivalencePathsTest {
             var compares = 0
             var nonMuables = 0
             try {
-                for (file in project.filesNoyau.take(10)) {
+                for (file in project.filesCore.take(10)) {
                     val source = Files.readString(file)
                     val insertion = SocleConsistency.insertionFirstBody(source)
                     if (insertion < 0) {

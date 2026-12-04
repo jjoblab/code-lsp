@@ -66,7 +66,7 @@ public data class ContextCompletion(
     public val typeAttendu: TypeBinding? = null,
     public val unionAttendus: List<TypeBinding> = emptyList(),
     public val typedef: TypeAttendu.TypedefAttendu? = null,
-    public val typeRessource: String? = null,
+    public val typeResource: String? = null,
     public val typeEnglobant: org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding? = null,
     public val importsFqcn: List<String> = emptyList(),
     public val importsStaticFqcn: List<String> = emptyList(),

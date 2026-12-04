@@ -143,7 +143,7 @@ class UsagesQueryExecutorTest {
 
     /** references_homonymes_departages — la clé (propriétaire + arité) départage les homonymes. */
     @Test
-    fun referencesHomonymesDepartages() {
+    fun referencesHomonymesTiebreaks() {
         val source = text("Autre.java")
         // L'invocation de Calc.ajouter(int, int) — l'HOMONYME Autre.ajouter(int)
         // (même sélecteur, propriétaire et arité différents) ne doit PAS fuiter.

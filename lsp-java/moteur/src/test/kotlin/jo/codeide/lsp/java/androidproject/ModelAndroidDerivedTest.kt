@@ -89,7 +89,7 @@ class ModelAndroidDerivedTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `the derivateur lit the contract complet of module mini`() {
+    fun `the differentiator lit the contract complet of module mini`() {
         val contract = ModelAndroidDerived.derive(listOf(MINI))
 
         assertNotNull(contract, "mini est un module Android (plugin + manifest + res/)")
@@ -112,7 +112,7 @@ class ModelAndroidDerivedTest {
     }
 
     @Test
-    fun `the derivateur rend null on un module non android`() {
+    fun `the differentiator rend null on un module non android`() {
         val directory = Files.createTempDirectory("derive-non-android")
         try {
             Files.createDirectories(directory.resolve("src/main/java"))
@@ -123,7 +123,7 @@ class ModelAndroidDerivedTest {
     }
 
     @Test
-    fun `the derivateur lit the bench real monip - dataBinding and viewBinding all two actifs`() {
+    fun `the differentiator lit the bench real monip - dataBinding and viewBinding all two actifs`() {
         org.junit.jupiter.api.Assumptions.assumeTrue(MONIP_PRESENT, "banc projet-android absent du checkout")
         val contract = ModelAndroidDerived.derive(listOf(MONIP))
 
@@ -142,9 +142,9 @@ class ModelAndroidDerivedTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `the repository enumere all ressources per type - regles aapt`() {
+    fun `the repository enumere all resources per type - regles aapt`() {
         val contract = ModelAndroidDerived.derive(listOf(MINI))!!
-        val repository = RepositoryRessources(contract.directoriesRes)
+        val repository = RepositoryResources(contract.directoriesRes)
 
         assertEquals(setOf("ecran_donnees", "ecran_principal"), repository.names("layout"))
         assertEquals(
@@ -171,7 +171,7 @@ class ModelAndroidDerivedTest {
     @Test
     fun `the repository extracted all metadonnees of binding - types variables and view per configuration`() {
         val contract = ModelAndroidDerived.derive(listOf(MINI))!!
-        val repository = RepositoryRessources(contract.directoriesRes)
+        val repository = RepositoryResources(contract.directoriesRes)
         val binding = repository.binding("ecran_principal")
 
         assertNotNull(binding)
@@ -188,7 +188,7 @@ class ModelAndroidDerivedTest {
     @Test
     fun `the repository vise all targets exactes - offsets some declarations`() {
         val contract = ModelAndroidDerived.derive(listOf(MINI))!!
-        val repository = RepositoryRessources(contract.directoriesRes)
+        val repository = RepositoryResources(contract.directoriesRes)
 
         val (fileLayout, offsetLayout) = repository.target("layout", "ecran_principal")!!
         assertTrue(fileLayout.endsWith("res/layout/ecran_principal.xml"), "le PRINCIPAL d'abord")
@@ -215,7 +215,7 @@ class ModelAndroidDerivedTest {
             val res = Files.createDirectories(directory.resolve("res/layout"))
             val layout = res.resolve("ecran.xml")
             Files.writeString(layout, "<LinearLayout><TextView android:id=\"@+id/a\"/></LinearLayout>")
-            val repository = RepositoryRessources(listOf(res))
+            val repository = RepositoryResources(listOf(res))
             assertEquals(setOf("a"), repository.names("id"))
 
             // didChange : l'id a change de nom.
@@ -236,7 +236,7 @@ class ModelAndroidDerivedTest {
     fun `the repository of bench monip equivoque the R generated of bench - zero deviation`() {
         org.junit.jupiter.api.Assumptions.assumeTrue(MONIP_PRESENT, "banc projet-android absent du checkout")
         val contract = ModelAndroidDerived.derive(listOf(MONIP))!!
-        val repository = RepositoryRessources(contract.directoriesRes)
+        val repository = RepositoryResources(contract.directoriesRes)
 
         // Oracle : lsp-java/bancs/projet-android-genere/com/example/monip/R.java —
         // le simulacre commis de la sortie AGP (layout + id, uniquement).

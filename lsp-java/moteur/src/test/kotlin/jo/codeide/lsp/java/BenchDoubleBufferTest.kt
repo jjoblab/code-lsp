@@ -134,8 +134,8 @@ class BenchDoubleBufferTest {
         val passees = AtomicInteger(0)
         val started = CountDownLatch(1)
         val releaseCoupee = CountDownLatch(1)
-        val executeur = java.util.concurrent.Executors.newSingleThreadExecutor()
-        val future = executeur.submit<Int> {
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val future = executor.submit<Int> {
             environment.computeFresh(path) { m ->
                 val numero = passees.incrementAndGet()
                 if (numero == 1) {
@@ -150,7 +150,7 @@ class BenchDoubleBufferTest {
         assertTrue(environment.attendreReconstructions(), "swap pendant la requête coupée")
         releaseCoupee.countDown()
         val errorsLivrees = future.get(20, TimeUnit.SECONDS)
-        executeur.shutdown()
+        executor.shutdown()
 
         val ratioP50 = if (nominalP50 == 0L) "n/a" else "%.2f".format(windowP50.toDouble() / nominalP50)
         val ratioP95 = if (nominalP95 == 0L) "n/a" else "%.2f".format(windowP95.toDouble() / nominalP95)

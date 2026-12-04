@@ -28,13 +28,13 @@ class ClassesLegereAndroidTest {
 
     private companion object {
         val MINI: Path = Path.of("src/test/resources/projetandroid/mini/app/src/main/java")
-        val RESSOURCES: Path = Path.of("src/test/resources/projetandroid/mini/app/src/main/res")
+        val RESOURCES: Path = Path.of("src/test/resources/projetandroid/mini/app/src/main/res")
     }
 
     /** Le contrat mini dérivé + référentiel + fabrique. */
     private fun fabriqueMini(): ClassesLegereAndroid {
         val contract = ModelAndroidDerived.derive(listOf(MINI))!!
-        return ClassesLegereAndroid(contract, RepositoryRessources(contract.directoriesRes))
+        return ClassesLegereAndroid(contract, RepositoryResources(contract.directoriesRes))
     }
 
     // ------------------------------------------------------------------ //
@@ -159,7 +159,7 @@ class ClassesLegereAndroidTest {
             )
             val contract = ContractAndroidEngine(
                 namespace = "com.exemple.mini",
-                directoriesRes = listOf(RESSOURCES),
+                directoriesRes = listOf(RESOURCES),
                 buildConfig = true,
             )
             val engine = JavaEngine(listOf(directory), emptyList(), null, "17", null, null, contract)
@@ -177,8 +177,8 @@ class ClassesLegereAndroidTest {
 
     @Test
     fun `l registry offer R en completion and the pkg namespace is un pkg`() {
-        val contract = ContractAndroidEngine(namespace = "com.exemple.mini", directoriesRes = listOf(RESSOURCES), buildConfig = true)
-        val fabrique = ClassesLegereAndroid(contract, RepositoryRessources(listOf(RESSOURCES)))
+        val contract = ContractAndroidEngine(namespace = "com.exemple.mini", directoriesRes = listOf(RESOURCES), buildConfig = true)
+        val fabrique = ClassesLegereAndroid(contract, RepositoryResources(listOf(RESOURCES)))
         val engine = JavaEngine(listOf(MINI), emptyList(), null, "17", null, null, contract)
 
         val env = jo.codeide.lsp.java.classpath.EnvironmentNames(listOf(MINI), emptyList(), null, listOf(fabrique))
@@ -201,14 +201,14 @@ class ClassesLegereAndroidTest {
             val layout = res.resolve("ecran.xml")
             Files.writeString(layout, "<LinearLayout><TextView android:id=\"@+id/a\"/></LinearLayout>")
             val contract = ContractAndroidEngine(namespace = "com.exemple.mini", directoriesRes = listOf(res))
-            val fabrique = ClassesLegereAndroid(contract, RepositoryRessources(listOf(res)))
+            val fabrique = ClassesLegereAndroid(contract, RepositoryResources(listOf(res)))
             val engine = JavaEngine(listOf(MINI), emptyList(), null, "17", null, null, contract)
             assertTrue(engine.aClassesLegereAndroid())
 
-            val before = engine.generatedRessources()
+            val before = engine.generatedResources()
             Files.writeString(layout, "<LinearLayout><TextView android:id=\"@+id/b\"/></LinearLayout>")
             engine.refreshFileXml(layout)
-            assertTrue(engine.generatedRessources() > before, "la génération a crû")
+            assertTrue(engine.generatedResources() > before, "la génération a crû")
 
             // Le NOUVEAU champ est là, l'ancien a disparu — via la fabrique
             // VIVANTE DU MOTEUR (la même que la résolution).

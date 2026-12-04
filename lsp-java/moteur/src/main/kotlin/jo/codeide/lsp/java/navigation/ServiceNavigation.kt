@@ -490,8 +490,8 @@ public class ServiceNavigation(
                 val tree = runCatching { resolve(file.toString(), text) }.getOrNull() ?: continue
                 val declaration = findMethod(tree, selector, arity) ?: continue
                 val range = rangeNameMethod(declaration, text) ?: continue
-                val conteneur = fqnSuper.substringAfterLast('.').substringAfterLast('$')
-                return TargetSuper(selector, conteneur, file, range)
+                val container = fqnSuper.substringAfterLast('.').substringAfterLast('$')
+                return TargetSuper(selector, container, file, range)
             }
             current = supertypes.firstOrNull()
         }

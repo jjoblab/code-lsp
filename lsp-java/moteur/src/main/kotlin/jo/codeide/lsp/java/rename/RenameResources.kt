@@ -4,7 +4,7 @@ import jo.codeide.lsp.java.diagnostics.TextRange
 import jo.codeide.lsp.java.internal.ReadAst
 import jo.codeide.lsp.java.tools.EditText
 import jo.codeide.lsp.java.androidproject.ReaderXmlTolerant
-import jo.codeide.lsp.java.androidproject.RepositoryRessources
+import jo.codeide.lsp.java.androidproject.RepositoryResources
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
 import org.eclipse.jdt.internal.compiler.ast.QualifiedNameReference
 import org.eclipse.jdt.internal.compiler.lookup.FieldBinding
@@ -45,11 +45,11 @@ import kotlin.io.path.readText
  * @param namespace le namespace du module (`ns.R$<type>`).
  * @param dossiersRes les dossiers `res/` (balayage XML complet).
  */
-public class RenameRessources(
+public class RenameResources(
     private val roots: List<Path>,
     private val indexWords: jo.codeide.lsp.java.navigation.IndexWordsSources,
     private val resolve: (String, String) -> CompilationUnitDeclaration?,
-    private val repository: RepositoryRessources,
+    private val repository: RepositoryResources,
     private val namespace: String,
     private val directoriesRes: List<Path>,
 ) {
@@ -65,7 +65,7 @@ public class RenameRessources(
      *   le nom vit dans le nom du fichier) ; « styleable » (champ X_a) ;
      *   « inconnu » (le référentiel ne connaît pas la ressource).
      */
-    public data class TargetRessource(
+    public data class TargetResource(
         public val type: String,
         public val name: String,
         public val token: TextRange,
@@ -85,18 +85,18 @@ public class RenameRessources(
      * @param offset le caret (sur le segment `<nom>` de `R.<type>.<nom>`).
      * @return la cible, ou null (caret hors référence de ressource).
      */
-    public fun target(path: String, source: String, offset: Int): TargetRessource? {
+    public fun target(path: String, source: String, offset: Int): TargetResource? {
         val tree = runCatching { resolve(path, source) }.getOrNull() ?: return null
-        val collector = CollectorTargetRessource(source, offset, namespace)
+        val collector = CollectorTargetResource(source, offset, namespace)
         ReadAst.traverseResilient(tree, collector)
         val (type, name, token) = collector.target ?: return null
         val refusal = when {
             type == "styleable" -> "styleable"
-            repository.ressource(type, name) == null -> "inconnu"
-            isRessourceFile(type, name) -> "fichier"
+            repository.resource(type, name) == null -> "inconnu"
+            isResourceFile(type, name) -> "fichier"
             else -> null
         }
-        return TargetRessource(type, name, token, refusal)
+        return TargetResource(type, name, token, refusal)
     }
 
     // ------------------------------------------------------------------ //
@@ -161,27 +161,27 @@ public class RenameRessources(
      * @return la cible, ou null (caret hors ressource / fichier hors
      *   dossiers res du module).
      */
-    public fun targetXml(file: Path, text: String, offset: Int): TargetRessource? {
+    public fun targetXml(file: Path, text: String, offset: Int): TargetResource? {
         if (!directoriesRes.any { directory -> file.startsWith(directory) }) return null
-        val found = ressourceAuCaretXml(file, text, offset) ?: return null
+        val found = resourceAuCaretXml(file, text, offset) ?: return null
         val refusal = when {
             found.type == "styleable" -> "styleable"
-            repository.ressource(found.type, found.name) == null -> "inconnu"
-            isRessourceFile(found.type, found.name) -> "fichier"
+            repository.resource(found.type, found.name) == null -> "inconnu"
+            isResourceFile(found.type, found.name) -> "fichier"
             else -> null
         }
-        return TargetRessource(found.type, found.name, found.token, refusal)
+        return TargetResource(found.type, found.name, found.token, refusal)
     }
 
     /** Une ressource localisée dans un document XML (interne). */
-    private data class RessourceXml(
+    private data class ResourceXml(
         val type: String,
         val name: String,
         val token: TextRange,
     )
 
     /** La ressource couvrant le caret dans UN fichier XML (déclaration ou référence). */
-    private fun ressourceAuCaretXml(file: Path, text: String, offset: Int): RessourceXml? {
+    private fun resourceAuCaretXml(file: Path, text: String, offset: Int): ResourceXml? {
         val directoryParent = file.parent ?: return null
         val typeDirectory = directoryParent.fileName.toString().substringBefore('-')
         val isValues = typeDirectory == "values"
@@ -201,7 +201,7 @@ public class RenameRessources(
                         offset >= position && offset < position + name.length &&
                         position + name.length <= text.length
                     ) {
-                        return RessourceXml(typeDeclare, name, TextRange(position, position + name.length))
+                        return ResourceXml(typeDeclare, name, TextRange(position, position + name.length))
                     }
                 }
             }
@@ -214,7 +214,7 @@ public class RenameRessources(
                 if (end <= position) continue
                 for (reference in referencesInValue(text, position, end)) {
                     if (offset >= reference.range.startOffset && offset <= reference.range.endOffset) {
-                        return RessourceXml(reference.type, reference.name, reference.range)
+                        return ResourceXml(reference.type, reference.name, reference.range)
                     }
                 }
             }
@@ -273,7 +273,7 @@ public class RenameRessources(
     }
 
     /** Les collisions typées d’une cible de ressource (commun Java/XML). */
-    private fun conflictsOfTarget(target: TargetRessource, newName: String): List<ConflictRename> {
+    private fun conflictsOfTarget(target: TargetResource, newName: String): List<ConflictRename> {
         val collisions = ArrayList<ConflictRename>()
         if (!isIdentifiantValid(newName)) {
             collisions.add(
@@ -283,7 +283,7 @@ public class RenameRessources(
                 ),
             )
         }
-        if (newName != target.name && repository.ressource(target.type, newName) != null) {
+        if (newName != target.name && repository.resource(target.type, newName) != null) {
             collisions.add(
                 ConflictRename(
                     KindConflict.NAME_PRIS,
@@ -296,7 +296,7 @@ public class RenameRessources(
 
     /** La propagation COMMUNE — le CODE JAVA disque (candidats de l'index de mots, l'exclu déjà servi en overlay). */
     private fun propagerJavaDisk(
-        target: TargetRessource,
+        target: TargetResource,
         newName: String,
         exclu: Path?,
     ): Map<String, List<EditText>> {
@@ -321,7 +321,7 @@ public class RenameRessources(
 
     /** La propagation COMMUNE — les XML du module (le document courant en tampon ouvert, fait foi). */
     private fun propagerXml(
-        target: TargetRessource,
+        target: TargetResource,
         newName: String,
         pathXmlCurrent: Path?,
         textXmlCurrent: String?,
@@ -384,12 +384,12 @@ public class RenameRessources(
     // ------------------------------------------------------------------ //
 
     /** Vrai ssi le type R désigne une ressource FICHIER (le nom vit dans le nom de fichier). */
-    private fun isRessourceFile(type: String, name: String): Boolean {
+    private fun isResourceFile(type: String, name: String): Boolean {
         // Les ids et attrs vivent DANS les XML (`@+id/…`, `<attr>`) — jamais
         // un fichier ; les types values non plus (dossier `values*`).
         if (type == "id" || type == "attr" || type in TYPES_VALUES) return false
-        val ressource = repository.ressource(type, name) ?: return true
-        val directory = ressource.filePrincipal.parent?.fileName?.toString() ?: return true
+        val resource = repository.resource(type, name) ?: return true
+        val directory = resource.filePrincipal.parent?.fileName?.toString() ?: return true
         return !directory.startsWith("values")
     }
 
@@ -636,7 +636,7 @@ public class RenameRessources(
      * Le collecteur de la cible : le segment de référence qualifiée qui
      * porte le caret ET un binding de champ d'une classe `R$<type>`.
      */
-    private inner class CollectorTargetRessource(
+    private inner class CollectorTargetResource(
         private val source: String,
         private val offset: Int,
         private val namespace: String,

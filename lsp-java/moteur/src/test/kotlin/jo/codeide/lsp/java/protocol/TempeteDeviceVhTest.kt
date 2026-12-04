@@ -57,7 +57,7 @@ import org.junit.jupiter.api.TestInstance
  * « floçon documenté »).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class TempeteAppareilVhTest {
+class TempeteDeviceVhTest {
 
     /** La racine des fixtures (MANUELLE — motif Fiche026/066/054). */
     private lateinit var directory: Path

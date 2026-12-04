@@ -180,7 +180,7 @@ class P7RenameOnTest {
             var renommes = 0
             var sautes = 0
             try {
-                for (file in project.filesNoyau.take(8)) {
+                for (file in project.filesCore.take(8)) {
                     val source = Files.readString(file)
                     val target = targetPrivate(source)
                     if (target < 0) continue

@@ -233,7 +233,7 @@ class CatalogLintTest {
     """.trimIndent()
 
     @Test
-    fun `CommitPrefEdits detected l'editeur never scelle`() {
+    fun `CommitPrefEdits detected l'editor never sealed`() {
         val signals = lintOf(sourceCommit).filter { it.code == "CommitPrefEdits" }
         assertEquals(2, signals.size, "oublieuse + chainee : ${signals.map { it.message }}")
         assertEquals(Severity.WARNING, signals[0].severity)
@@ -318,7 +318,7 @@ class CatalogLintTest {
     """.trimIndent()
 
     @Test
-    fun `Recycle detected the ressource never restituee`() {
+    fun `Recycle detected the resource never restituee`() {
         val signals = lintOf(sourceRecycle).filter { it.code == "Recycle" }
         assertEquals(2, signals.size, "oublieuse + pisteVitesseOubliee : ${signals.map { it.message }}")
         assertEquals(Severity.WARNING, signals[0].severity)

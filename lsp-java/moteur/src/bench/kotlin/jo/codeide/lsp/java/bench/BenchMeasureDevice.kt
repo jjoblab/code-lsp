@@ -23,7 +23,7 @@
 // gabarit vient d'une mesure exécutée, jamais d'une estimation.
 //
 // Usage (assemblé par lsp-java/scripts/kit-mesure.sh — jamais à la main) :
-//   java -Xmx2g -cp <kit> jo.codeide.lsp.java.banc.BancMesureAppareilKt [android.jar]
+//   java -Xmx2g -cp <kit> jo.codeide.lsp.java.bench.BancMesureAppareilKt [android.jar]
 // Le jar de plateforme est OPTIONNEL : absent, la plateforme vient du jrt
 // du runtime (même corpus que le kit de bascule ; présent, la passe est
 // plus représentative d'un projet Android réel).

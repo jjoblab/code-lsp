@@ -180,7 +180,7 @@ class Fiche020BindingCompletionTest {
     }
 
     @org.junit.jupiter.api.Test
-    fun frozenSurvitAuRetrecissementOfList() {
+    fun frozenSurvitAuShrinkingOfList() {
         // Régression découverte PAR la fiche 020 : sur une même clé de gel
         // (document + genre + récepteur), l'affinement du préfixe rétrécit
         // la liste SOUS la taille de la tête gelée — le comblement des

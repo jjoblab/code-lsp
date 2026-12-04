@@ -18,7 +18,7 @@ import jo.codeide.lsp.java.navigation.KindTarget
  * cibles exactes » — chaque cas ci-dessous vérifie le FICHIER visé ET que
  * la plage couvre EXACTEMENT le nom de la ressource dans le XML.
  */
-class NavigationRessourcesTest {
+class NavigationResourcesTest {
 
     private companion object {
         val MINI: Path = Path.of("src/test/resources/projetandroid/mini/app/src/main/java")

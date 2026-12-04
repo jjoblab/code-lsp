@@ -36,7 +36,7 @@ class EquivalenceBindingTest {
     fun `activitymainbinding light equivaut au generated on all fields and methods`() {
         assumeTrue(MONIP != null, "banc projet-android absent du checkout")
         val contract = ModelAndroidDerived.derive(listOf(MONIP!!))!!
-        val fabrique = ClassesLegereAndroid(contract, RepositoryRessources(contract.directoriesRes), resolvability = { _ -> true })
+        val fabrique = ClassesLegereAndroid(contract, RepositoryResources(contract.directoriesRes), resolvability = { _ -> true })
 
         val bytes = fabrique.bytesFor("com.example.monip.databinding.ActivityMainBinding")!!
         val reader = ClassFileReader.read(bytes, "com/example/monip/databinding/ActivityMainBinding.class")

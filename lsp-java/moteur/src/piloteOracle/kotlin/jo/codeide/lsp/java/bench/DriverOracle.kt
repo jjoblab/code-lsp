@@ -15,7 +15,7 @@
 //
 // Usage (invoqué par BancPariteCroise, jamais à la main) :
 //   java -cp <jar-vendored:lsp4j:gson:classes-pilote:kotlin-stdlib> \
-//       jo.codeide.lsp.java.banc.DriverOracleKt \
+//       jo.codeide.lsp.java.bench.DriverOracleKt \
 //       <corpus.json> <resultats.json> <racine-sources>
 package jo.codeide.lsp.java.bench
 

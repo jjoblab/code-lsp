@@ -173,7 +173,7 @@ class MemoryBudgetsBytesTest {
     // --------------------------------------------------------------- //
 
     @Test
-    fun `the pressure RUNNING released the parse sole and the engine reste utilisable`(@TempDir tmp: Path) {
+    fun `the pressure RUNNING released the parse sole and the engine reste usable`(@TempDir tmp: Path) {
         val root = Files.createDirectories(tmp.resolve("demo"))
         root.resolve("A.java").writeText("package demo;\npublic class A { public int unChamp = 1; }\n")
         val engine = jo.codeide.lsp.java.JavaEngine(roots = listOf(tmp))
@@ -226,7 +226,7 @@ class MemoryBudgetsBytesTest {
     }
 
     @Test
-    fun `the pressure COMPLETE released integralement and the engine survit`(@TempDir tmp: Path) {
+    fun `the pressure COMPLETE released entirely and the engine survit`(@TempDir tmp: Path) {
         val root = Files.createDirectories(tmp.resolve("demo"))
         root.resolve("A.java").writeText("package demo;\npublic class A { public int unChamp = 1; }\n")
         val engine = jo.codeide.lsp.java.JavaEngine(roots = listOf(tmp))

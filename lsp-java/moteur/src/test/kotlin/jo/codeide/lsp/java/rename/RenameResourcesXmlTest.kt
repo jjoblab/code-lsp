@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
  *  - le service `ServiceRenommage` sert prepareRename/rename XML sous
  *    la forme NÉGOCIÉE (changes ou documentChanges versionnée).
  */
-class RenameRessourcesXmlTest {
+class RenameResourcesXmlTest {
 
     /** Une racine de module Android minimal : sources + res/. */
     private data class Module(val root: Path)
@@ -62,7 +62,7 @@ class RenameRessourcesXmlTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `the reference string in un layout identifie the ressource au caret`() {
+    fun `the reference string in un layout identifie the resource au caret`() {
         val layout = """
             <LinearLayout>
                 <TextView android:text="@string/bonjour"/>
@@ -93,7 +93,7 @@ class RenameRessourcesXmlTest {
         val pathLayout = module.root.resolve("res/layout/activity.xml").toString()
         val offset = layout.indexOf("bonjour")
 
-        val target = engine.targetRessourceXmlA(pathLayout, layout, offset)
+        val target = engine.targetResourceXmlA(pathLayout, layout, offset)
         assertNotNull(target, "@string/bonjour au caret EST une ressource")
         assertEquals("string", target!!.type)
         assertEquals("bonjour", target.name)
@@ -101,13 +101,13 @@ class RenameRessourcesXmlTest {
         assertEquals("bonjour", layout.substring(target.token.startOffset, target.token.endOffset), "le jeton couvre exactement le segment nom")
 
         // Une position hors référence n'est PAS une ressource.
-        assertNull(engine.targetRessourceXmlA(pathLayout, layout, layout.indexOf("LinearLayout")), "hors référence : null")
+        assertNull(engine.targetResourceXmlA(pathLayout, layout, layout.indexOf("LinearLayout")), "hors référence : null")
         // La référence VOISINE ne vole pas le caret.
-        assertEquals("au_revoir", engine.targetRessourceXmlA(pathLayout, layout, layout.indexOf("au_revoir"))!!.name)
+        assertEquals("au_revoir", engine.targetResourceXmlA(pathLayout, layout, layout.indexOf("au_revoir"))!!.name)
     }
 
     @Test
-    fun `the declaration name some values identifie the ressource au caret`() {
+    fun `the declaration name some values identifie the resource au caret`() {
         val strings = """
             <resources>
                 <string name="bonjour">Salut</string>
@@ -126,7 +126,7 @@ class RenameRessourcesXmlTest {
         )
         val engine = engineOf(module)
         val path = module.root.resolve("res/values/strings.xml").toString()
-        val target = engine.targetRessourceXmlA(path, strings, strings.indexOf("bonjour\""))
+        val target = engine.targetResourceXmlA(path, strings, strings.indexOf("bonjour\""))
         assertNotNull(target, "la déclaration name= porte la ressource")
         assertEquals("string", target!!.type)
         assertEquals("bonjour", target.name)
@@ -181,7 +181,7 @@ class RenameRessourcesXmlTest {
         val pathLayout = module.root.resolve("res/layout/activity.xml").toString()
         val offset = layoutBuffer.indexOf("bonjour")
 
-        val edits = engine.renameRessourceXml(pathLayout, layoutBuffer, offset, "salutations")
+        val edits = engine.renameResourceXml(pathLayout, layoutBuffer, offset, "salutations")
         assertTrue(edits.isNotEmpty(), "le renommage propage")
 
         // Le CODE Java.
@@ -212,7 +212,7 @@ class RenameRessourcesXmlTest {
     }
 
     @Test
-    fun `all refusal honnetes since un xml portent leur pattern`() {
+    fun `all refusal honnetes since un xml portent their pattern`() {
         val layout = """
             <LinearLayout>
                 <include layout="@layout/autre"/>
@@ -234,13 +234,13 @@ class RenameRessourcesXmlTest {
         )
         val engine = engineOf(module)
         val path = module.root.resolve("res/layout/activity.xml").toString()
-        val target = engine.targetRessourceXmlA(path, layout, layout.indexOf("autre"))
+        val target = engine.targetResourceXmlA(path, layout, layout.indexOf("autre"))
         assertNotNull(target, "la référence @layout/autre est localisée")
         assertEquals("fichier", target!!.refusal, "une ressource-fichier refuse (le nom vit dans le nom du fichier)")
 
         // Hors dossiers res du module : null.
         val outsideModule = module.root.resolve("demo").resolve("hors.xml").writeText("<x a=\"@string/bonjour\"/>")
-        assertNull(engine.targetRessourceXmlA(outsideModule.toString(), "<x a=\"@string/bonjour\"/>", 6), "un XML hors res/ n'est pas servi")
+        assertNull(engine.targetResourceXmlA(outsideModule.toString(), "<x a=\"@string/bonjour\"/>", 6), "un XML hors res/ n'est pas servi")
 
         // Une référence INCONNUE du référentiel refuse.
         val layoutUnknown = "<TextView android:text=\"@string/fantome\"/>"
@@ -249,7 +249,7 @@ class RenameRessourcesXmlTest {
             xml = mapOf("res/layout/activity.xml" to layoutUnknown),
         )
         val engineUnknown = engineOf(moduleUnknown)
-        val targetUnknown = engineUnknown.targetRessourceXmlA(
+        val targetUnknown = engineUnknown.targetResourceXmlA(
             moduleUnknown.root.resolve("res/layout/activity.xml").toString(),
             layoutUnknown,
             layoutUnknown.indexOf("fantome"),
@@ -277,13 +277,13 @@ class RenameRessourcesXmlTest {
         val path = module.root.resolve("res/layout/activity.xml").toString()
         val offset = layout.indexOf("bonjour")
 
-        val pris = engine.conflictsRessourceXml(path, layout, offset, "au_revoir")
+        val pris = engine.conflictsResourceXml(path, layout, offset, "au_revoir")
         assertTrue(pris.any { it.kind == KindConflict.NAME_PRIS }, "le nom déjà pris du même type collisionne")
 
-        val invalid = engine.conflictsRessourceXml(path, layout, offset, "9fantome")
+        val invalid = engine.conflictsResourceXml(path, layout, offset, "9fantome")
         assertTrue(invalid.any { it.kind == KindConflict.IDENTIFIANT_INVALID }, "un identifiant invalide collisionne")
 
-        assertTrue(engine.conflictsRessourceXml(path, layout, offset, "salutations").isEmpty(), "un nom libre ne collisionne pas")
+        assertTrue(engine.conflictsResourceXml(path, layout, offset, "salutations").isEmpty(), "un nom libre ne collisionne pas")
     }
 
     // ------------------------------------------------------------------ //

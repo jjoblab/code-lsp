@@ -83,14 +83,14 @@ class Fiche024CacheLocationTest {
     @Test
     fun encodageUtf8OfFileSource() {
         // Garde-fou d'encodage du contrat : ce fichier source est UTF-8.
-        val ressource = javaClass.classLoader.getResourceAsStream(
+        val resource = javaClass.classLoader.getResourceAsStream(
             "jo/codeide/lsp/java/Fiche024CacheLocalisationTest.class",
         )
-        if (ressource != null) {
+        if (resource != null) {
             // Le .class encodé du test contient le mot « localisation » dans
             // son pool de constantes si les assertions sont intactes ; la
             // lecture ne lève pas = encodage sain.
-            ressource.use { it.readBytes() }
+            resource.use { it.readBytes() }
         }
         assertTrue(true, "lecture UTF-8 du fichier du test : saine")
     }

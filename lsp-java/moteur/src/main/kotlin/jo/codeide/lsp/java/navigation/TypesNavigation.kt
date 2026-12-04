@@ -66,12 +66,12 @@ public data class TargetNavigation(
  */
 public data class TargetSuper(
     public val name: String,
-    public val conteneur: String,
+    public val container: String,
     public val path: Path?,
     public val range: TextRange?,
 ) {
     /** Libellé picker exact (deux espaces autour du séparateur « · »). */
-    public val label: String get() = "$name  ·  $conteneur"
+    public val label: String get() = "$name  ·  $container"
 }
 
 /**

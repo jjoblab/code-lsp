@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
  *     (corps étrangers effacés) — couverte au banc (S17/large fichier),
  *     ce harnais verrouille la NON-régression du classement.
  */
-class ResultsAppareilV116Test {
+class ResultsDeviceV116Test {
 
     private companion object {
 

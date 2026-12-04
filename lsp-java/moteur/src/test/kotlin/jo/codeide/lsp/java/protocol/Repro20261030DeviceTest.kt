@@ -53,7 +53,7 @@ import org.junit.jupiter.api.TestInstance
  * le seul moyen d'éprouver le NOM SUR LE FIL, pas le nom du harnais.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class Repro20261030AppareilTest {
+class Repro20261030DeviceTest {
 
     /** La racine des fixtures (MANUELLE — motif Fiche026/066/054). */
     private lateinit var directory: Path

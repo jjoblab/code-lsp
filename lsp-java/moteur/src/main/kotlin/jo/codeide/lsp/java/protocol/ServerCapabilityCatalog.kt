@@ -92,7 +92,7 @@ public object ServerCapabilityCatalog {
     public const val VERSION_PROTOCOL_RANKING: Int = 2
 
     /** Le chemin de la ressource de version embarquée (fiche 059 I7). */
-    private const val RESSOURCE_VERSION: String = "/jo/codeide/lsp/java/protocole/version.properties"
+    private const val RESOURCE_VERSION: String = "/jo/codeide/lsp/java/protocole/version.properties"
 
     /**
      * Les capabilities étendues : la base standard [ServerCapabilities] PLUS
@@ -425,7 +425,7 @@ public object ServerCapabilityCatalog {
      */
     public fun versionOfDepot(): String = runCatching {
         val prop = Properties()
-        ServerCapabilityCatalog::class.java.getResourceAsStream(RESSOURCE_VERSION)?.use { stream ->
+        ServerCapabilityCatalog::class.java.getResourceAsStream(RESOURCE_VERSION)?.use { stream ->
             prop.load(stream)
         }
         prop.getProperty("version")?.takeIf { it.isNotBlank() } ?: VERSION_UNKNOWN

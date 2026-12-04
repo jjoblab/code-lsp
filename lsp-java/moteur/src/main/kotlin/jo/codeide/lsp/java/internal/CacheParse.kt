@@ -182,7 +182,7 @@ internal class CacheParse(
         }
         val entry = EntryParse(unit, generateCode, focused)
         entries[key] = entry
-        evictSiNecessaire()
+        evictSiNecessary()
         return entry
     }
 
@@ -195,7 +195,7 @@ internal class CacheParse(
      * Le total est RECALCULÉ depuis la table en fin de passe (cohérence
      * défensive : aucune dérive par un chemin d'exception oublié).
      */
-    private fun evictSiNecessaire() {
+    private fun evictSiNecessary() {
         val it = entries.entries.iterator()
         while (entries.size > 1 &&
             (entries.size > MAX_ENTRIES || bytesCurrents > budgetEffectif) &&

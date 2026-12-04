@@ -28,7 +28,7 @@ class UsagesGroupesRpcTest {
 
     /** regroupement_ordre — groupes par première apparition, offsets croissants. */
     @Test
-    fun groupingPerFileOrderFirstApparition() {
+    fun groupingPerFileOrderFirstAppearance() {
         val usages = listOf(
             usage("/demo/A.java", 10),
             usage("/demo/A.java", 5, declaration = true),

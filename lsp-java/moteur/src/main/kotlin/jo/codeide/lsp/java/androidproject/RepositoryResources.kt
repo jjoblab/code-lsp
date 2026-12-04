@@ -41,10 +41,10 @@ import java.util.TreeMap
  * @param dossiers dossiers `res/` (le premier est le principal — les
  *   qualifiers y sont résolus en priorité pour les types de vues).
  */
-public class RepositoryRessources(directories: List<Path>) {
+public class RepositoryResources(directories: List<Path>) {
 
     /** Une ressource déclarée (une ou plusieurs configurations/fichiers). */
-    public data class Ressource(
+    public data class Resource(
         /** Type R (`layout`, `id`, `string`…). */
         public val type: String,
         /** Nom de la ressource (champ Java correspondant). */
@@ -75,7 +75,7 @@ public class RepositoryRessources(directories: List<Path>) {
     )
 
     /** Les types R connus du scan (triés). */
-    private val types = TreeMap<String, TreeMap<String, Ressource>>()
+    private val types = TreeMap<String, TreeMap<String, Resource>>()
 
     /** Layouts par nom (pour la fabrique binding et la navigation). */
     private val layouts = HashMap<String, LayoutBinding>()
@@ -105,7 +105,7 @@ public class RepositoryRessources(directories: List<Path>) {
     public fun names(type: String): Set<String> = types[type]?.keys?.toSet() ?: emptySet()
 
     /** La ressource (type, nom) — null si inconnue. */
-    public fun ressource(type: String, name: String): Ressource? = types[type]?.get(name)
+    public fun resource(type: String, name: String): Resource? = types[type]?.get(name)
 
     /** Les types R connus (ensemble trié — `layout`, `id`, `string`…). */
     public fun typesKnown(): Set<String> = types.keys.toSet()
@@ -132,8 +132,8 @@ public class RepositoryRessources(directories: List<Path>) {
      * @return (fichier, offset du jeton cible) ou null si inconnu.
      */
     public fun target(type: String, name: String): Pair<Path, Int>? {
-        val ressource = ressource(type, name) ?: return null
-        return ressource.filePrincipal to ressource.offsetName
+        val resource = resource(type, name) ?: return null
+        return resource.filePrincipal to resource.offsetName
     }
 
     /**
@@ -145,8 +145,8 @@ public class RepositoryRessources(directories: List<Path>) {
      * @return (fichier, offset du nom) ou null.
      */
     public fun targetStyleable(styleable: String, field: String): Pair<Path, Int>? {
-        val ressource = ressource("styleable", "${styleable}_$field") ?: return null
-        return ressource.filePrincipal to ressource.offsetName
+        val resource = resource("styleable", "${styleable}_$field") ?: return null
+        return resource.filePrincipal to resource.offsetName
     }
 
     /**
@@ -192,11 +192,11 @@ public class RepositoryRessources(directories: List<Path>) {
         for ((type, table) in types) {
             w.writeUTF(type)
             w.writeInt(table.size)
-            for ((name, ressource) in table) {
+            for ((name, resource) in table) {
                 w.writeUTF(name)
-                w.writeInt(ressource.offsetName)
-                w.writeInt(ressource.files.size)
-                for (file in ressource.files) w.writeUTF(pathRelative(file))
+                w.writeInt(resource.offsetName)
+                w.writeInt(resource.files.size)
+                for (file in resource.files) w.writeUTF(pathRelative(file))
             }
         }
         w.writeInt(layouts.size)
@@ -430,7 +430,7 @@ public class RepositoryRessources(directories: List<Path>) {
         val table = types.getOrPut(type) { TreeMap() }
         val existing = table[namePropre]
         if (existing == null) {
-            table[namePropre] = Ressource(type, namePropre, listOf(file), offsetName)
+            table[namePropre] = Resource(type, namePropre, listOf(file), offsetName)
         } else if (file !in existing.files) {
             table[namePropre] = existing.copy(files = existing.files + listOf(file))
         }

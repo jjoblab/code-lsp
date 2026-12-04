@@ -49,7 +49,7 @@ import org.junit.jupiter.api.TestInstance
  * blocage exact doit être lisible.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class Repro20261101AppareilTest {
+class Repro20261101DeviceTest {
 
     /** La racine des fixtures (MANUELLE — motif Fiche026/066/054). */
     private lateinit var directory: Path
@@ -213,10 +213,10 @@ class Repro20261101AppareilTest {
     }
 
     /** Vidage des piles de tous les fils (motif ChaosConcurrenceTest). */
-    private fun dumpSomePiles(context: String): String = buildString {
+    private fun dumpSomeStacks(context: String): String = buildString {
         appendLine("=== BLOCAGE : $context — piles de tous les fils ===")
-        val piles = Thread.getAllStackTraces()
-        for ((fil, elements) in piles.entries.sortedBy { it.key.name }) {
+        val stacks = Thread.getAllStackTraces()
+        for ((fil, elements) in stacks.entries.sortedBy { it.key.name }) {
             appendLine("--- FIL ${fil.name} (état ${fil.state}) ---")
             elements.take(25).forEach { appendLine("    $it") }
         }
@@ -227,7 +227,7 @@ class Repro20261101AppareilTest {
         try {
             return future.get(boundRequestMs, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
-            fail(dumpSomePiles(context) + "\ncause : $e")
+            fail(dumpSomeStacks(context) + "\ncause : $e")
         }
     }
 

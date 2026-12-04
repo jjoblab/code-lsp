@@ -417,10 +417,10 @@ public class ServiceRefactorings(
         val ecrituresRun = structure.ecritures.filter { it.offset >= start && it.offset < end }
         val readsAfter = structure.reads.filter { it.start >= end && it.start <= method.declarationSourceEnd }
         // Premières lectures / écritures par binding.
-        val premieresReads = LinkedHashMap<LocalVariableBinding, Int>()
-        for (l in readsRun) if (locales.containsKey(l.binding) && l.binding !in premieresReads) premieresReads[l.binding] = l.start
-        val premieresEcritures = HashMap<LocalVariableBinding, Int>()
-        for (e in ecrituresRun) if (locales.containsKey(e.binding) && e.binding !in premieresEcritures) premieresEcritures[e.binding] = e.offset
+        val firstReads = LinkedHashMap<LocalVariableBinding, Int>()
+        for (l in readsRun) if (locales.containsKey(l.binding) && l.binding !in firstReads) firstReads[l.binding] = l.start
+        val firstEcritures = HashMap<LocalVariableBinding, Int>()
+        for (e in ecrituresRun) if (locales.containsKey(e.binding) && e.binding !in firstEcritures) firstEcritures[e.binding] = e.offset
         // Les locales déclarées AVANT la sélection et RÉFÉRENCÉES dedans se
         // partagent en deux familles :
         //  - ENTRÉE : lue avant toute écriture (sa valeur d'entrée compte) ;
@@ -432,8 +432,8 @@ public class ServiceRefactorings(
         for ((binding, info) in locales) {
             val (name, offsetDecl) = info
             if (offsetDecl >= start) continue
-            val firstRead = premieresReads[binding]
-            val firstWrite = premieresEcritures[binding]
+            val firstRead = firstReads[binding]
+            val firstWrite = firstEcritures[binding]
             if (firstRead == null && firstWrite == null) continue
             if (firstWrite == null || (firstRead != null && firstRead < firstWrite)) {
                 entries.add(binding to name)
@@ -1054,12 +1054,12 @@ public class ServiceRefactorings(
         // Le nœud EST lui-même une instruction enfant directe (un envoi/affectation
         // nu au niveau d'un bloc — mesuré : ces expressions SONT des instructions).
         if (node is Statement) {
-            val conteneur = conteneurDirect(node)
-            if (conteneur is Block || conteneur is AbstractMethodDeclaration) return node
+            val container = containerDirect(node)
+            if (container is Block || container is AbstractMethodDeclaration) return node
         }
         // Le conteneur de PLUS BAS NIVEAU (bloc imbriqué le plus profond, ou
         // la méthode — mesuré : le corps d'une méthode n'est PAS un Block).
-        val blocConteneur: ASTNode = structure.blocs
+        val blocContainer: ASTNode = structure.blocs
             .filter { covers(it, node) }
             .minByOrNull { it.sourceEnd - it.sourceStart }
             ?: structure.methods.filter { covers(it, node) }.minByOrNull { it.declarationSourceEnd - it.declarationSourceStart }
@@ -1067,12 +1067,12 @@ public class ServiceRefactorings(
         // L'enfant direct de ce conteneur qui contient le nœud (unique —
         // l'imbrication est un arbre) : l'instruction de HAUT NIVEAU.
         return structure.instructions
-            .filter { covers(it, node) && conteneurDirect(it) === blocConteneur }
+            .filter { covers(it, node) && containerDirect(it) === blocContainer }
             .maxByOrNull { it.sourceEnd - it.sourceStart }
     }
 
     /** Le conteneur DIRECT d'une instruction : le plus petit nœud (instruction, bloc ou méthode) la contenant strictement. */
-    private fun conteneurDirect(s: Statement): ASTNode? {
+    private fun containerDirect(s: Statement): ASTNode? {
         val contendants = ArrayList<ASTNode>()
         for (other in structure.instructions) if (covers(other, s)) contendants.add(other)
         for (b in structure.blocs) if (covers(b, s)) contendants.add(b)
@@ -1164,22 +1164,22 @@ public class ServiceRefactorings(
     /** Les ENTRÉES d'une expression : locales lues, ordre de première lecture. */
     private fun parametersOf(expr: Expression, method: AbstractMethodDeclaration): List<Pair<LocalVariableBinding, String>> {
         val locales = localesOf(method)
-        val premieres = LinkedHashMap<LocalVariableBinding, String>()
+        val first = LinkedHashMap<LocalVariableBinding, String>()
         for (read in structure.reads.filter { it.start >= expr.sourceStart && it.end <= expr.sourceEnd }.sortedBy { it.start }) {
             val name = locales[read.binding]?.first ?: continue
-            if (read.binding !in premieres) premieres[read.binding] = name
+            if (read.binding !in first) first[read.binding] = name
         }
-        return premieres.map { it.key to it.value }
+        return first.map { it.key to it.value }
     }
 
     /** Une plage d'instructions CONTIGUËS d'un même conteneur couverte EXACTEMENT par la sélection. */
-    private data class RunInstructions(val instructions: List<Statement>, val conteneur: ASTNode)
+    private data class RunInstructions(val instructions: List<Statement>, val container: ASTNode)
 
     private fun rangeInstructions(start: Int, end: Int): RunInstructions? {
         for (method in structure.methods) {
             if (start < method.declarationSourceStart || end > method.declarationSourceEnd + 1) continue
             val candidates = structure.instructions
-                .filter { covers(method, it) && conteneurDirect(it).let { c -> c is AbstractMethodDeclaration || c is Block } }
+                .filter { covers(method, it) && containerDirect(it).let { c -> c is AbstractMethodDeclaration || c is Block } }
                 .sortedBy { it.sourceStart }
             val couvertes = candidates.filter { startComplet(it) >= start && endWithPointVirgule(it) <= end }
             if (couvertes.isEmpty()) continue
@@ -1190,14 +1190,14 @@ public class ServiceRefactorings(
             // comptent JAMAIS dans la plage — seule la rangée CONTIGUË du
             // MÊME conteneur s'extrait (mesuré : sans ce filtre, le return
             // d'un bloc then volait la place de dernier couvert).
-            val conteneur = conteneurDirect(first) ?: continue
-            val famille = couvertes.filter { conteneurDirect(it) === conteneur }
+            val container = containerDirect(first) ?: continue
+            val famille = couvertes.filter { containerDirect(it) === container }
             if (famille.isEmpty()) continue
             if (endWithPointVirgule(famille.last()) != end) continue
-            val neighbors = candidates.filter { conteneurDirect(it) === conteneur }
+            val neighbors = candidates.filter { containerDirect(it) === container }
             val between = neighbors.filter { it.sourceStart >= first.sourceStart && it.sourceStart <= famille.last().sourceStart }
             if (between.any { it !in famille }) continue
-            return RunInstructions(famille, conteneur)
+            return RunInstructions(famille, container)
         }
         return null
     }

@@ -94,7 +94,7 @@ public object TypeAttendu {
     public class Attendu(
         public val types: List<TypeBinding>,
         public val typedef: TypedefAttendu?,
-        public val ressource: String?,
+        public val resource: String?,
     ) {
         public companion object {
             /** Le verdict vide : pas d'attente calculable (repli honnête). */
@@ -109,7 +109,7 @@ public object TypeAttendu {
     private const val STRING_DEF: String = "StringDef"
 
     /** Simple nom d'une annotation de type `@…Res` → type de ressource (B11). */
-    private val ANNOTATIONS_RESSOURCES: Map<String, String> = mapOf(
+    private val ANNOTATIONS_RESOURCES: Map<String, String> = mapOf(
         "StringRes" to "string",
         "DrawableRes" to "drawable",
         "ColorRes" to "color",
@@ -266,7 +266,7 @@ public object TypeAttendu {
                     // va du plus EXTÉRIEUR au plus intérieur : le contexte
                     // externe vit AVANT la lambda (0 jusqu'à indice).
                     val externe = sincePath(path.subList(0, index), caret)
-                    Attendu(externe.types.mapNotNull(::resultFonctionnel), null, null)
+                    Attendu(externe.types.mapNotNull(::resultFunctional), null, null)
                 }
 
                 else -> null
@@ -449,7 +449,7 @@ public object TypeAttendu {
      * C-03 S4 — lambda) : l'unique méthode abstraite non statique de
      * l'interface ; `void` rend null (rien d'attendu — honnête).
      */
-    private fun resultFonctionnel(attendu: TypeBinding): TypeBinding? {
+    private fun resultFunctional(attendu: TypeBinding): TypeBinding? {
         val reference = attendu as? ReferenceBinding ?: return null
         if (!reference.isInterface) return null
         val abstracts = mutableListOf<MethodBinding>()
@@ -585,7 +585,7 @@ public object TypeAttendu {
      * @return le type de ressource, ou null si l'annotation n'est pas une
      *   annotation de ressource connue.
      */
-    public fun typeRessource(nameSimple: String): String? = ANNOTATIONS_RESSOURCES[nameSimple]
+    public fun typeResource(nameSimple: String): String? = ANNOTATIONS_RESOURCES[nameSimple]
 
     /** Vrai ssi le simple nom est une annotation typedef (fiche C-04). */
     public fun isTypedef(nameSimple: String): Boolean = nameSimple == INT_DEF || nameSimple == STRING_DEF
@@ -768,15 +768,15 @@ public object TypeAttendu {
      * @param arbreCourant l'arbre de l'unité courante.
      * @return le type de ressource (`"string"`…), ou null.
      */
-    public fun ressourceOfParameter(
+    public fun resourceOfParameter(
         pont: PontEcj,
         environment: EnvironmentNames,
         method: MethodBinding?,
         index: Int,
         treeCurrent: CompilationUnitDeclaration?,
     ): String? {
-        namesAnnotationsParameter(method, index).firstOrNull { typeRessource(it) != null }
-            ?.let { return typeRessource(it) }
+        namesAnnotationsParameter(method, index).firstOrNull { typeResource(it) != null }
+            ?.let { return typeResource(it) }
         val selector = try {
             method?.selector?.let { String(it) }
         } catch (_: Exception) {
@@ -794,7 +794,7 @@ public object TypeAttendu {
         } catch (_: Exception) {
             emptyArray()
         }
-        return annotations.firstNotNullOfOrNull { typeRessource(nameSimpleOf(it)) }
+        return annotations.firstNotNullOfOrNull { typeResource(nameSimpleOf(it)) }
     }
 
     // ------------------------------------------------------------------ //

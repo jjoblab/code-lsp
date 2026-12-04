@@ -25,7 +25,7 @@ package jo.codeide.lsp.java.bench
 import java.nio.file.Files
 import java.nio.file.Path
 import jo.codeide.lsp.java.androidproject.ModelAndroidDerived
-import jo.codeide.lsp.java.androidproject.RepositoryRessources
+import jo.codeide.lsp.java.androidproject.RepositoryResources
 import kotlin.math.roundToInt
 import kotlin.system.measureNanoTime
 
@@ -79,9 +79,9 @@ fun main() {
         if (nbFiles == 0L) continue
 
         // Scan complet : 1 échauffement + 9 passes mesurées.
-        RepositoryRessources(listOf(res))
+        RepositoryResources(listOf(res))
         val scans = (0 until 9).map {
-            measureNanoTime { RepositoryRessources(listOf(res)) } / 1_000_000.0
+            measureNanoTime { RepositoryResources(listOf(res)) } / 1_000_000.0
         }
         val p50 = median(scans)
         val p95 = scans.sorted()[((scans.size - 1) * 0.95).roundToInt().coerceAtMost(scans.size - 1)]
@@ -92,7 +92,7 @@ fun main() {
                 .max(java.util.Comparator.comparingLong { file: Path -> Files.size(file) })
                 .orElse(null)
         }
-        val repository = RepositoryRessources(listOf(res))
+        val repository = RepositoryResources(listOf(res))
         // Échauffement JIT (5 passes non mesurées) — sinon la première MAJ
         // paie le chargement des classes et fausse le p95 (constaté : 5,003
         // ms mesurés à froid contre < 1 ms chaud).

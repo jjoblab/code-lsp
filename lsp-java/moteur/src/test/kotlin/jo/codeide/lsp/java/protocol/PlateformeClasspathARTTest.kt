@@ -234,7 +234,7 @@ class PlateformeClasspathARTTest {
     // ---------------------------------------------------------------- //
 
     @Test
-    fun thePlateformeOfClasspathRendTheEngineUtilisableWithoutJrt() {
+    fun thePlateformeOfClasspathRendTheEngineUsableWithoutJrt() {
         val engine = engineArt()
         assertTrue(
             engine.isLikelyUsable(),

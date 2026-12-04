@@ -115,11 +115,11 @@ class IntentsAndGeneratedTest {
         val (engine, path) = engineWith(propre(source))
         val position = caret(source)
         val actions = engine.intents(path, propre(source), position, position)
-        val egaliseur = actions.firstOrNull { it.kind == "source.generate.equalsHashcode" }
+        val equalizer = actions.firstOrNull { it.kind == "source.generate.equalsHashcode" }
         val text = actions.firstOrNull { it.kind == "source.generate.toString" }
-        assertTrue(egaliseur != null && text != null, "equals/hashCode et toString sont servis : ${actions.map { it.kind }}")
+        assertTrue(equalizer != null && text != null, "equals/hashCode et toString sont servis : ${actions.map { it.kind }}")
 
-        val afterEgal = applyEdits(propre(source), engine.resolveAction(path, propre(source), "generer.equalsHashcode", argumentsOf(egaliseur!!))!!)
+        val afterEgal = applyEdits(propre(source), engine.resolveAction(path, propre(source), "generer.equalsHashcode", argumentsOf(equalizer!!))!!)
         assertTrue(afterEgal.contains("public boolean equals(Object autre)"), "signature equals")
         assertTrue(afterEgal.contains("Main cela = (Main) autre;"), "cast doré")
         assertTrue(afterEgal.contains("nom == cela.nom") || afterEgal.contains("java.util.Objects.equals(nom, cela.nom)"), "comparaison des champs")

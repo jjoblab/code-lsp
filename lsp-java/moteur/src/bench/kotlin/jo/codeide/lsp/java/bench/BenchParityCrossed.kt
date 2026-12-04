@@ -104,7 +104,7 @@ private val ARBITRAGES_G004: Set<String> = setOf(
 )
 
 /** Les mesures agrégées du banc croisé (comparées à la baseline signée). */
-private class MeasuresParite(
+private class MeasuresParity(
     val couvertureCahierOracle: Double,
     val couvertureCahierNeuf: Double,
     val pertesVsOracle: Int,
@@ -112,7 +112,7 @@ private class MeasuresParite(
 )
 
 /** Une ligne de diagnostic par position (le rapport imprimé). */
-private data class LineParite(
+private data class LineParity(
     val name: String,
     val nbOracle: Int,
     val nbNeuf: Int,
@@ -129,7 +129,7 @@ fun main(args: Array<String>) {
         System.getProperty("banc.baseline") ?: "lsp-java/bancs/baselines/parite-completion.json",
     )
     val directoryOracle = Path.of(System.getProperty("banc.oracle") ?: ".oracle")
-    val classesPilote = System.getProperty("banc.piloteClasses")
+    val classesPilot = System.getProperty("banc.piloteClasses")
         ?: error("propriété système banc.piloteClasses absente (câblée par la tâche :java:benchParite)")
     val failures = mutableListOf<String>()
 
@@ -148,18 +148,18 @@ fun main(args: Array<String>) {
     // --- Espace de travail : corpus versionné + sources de base posées ---
     val directory = Files.createTempDirectory("banc-parite")
     val root = Files.createDirectories(directory.resolve("src/demo"))
-    root.resolve("Main.java").writeText(CorpusQualiteCompletion.SOURCE_MAIN, StandardCharsets.UTF_8)
-    root.resolve("Widget.java").writeText(CorpusQualiteCompletion.SOURCE_WIDGET, StandardCharsets.UTF_8)
+    root.resolve("Main.java").writeText(CorpusQualityCompletion.SOURCE_MAIN, StandardCharsets.UTF_8)
+    root.resolve("Widget.java").writeText(CorpusQualityCompletion.SOURCE_WIDGET, StandardCharsets.UTF_8)
     val corpus = CorpusRaw(
-        CorpusQualiteCompletion.positions.map { PositionBrute(it.name, it.source) },
-        CorpusQualiteCompletion.successionFrappe.mapIndexed { i, s -> PositionBrute("frappe-$i", s) },
+        CorpusQualityCompletion.positions.map { PositionBrute(it.name, it.source) },
+        CorpusQualityCompletion.successionFrappe.mapIndexed { i, s -> PositionBrute("frappe-$i", s) },
     )
     val pathCorpus = directory.resolve("corpus.json")
     pathCorpus.writeText(FormatExchange.writeCorpus(corpus), StandardCharsets.UTF_8)
 
     // --- L'ORACLE (vendored, boîte noire, sous-processus isolé) ---
     val pathResultsOracle = directory.resolve("resultats-oracle.json")
-    launchOracle(jarOracle, jarLsp4j, jarGson, classesPilote, pathCorpus, pathResultsOracle, root.parent)
+    launchOracle(jarOracle, jarLsp4j, jarGson, classesPilot, pathCorpus, pathResultsOracle, root.parent)
         ?.let { failures.add(it) }
     val resultsOracle: Map<String, List<String>> =
         if (pathResultsOracle.isRegularFile()) {
@@ -190,12 +190,12 @@ fun main(args: Array<String>) {
     // --- Parité position par position (le cahier reste le contrat) ---
     // Pertes/gains comptent les LIBELLÉS DISTINCTS (l'oracle rend des
     // doublons d'overloads ; un doublon n'est pas un comportement de plus).
-    val lines = mutableListOf<LineParite>()
-    for (position in CorpusQualiteCompletion.positions) {
+    val lines = mutableListOf<LineParity>()
+    for (position in CorpusQualityCompletion.positions) {
         val oracle = resultsOracle[position.name] ?: emptyList()
         val neuf = resultsNeuf[position.name] ?: emptyList()
         lines.add(
-            LineParite(
+            LineParity(
                 name = position.name,
                 nbOracle = oracle.size,
                 nbNeuf = neuf.size,
@@ -207,8 +207,8 @@ fun main(args: Array<String>) {
             ),
         )
     }
-    val total = CorpusQualiteCompletion.positions.size
-    val measures = MeasuresParite(
+    val total = CorpusQualityCompletion.positions.size
+    val measures = MeasuresParity(
         couvertureCahierOracle = lines.count { it.manquantsCahierOracle.isEmpty() }.toDouble() / total,
         couvertureCahierNeuf = lines.count { it.manquantsCahierNeuf.isEmpty() }.toDouble() / total,
         pertesVsOracle = lines.sumOf { it.pertes.size },
@@ -306,7 +306,7 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(1)
     }
     println(
-        "== BANC DE PARITÉ CROISÉE VERT (corpus ${CorpusQualiteCompletion.positions.size} positions + " +
+        "== BANC DE PARITÉ CROISÉE VERT (corpus ${CorpusQualityCompletion.positions.size} positions + " +
             "${corpus.succession.size} frappes, oracle ${jarOracle.fileName})",
     )
 }
@@ -323,7 +323,7 @@ private fun launchOracle(
     jarOracle: Path,
     jarLsp4j: Path,
     jarGson: Path,
-    classesPilote: String,
+    classesPilot: String,
     pathCorpus: Path,
     pathResults: Path,
     rootSources: Path,
@@ -331,7 +331,7 @@ private fun launchOracle(
     val stdlib = findKotlinStdlib()
         ?: return "kotlin-stdlib introuvable sur le classpath de l'orchestrateur (assemblage du sous-processus impossible)"
     val classpath = listOf(jarOracle.toString(), jarLsp4j.toString(), jarGson.toString()) +
-        classesPilote.split(File.pathSeparator).filter { it.isNotBlank() } +
+        classesPilot.split(File.pathSeparator).filter { it.isNotBlank() } +
         listOf(stdlib)
     val javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString()
     val processus = ProcessBuilder(
@@ -339,7 +339,7 @@ private fun launchOracle(
         "-Xmx2g",
         "-cp",
         classpath.joinToString(File.pathSeparator),
-        "jo.codeide.lsp.java.banc.DriverOracleKt",
+        "jo.codeide.lsp.java.bench.DriverOracleKt",
         pathCorpus.toString(),
         pathResults.toString(),
         rootSources.toString(),
@@ -373,7 +373,7 @@ private fun findKotlinStdlib(): String? =
         ?.firstOrNull { File(it).name.startsWith("kotlin-stdlib") }
 
 /** La baseline signée du banc croisé (métriques + listes de parité). */
-private class BaselineParite(
+private class BaselineParity(
     val metrics: Map<String, Double>,
     /** Position → listes ORACLE signées (contrat anti-dérive du commit épinglé). */
     val positions: Map<String, List<String>>,
@@ -387,7 +387,7 @@ private class BaselineParite(
  * Lit la baseline JSON signée (schéma plat documenté — analyseur JSON
  * minimal dédié, sans dépendance).
  */
-private fun lireBaseline(path: Path): BaselineParite? {
+private fun lireBaseline(path: Path): BaselineParity? {
     if (!path.isRegularFile()) return null
     val root = ReaderJsonMinimal.lire(path.readText(StandardCharsets.UTF_8)) as? Map<*, *> ?: return null
     val metrics = (root["metriques"] as? Map<*, *>)?.mapKeys { it.key.toString() }
@@ -414,7 +414,7 @@ private fun lireBaseline(path: Path): BaselineParite? {
     val (positionsOracle, positionsNeuf) = blocPositions(root["positions"])
     val succession = (root["succession"] as? Map<*, *> ?: emptyMap<Any, Any>())
         .entries.associate { (name, value) -> name.toString() to listsSection(value) }
-    return BaselineParite(
+    return BaselineParity(
         metrics = metrics,
         positions = positionsOracle,
         neuf = positionsNeuf,
@@ -428,7 +428,7 @@ private fun lireBaseline(path: Path): BaselineParite? {
  */
 private fun writeBaseline(
     path: Path,
-    measures: MeasuresParite,
+    measures: MeasuresParity,
     oracle: Map<String, List<String>>,
     neuf: Map<String, List<String>>,
     corpus: CorpusRaw,

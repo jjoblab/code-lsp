@@ -84,7 +84,7 @@ public object FabriqueClassBinary {
             buffer.bytes(bytes)
         }
         val base = utf8s.size
-        val idxClassCetteClass = base + 1
+        val idxClassThisClass = base + 1
         val idxClassSuper = base + 2
         val idxMethodref = base + 3
         val idxNameAndType = base + 4
@@ -101,7 +101,7 @@ public object FabriqueClassBinary {
 
         // --- corps de la classe ---
         buffer.u2(ACC_PUBLIC or ACC_SUPER)
-        buffer.u2(idxClassCetteClass)
+        buffer.u2(idxClassThisClass)
         buffer.u2(idxClassSuper)
         buffer.u2(0) // interfaces
         buffer.u2(0) // champs

@@ -34,14 +34,14 @@ import kotlin.test.assertTrue
 class RepartitionPrioriteeVhTest {
 
     @Test
-    fun `the voie superieure devance the file of comfort en wait`() {
+    fun `the voie superieure ahead the file of comfort en wait`() {
         SchedulerEngine("vh1", workers = 1).use { scheduler ->
             // Une tâche DURABLE (sans clé de fichier — jamais supersedée)
             // occupe le worker unique : la file s'accumule derrière elle,
             // comme derrière le premier inlay de la tempête d'appareil.
             val occupation = CountDownLatch(1)
             val order = java.util.Collections.synchronizedList(ArrayList<String>())
-            val bloqueuse = scheduler.submitPriority(null, 2, {
+            val blocking = scheduler.submitPriority(null, 2, {
                 occupation.await(10, TimeUnit.SECONDS)
                 Unit
             }, { Unit })

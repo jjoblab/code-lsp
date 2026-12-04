@@ -389,19 +389,19 @@ internal class ServiceAdditionParameters(
         if (site.typeAllocated != null) {
             // CONSTRUCTEUR : l'unique explicite (le par défaut synthétique
             // ne compte JAMAIS — mesuré V-D1).
-            val explicites = candidates.filter {
+            val explicit = candidates.filter {
                 it is ConstructorDeclaration && !runCatching { it.isDefaultConstructor() }.getOrDefault(false)
             }
             return when {
-                explicites.isEmpty() -> {
+                explicit.isEmpty() -> {
                     site.patternDeclarationMissing = "sansConstructeur"
                     null
                 }
-                explicites.size > 1 -> {
+                explicit.size > 1 -> {
                     site.patternDeclarationMissing = "surcharge"
                     null
                 }
-                else -> explicites.first()
+                else -> explicit.first()
             }
         }
         // MÉTHODE : l'unique du sélecteur (garde « surcharge »).

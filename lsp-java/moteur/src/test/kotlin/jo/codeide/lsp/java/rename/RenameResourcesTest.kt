@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
  *    nom du fichier), styleable, autre paquet (android.R) ;
  *  - collisions typées : identifiant invalide, nom déjà pris du même type.
  */
-class RenameRessourcesTest {
+class RenameResourcesTest {
 
     /** Une racine de module Android minimal : sources + res/. */
     private data class Module(val root: Path)
@@ -75,7 +75,7 @@ class RenameRessourcesTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `the ressource au caret is identifiee per bindings (type R and name)`() {
+    fun `the resource au caret is identifiee per bindings (type R and name)`() {
         val source = """
             package demo;
             public class Main {
@@ -95,7 +95,7 @@ class RenameRessourcesTest {
         )
         val engine = engineOf(module)
         val offset = source.indexOf("bonjour")
-        val target = engine.targetRessourceA("demo/Main.java", source, offset)
+        val target = engine.targetResourceA("demo/Main.java", source, offset)
         assertNotNull(target, "R.string.bonjour au caret EST une ressource")
         assertEquals("string", target!!.type)
         assertEquals("bonjour", target.name)
@@ -103,11 +103,11 @@ class RenameRessourcesTest {
         assertEquals("bonjour", source.substring(target.token.startOffset, target.token.endOffset), "le jeton couvre exactement le nom")
 
         // Une autre position du même fichier n'est PAS une ressource.
-        assertNull(engine.targetRessourceA("demo/Main.java", source, source.indexOf("texte()")), "hors R.<type>.<nom> : null")
+        assertNull(engine.targetResourceA("demo/Main.java", source, source.indexOf("texte()")), "hors R.<type>.<nom> : null")
     }
 
     @Test
-    fun `all ressources file and styleable refusent honestly`() {
+    fun `all resources file and styleable refusent honestly`() {
         val source = """
             package demo;
             public class Main {
@@ -129,10 +129,10 @@ class RenameRessourcesTest {
             ),
         )
         val engine = engineOf(module)
-        val layout = engine.targetRessourceA("demo/Main.java", source, source.indexOf("activity"))
+        val layout = engine.targetResourceA("demo/Main.java", source, source.indexOf("activity"))
         assertNotNull(layout)
         assertEquals("fichier", layout!!.refusal, "un layout vit dans le NOM DE FICHIER — le rename de fichier appartient au client")
-        val styleable = engine.targetRessourceA("demo/Main.java", source, source.indexOf("libelle"))
+        val styleable = engine.targetResourceA("demo/Main.java", source, source.indexOf("libelle"))
         assertNotNull(styleable)
         assertEquals("styleable", styleable!!.refusal, "un champ de declare-styleable appartient à la structure du styleable")
     }
@@ -142,7 +142,7 @@ class RenameRessourcesTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `renommer a ressource propagates code java and xml (declaration and references)`() {
+    fun `renommer a resource propagates code java and xml (declaration and references)`() {
         val source = """
             package demo;
             public class Main {
@@ -189,7 +189,7 @@ class RenameRessourcesTest {
         assertNotNull(preparation)
         assertEquals("bonjour", preparation!!.placeholder)
 
-        val edits = engine.renameRessource("demo/Main.java", source, offset, "salutations")
+        val edits = engine.renameResource("demo/Main.java", source, offset, "salutations")
         assertTrue(edits.isNotEmpty(), "les éditions couvrent Java ET XML")
         apply(module, edits)
 
@@ -250,7 +250,7 @@ class RenameRessourcesTest {
             ),
         )
         val engine = engineOf(module)
-        val edits = engine.renameRessource("demo/Main.java", source, source.indexOf("zone"), "surface")
+        val edits = engine.renameResource("demo/Main.java", source, source.indexOf("zone"), "surface")
         assertTrue(edits.isNotEmpty())
         apply(module, edits)
         assertTrue(contains(module, "res/layout/activity.xml", "@+id/surface"), "la déclaration inline @+id est retouchée")
@@ -277,7 +277,7 @@ class RenameRessourcesTest {
             ),
         )
         val engine = engineOf(module)
-        val edits = engine.renameRessource("demo/Main.java", source, source.indexOf("nom"), "titre")
+        val edits = engine.renameResource("demo/Main.java", source, source.indexOf("nom"), "titre")
         apply(module, edits)
         assertTrue(contains(module, "demo/Main.java", "R.string.titre"), "R.string.nom est renommé")
         assertTrue(contains(module, "demo/Main.java", "R.layout.nom;"), "R.layout.nom n'est PAS touché (le type R départage)")
@@ -288,7 +288,7 @@ class RenameRessourcesTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `all collisions d un rename of ressource are typed`() {
+    fun `all collisions d un rename of resource are typed`() {
         val source = """
             package demo;
             public class Main {
@@ -304,13 +304,13 @@ class RenameRessourcesTest {
         val engine = engineOf(module)
         val offset = source.indexOf("bonjour")
 
-        val invalides = engine.conflictsRessource("demo/Main.java", source, offset, "3invalides")
+        val invalides = engine.conflictsResource("demo/Main.java", source, offset, "3invalides")
         assertTrue(invalides.any { it.kind == KindConflict.IDENTIFIANT_INVALID }, "un nom de ressource devient un champ Java : identifiant requis")
 
-        val pris = engine.conflictsRessource("demo/Main.java", source, offset, "titre")
+        val pris = engine.conflictsResource("demo/Main.java", source, offset, "titre")
         assertTrue(pris.any { it.kind == KindConflict.NAME_PRIS }, "le référentiel est la source de vérité du nom pris")
 
-        val free = engine.conflictsRessource("demo/Main.java", source, offset, "salutations")
+        val free = engine.conflictsResource("demo/Main.java", source, offset, "salutations")
         assertTrue(free.isEmpty(), "un nom libre ne collisionne pas")
     }
 

@@ -91,10 +91,10 @@ class LocksPerimetreTest {
         try {
             // (1) Les chemins SANS périmètre compilation répondent (bornés).
             val fait = CountDownLatch(4)
-            val reussites = java.util.concurrent.atomic.AtomicInteger(0)
+            val successes = java.util.concurrent.atomic.AtomicInteger(0)
             Thread {
                 // Mémo de diagnose (frappe identique — le chemin chaud).
-                if (engine.diagnose(path, source).isEmpty()) reussites.incrementAndGet()
+                if (engine.diagnose(path, source).isEmpty()) successes.incrementAndGet()
                 fait.countDown()
             }.start()
             Thread {
@@ -102,28 +102,28 @@ class LocksPerimetreTest {
                 if (engine.parseCacheSize() >= 0 && engine.fullDiagnoseCount >= 0 &&
                     engine.fastDiagnoseHits >= 1 && engine.fqcnFor(root.resolve("demo/A.java")) == "demo.A"
                 ) {
-                    reussites.incrementAndGet()
+                    successes.incrementAndGet()
                 }
                 fait.countDown()
             }.start()
             Thread {
                 // Actions de code (service TEXTE pur — sans moteur).
                 val actions = engine.actionsCode(path, source, emptyList())
-                if (actions.isEmpty()) reussites.incrementAndGet() // liste vide honnête, sans bloquer
+                if (actions.isEmpty()) successes.incrementAndGet() // liste vide honnête, sans bloquer
                 fait.countDown()
             }.start()
             Thread {
                 // FQCN + complétion de tête (prologue bref, corps sans verrou
                 // sur chemin chaud — la réponse est attendue endéans la borne).
                 val response = engine.completer(path, source, source.indexOf("unChamp"))
-                if (response.totalAvailable >= 0) reussites.incrementAndGet()
+                if (response.totalAvailable >= 0) successes.incrementAndGet()
                 fait.countDown()
             }.start()
             assertTrue(
                 fait.await(5, TimeUnit.SECONDS),
                 "les chemins sans ecj doivent répondre pendant que le verrou de compilation est détenu",
             )
-            assertEquals(4, reussites.get(), "les 4 familles de chemins sans ecj ont répondu")
+            assertEquals(4, successes.get(), "les 4 familles de chemins sans ecj ont répondu")
 
             // (2) Le verrou est BIEN réel : une diagnose de source FRAÎCHE
             // (mémo manquant → diagnose complet → ecj) bloque jusqu'à

@@ -148,10 +148,10 @@ public class JavaEngine(
      * complétion des littéraux `R.*`, ADR 0026 (f)) : UNE instance pour la
      * fabrique light ET la complétion (un seul scan des XML).
      */
-    private val repositoryRessources: jo.codeide.lsp.java.androidproject.RepositoryRessources? by lazy {
+    private val repositoryResources: jo.codeide.lsp.java.androidproject.RepositoryResources? by lazy {
         val contract = projectAndroid ?: return@lazy null
         if (!contract.active) return@lazy null
-        jo.codeide.lsp.java.androidproject.RepositoryRessources(contract.directoriesRes)
+        jo.codeide.lsp.java.androidproject.RepositoryResources(contract.directoriesRes)
     }
 
     /**
@@ -180,7 +180,7 @@ public class JavaEngine(
         }
         jo.codeide.lsp.java.androidproject.ClassesLegereAndroid(
             contract,
-            repositoryRessources ?: jo.codeide.lsp.java.androidproject.RepositoryRessources(contract.directoriesRes),
+            repositoryResources ?: jo.codeide.lsp.java.androidproject.RepositoryResources(contract.directoriesRes),
             probe,
         )
     }
@@ -475,7 +475,7 @@ public class JavaEngine(
      * croît à chaque MAJ ciblée d'un XML (didChange) — les tests et l'hôte
      * y vérifient qu'un rafraîchissement a bien eu lieu.
      */
-    public fun generatedRessources(): Long = fabriqueLegere?.generated() ?: 0L
+    public fun generatedResources(): Long = fabriqueLegere?.generated() ?: 0L
 
     /**
      * MAJ CIBLÉE d'une ressource XML (V-B — ADR 0020 : « MAJ incrémentale sur
@@ -1980,22 +1980,22 @@ public class JavaEngine(
     // ------------------------------------------------------------------ //
 
     /** Le service de renommage de ressources (paresseux — contrat actif seul). */
-    private var serviceRenameRessources: jo.codeide.lsp.java.rename.RenameRessources? = null
+    private var serviceRenameResources: jo.codeide.lsp.java.rename.RenameResources? = null
 
     /** Le service de renommage de ressources (null hors contrat Android actif). */
-    private fun renameRessources(): jo.codeide.lsp.java.rename.RenameRessources? = lockServices.withLock {
-        serviceRenameRessources ?: runCatching {
+    private fun renameResources(): jo.codeide.lsp.java.rename.RenameResources? = lockServices.withLock {
+        serviceRenameResources ?: runCatching {
             val contract = projectAndroid ?: return@runCatching null
             if (!contract.active) return@runCatching null
-            jo.codeide.lsp.java.rename.RenameRessources(
+            jo.codeide.lsp.java.rename.RenameResources(
                 roots = roots,
                 indexWords = indexWordsSources(),
                 resolve = { c, t -> resolveUnit(c, t, generateCode = false)?.tree },
-                repository = repositoryRessources ?: return@runCatching null,
+                repository = repositoryResources ?: return@runCatching null,
                 namespace = contract.namespace,
                 directoriesRes = contract.directoriesRes,
             )
-        }.getOrNull()?.also { serviceRenameRessources = it }
+        }.getOrNull()?.also { serviceRenameResources = it }
     }
 
     /**
@@ -2011,9 +2011,9 @@ public class JavaEngine(
      * @return la cible, ou null (caret hors référence de ressource du
      *   module / contrat inactif).
      */
-    public fun targetRessourceA(path: String, source: String, offset: Int): jo.codeide.lsp.java.rename.RenameRessources.TargetRessource? {
+    public fun targetResourceA(path: String, source: String, offset: Int): jo.codeide.lsp.java.rename.RenameResources.TargetResource? {
         if (!modePlein()) return null
-        return renameRessources()?.target(path, source, offset)
+        return renameResources()?.target(path, source, offset)
     }
 
     /**
@@ -2029,14 +2029,14 @@ public class JavaEngine(
      * @return les éditions par fichier DISQUE (vide = refus honnête /
      *   contrat inactif).
      */
-    public fun renameRessource(
+    public fun renameResource(
         path: String,
         source: String,
         offset: Int,
         newName: String,
     ): Map<String, List<jo.codeide.lsp.java.tools.EditText>> {
         if (!modePlein()) return emptyMap()
-        return renameRessources()?.edits(path, source, offset, newName) ?: emptyMap()
+        return renameResources()?.edits(path, source, offset, newName) ?: emptyMap()
     }
 
     /**
@@ -2050,14 +2050,14 @@ public class JavaEngine(
      * @param nouveauNom le nouveau nom proposé.
      * @return les collisions (vide = renommage sûr).
      */
-    public fun conflictsRessource(
+    public fun conflictsResource(
         path: String,
         source: String,
         offset: Int,
         newName: String,
     ): List<ConflictRename> {
         if (!modePlein()) return emptyList()
-        return renameRessources()?.conflicts(path, source, offset, newName) ?: emptyList()
+        return renameResources()?.conflicts(path, source, offset, newName) ?: emptyList()
     }
 
     /**
@@ -2073,13 +2073,13 @@ public class JavaEngine(
      * @return la cible, ou null (caret hors ressource / contrat inactif /
      *   fichier hors dossiers res).
      */
-    public fun targetRessourceXmlA(
+    public fun targetResourceXmlA(
         path: String,
         text: String,
         offset: Int,
-    ): jo.codeide.lsp.java.rename.RenameRessources.TargetRessource? {
+    ): jo.codeide.lsp.java.rename.RenameResources.TargetResource? {
         if (!modePlein()) return null
-        return renameRessources()?.targetXml(java.nio.file.Path.of(path), text, offset)
+        return renameResources()?.targetXml(java.nio.file.Path.of(path), text, offset)
     }
 
     /**
@@ -2095,14 +2095,14 @@ public class JavaEngine(
      * @return les éditions par fichier DISQUE (vide = refus honnête /
      *   contrat inactif).
      */
-    public fun renameRessourceXml(
+    public fun renameResourceXml(
         path: String,
         text: String,
         offset: Int,
         newName: String,
     ): Map<String, List<jo.codeide.lsp.java.tools.EditText>> {
         if (!modePlein()) return emptyMap()
-        return renameRessources()?.editsXml(java.nio.file.Path.of(path), text, offset, newName) ?: emptyMap()
+        return renameResources()?.editsXml(java.nio.file.Path.of(path), text, offset, newName) ?: emptyMap()
     }
 
     /**
@@ -2115,14 +2115,14 @@ public class JavaEngine(
      * @param nouveauNom le nouveau nom proposé.
      * @return les collisions (vide = renommage sûr).
      */
-    public fun conflictsRessourceXml(
+    public fun conflictsResourceXml(
         path: String,
         text: String,
         offset: Int,
         newName: String,
     ): List<ConflictRename> {
         if (!modePlein()) return emptyList()
-        return renameRessources()?.conflictsXml(java.nio.file.Path.of(path), text, offset, newName) ?: emptyList()
+        return renameResources()?.conflictsXml(java.nio.file.Path.of(path), text, offset, newName) ?: emptyList()
     }
 
     /**
@@ -2850,7 +2850,7 @@ public class JavaEngine(
             treeOriginal = { path, source -> treeOriginal(path, source) },
             chainPersonnalisee = chainCompletion,
             isCut = { tokenEpoch.isCancelled() },
-            ressourcesProvider = { repositoryRessources },
+            resourcesProvider = { repositoryResources },
             indexProvider = { indexNames },
             counter = counterUsage,
         ).also { serviceCompletion = it }

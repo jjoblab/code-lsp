@@ -310,12 +310,12 @@ public class AnalyzerContext(
             } ?: continue
             val index = arguments.indexOfFirst { it === markerNode }
             if (index < 0) continue
-            val ressource = TypeAttendu.ressourceOfParameter(pont, environment, node.binding, index, tree)
-            if (ressource != null) {
+            val resource = TypeAttendu.resourceOfParameter(pont, environment, node.binding, index, tree)
+            if (resource != null) {
                 return ContextCompletion(
-                    kind = KindContext.LITERAL_RESSOURCE,
+                    kind = KindContext.LITERAL_RESOURCE,
                     prefix = prefixInLiteral(source, littoral, offset),
-                    typeRessource = ressource,
+                    typeResource = resource,
                     importsFqcn = dataCommunes(tree).imports,
                     pkgCurrent = dataCommunes(tree).pkg,
                 )

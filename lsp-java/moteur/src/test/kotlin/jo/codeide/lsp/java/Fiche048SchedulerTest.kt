@@ -66,20 +66,20 @@ class Fiche048SchedulerTest {
             assertEquals(2, scheduler.workers(), "plafond posé à 2")
             val arriveeA = CountDownLatch(1)
             val arriveeB = CountDownLatch(1)
-            val chevauchement = AtomicInteger(0)
+            val overlap = AtomicInteger(0)
             val fA = scheduler.submitInteractif("/demo/A.java") {
                 arriveeA.countDown()
                 assertTrue(arriveeB.await(5, TimeUnit.SECONDS), "B doit démarrer pendant que A court (parallélisme plafond 2)")
-                chevauchement.incrementAndGet()
+                overlap.incrementAndGet()
             }
             val fB = scheduler.submitInteractif("/demo/B.java") {
                 arriveeB.countDown()
                 assertTrue(arriveeA.await(5, TimeUnit.SECONDS), "A doit démarrer pendant que B court (parallélisme plafond 2)")
-                chevauchement.incrementAndGet()
+                overlap.incrementAndGet()
             }
             fA.get(5, TimeUnit.SECONDS)
             fB.get(5, TimeUnit.SECONDS)
-            assertEquals(2, chevauchement.get(), "les deux tâches se sont chevauchées")
+            assertEquals(2, overlap.get(), "les deux tâches se sont chevauchées")
         }
     }
 

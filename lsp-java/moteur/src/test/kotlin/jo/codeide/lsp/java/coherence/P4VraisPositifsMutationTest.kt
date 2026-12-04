@@ -185,7 +185,7 @@ class P4VraisPositifsMutationTest {
             var joues = 0
             val codesVus = mutableMapOf<String, Int>()
             try {
-                for (file in project.filesNoyau.take(12)) {
+                for (file in project.filesCore.take(12)) {
                     val source = Files.readString(file)
                     for (mutant in listOfNotNull(mutantImport(source), mutantCallInexistant(source))) {
                         val (sourceMute, ancre) = mutant

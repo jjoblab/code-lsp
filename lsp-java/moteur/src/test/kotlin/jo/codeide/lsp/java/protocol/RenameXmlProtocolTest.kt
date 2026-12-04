@@ -69,7 +69,7 @@ class RenameXmlProtocolTest {
     )
 
     @Test
-    fun `prepareRename and rename servent the ressource d un document xml (protocol)`() {
+    fun `prepareRename and rename servent the resource d un document xml (protocol)`() {
         val root = directoryModule()
         val loop = LoopLocale(serverOn(root))
         loop.start()

@@ -104,9 +104,9 @@ public class ServiceRename(
         // se prépare pareil — le placeholder EXACT, la plage EXACTE du
         // jeton (celle du segment `<nom>`) ; un refus honnête (fichier,
         // styleable) ferme la boîte de dialogue.
-        engine.targetRessourceA(path, source, offset)?.let { ressource ->
-            if (ressource.refusal != null) return null
-            return PreparationRename(ressource.token, ressource.name)
+        engine.targetResourceA(path, source, offset)?.let { resource ->
+            if (resource.refusal != null) return null
+            return PreparationRename(resource.token, resource.name)
         }
         val target = engine.targetRenameA(path, source, offset) ?: return null
         val placeholder = try {
@@ -150,12 +150,12 @@ public class ServiceRename(
         // (R.<type>.<nom>) ET XML (déclarations name=, références @type/,
         // @+type/, ?type/, data binding). Un refus honnête (fichier,
         // styleable) REJETE — jamais une édition vide silencieuse.
-        val targetRessource = engine.targetRessourceA(path, source, offset)
-        if (targetRessource != null) {
-            if (targetRessource.refusal != null) {
+        val targetResource = engine.targetResourceA(path, source, offset)
+        if (targetResource != null) {
+            if (targetResource.refusal != null) {
                 throw RenameWithoutTarget(positionSource(source, offset))
             }
-            val perFile = engine.renameRessource(path, source, offset, newName)
+            val perFile = engine.renameResource(path, source, offset, newName)
             if (perFile.isEmpty()) {
                 throw RenameWithoutTarget(positionSource(source, offset))
             }
@@ -224,9 +224,9 @@ public class ServiceRename(
      */
     public fun prepareRenameXml(path: String, text: String, offset: Int): PreparationRename? {
         val engine = engine(path) ?: return null
-        engine.targetRessourceXmlA(path, text, offset)?.let { ressource ->
-            if (ressource.refusal != null) return null
-            return PreparationRename(ressource.token, ressource.name)
+        engine.targetResourceXmlA(path, text, offset)?.let { resource ->
+            if (resource.refusal != null) return null
+            return PreparationRename(resource.token, resource.name)
         }
         return null
     }
@@ -255,11 +255,11 @@ public class ServiceRename(
         newName: String,
     ): EditWorkspace {
         val engine = engine(path) ?: throw RenameWithoutTarget(positionSource(text, offset))
-        val target = engine.targetRessourceXmlA(path, text, offset)
+        val target = engine.targetResourceXmlA(path, text, offset)
         if (target == null || target.refusal != null) {
             throw RenameWithoutTarget(positionSource(text, offset))
         }
-        val perFile = engine.renameRessourceXml(path, text, offset, newName)
+        val perFile = engine.renameResourceXml(path, text, offset, newName)
         if (perFile.isEmpty()) {
             throw RenameWithoutTarget(positionSource(text, offset))
         }
@@ -283,7 +283,7 @@ public class ServiceRename(
         newName: String,
     ): List<ConflictRename> {
         val engine = engine(path) ?: return emptyList()
-        return engine.conflictsRessourceXml(path, text, offset, newName)
+        return engine.conflictsResourceXml(path, text, offset, newName)
     }
 
     /**
@@ -308,9 +308,9 @@ public class ServiceRename(
         val engine = engine(path) ?: return emptyList()
         // V-D3 (G-028) : les collisions typées d'une RESSOURCE (identifiant
         // invalide, nom déjà pris du même type — le référentiel tranche).
-        val targetRessource = engine.targetRessourceA(path, source, offset)
-        if (targetRessource != null) {
-            return engine.conflictsRessource(path, source, offset, newName)
+        val targetResource = engine.targetResourceA(path, source, offset)
+        if (targetResource != null) {
+            return engine.conflictsResource(path, source, offset, newName)
         }
         return engine.conflictsRename(path, source, offset, newName, followOverrides)
     }
@@ -351,8 +351,8 @@ public class ServiceRename(
      * @param offset la position du caret.
      * @return la cible ressource, ou null (caret hors R.<type>.<nom>).
      */
-    public fun targetRessource(path: String, source: String, offset: Int): jo.codeide.lsp.java.rename.RenameRessources.TargetRessource? =
-        engine(path)?.targetRessourceA(path, source, offset)
+    public fun targetResource(path: String, source: String, offset: Int): jo.codeide.lsp.java.rename.RenameResources.TargetResource? =
+        engine(path)?.targetResourceA(path, source, offset)
 
     // ------------------------------------------------------------------ //
     // Outils internes

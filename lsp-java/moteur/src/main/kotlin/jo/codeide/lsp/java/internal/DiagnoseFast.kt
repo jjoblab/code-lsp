@@ -207,7 +207,7 @@ public object DiagnoseFast {
     public fun portables(
         diagnostics: List<jo.codeide.lsp.java.diagnostics.Diagnostic>,
         bodyOld: List<RangeBody>,
-        bodyNouveaux: List<RangeBody>,
+        bodyNew: List<RangeBody>,
         indexHost: Int,
     ): List<jo.codeide.lsp.java.diagnostics.Diagnostic> {
         val results = mutableListOf<jo.codeide.lsp.java.diagnostics.Diagnostic>()
@@ -218,12 +218,12 @@ public object DiagnoseFast {
                     // trop courts (laissés verbatim) et vides sont recalculés
                     // frais par la résolution de la source masquée — les porter
                     // les DUPLIQUERAIT.
-                    bodyNouveaux[index].length >= SYNTHETIC.length &&
+                    bodyNew[index].length >= SYNTHETIC.length &&
                     bodyOld[index].startInside <= diagnostic.range.startOffset &&
                     diagnostic.range.endOffset <= bodyOld[index].endInside
             } ?: continue // hors corps (ou verbatim) : recalculé frais
             val old = bodyOld[index]
-            val new = bodyNouveaux[index]
+            val new = bodyNew[index]
             val offset = new.startInside - old.startInside
             results.add(
                 diagnostic.copy(
@@ -305,7 +305,7 @@ public object DiagnoseFast {
     public fun portablesOutsideBody(
         diagnostics: List<jo.codeide.lsp.java.diagnostics.Diagnostic>,
         bodyOld: List<RangeBody>,
-        bodyNouveaux: List<RangeBody>,
+        bodyNew: List<RangeBody>,
         indexHost: Int,
         aAError: Boolean,
         aAErrorSyntax: Boolean,
@@ -314,7 +314,7 @@ public object DiagnoseFast {
             return PortingOutsideBody(emptyList(), emptyList())
         }
         val hostOld = bodyOld[indexHost]
-        val hostNew = bodyNouveaux[indexHost]
+        val hostNew = bodyNew[indexHost]
         val offsetAfterHost = hostNew.endInside - hostOld.endInside
         val published = mutableListOf<jo.codeide.lsp.java.diagnostics.Diagnostic>()
         val gates = mutableListOf<jo.codeide.lsp.java.diagnostics.Diagnostic>()

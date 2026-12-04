@@ -38,7 +38,7 @@ import jo.codeide.lsp.java.completion.KindContext
  * partout, CI comprise ; les comportements android.jar sont couverts par
  * les tests de fiches (036/043/044/050/053).
  */
-object CorpusQualiteCompletion {
+object CorpusQualityCompletion {
 
     /** Le sous-ensemble d'une position (ADR 0030 — split train/éval déterministe). */
     enum class Subset { TRAIN, EVAL }

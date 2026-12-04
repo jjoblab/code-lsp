@@ -256,20 +256,20 @@ class Fiche059HygieneCycleVieTest {
 
     /** serverInfoVersionEstCelleDuDepot — serverInfo.version = version du dépôt (I7). */
     @Test
-    fun serverInfoVersionIsCelleOfDepot() {
+    fun serverInfoVersionIsThatOfDepot() {
         val server = serverPur()
         val result = server.initialize(parameters()).get()
         val prop = Properties()
         ServerCapabilityCatalog::class.java.getResourceAsStream(
             "/jo/codeide/lsp/java/protocole/version.properties",
         )?.use { prop.load(it) }
-        val versionRessource = prop.getProperty("version")
-        assertNotNull(versionRessource, "la ressource version.properties embarquée existe")
+        val versionResource = prop.getProperty("version")
+        assertNotNull(versionResource, "la ressource version.properties embarquée existe")
         assertEquals("lspjava", result.serverInfo.name, "serverInfo.name = « lspjava »")
         assertNotNull(result.serverInfo.version, "version non-null")
         assertTrue(result.serverInfo.version != "1.2.0", "la valeur fantôme « 1.2.0 » est proscrite")
         assertEquals(
-            versionRessource,
+            versionResource,
             result.serverInfo.version,
             "version EXACTEMENT égale à celle de la ressource du dépôt",
         )

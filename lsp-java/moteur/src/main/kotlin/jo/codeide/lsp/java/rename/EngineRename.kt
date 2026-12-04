@@ -554,7 +554,7 @@ public class EngineRename(
 
     /** Vrai ssi l'unité déclare le type portant ce FQN complet. */
     private fun declareType(tree: CompilationUnitDeclaration, fqn: String): Boolean {
-        val verificateur = object : ReadAst.VisitorResilient() {
+        val verifier = object : ReadAst.VisitorResilient() {
             var found = false
             override fun visitType(node: org.eclipse.jdt.internal.compiler.ast.TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
                 val b = try { node.binding } catch (_: Exception) { null }
@@ -562,8 +562,8 @@ public class EngineRename(
                 return true
             }
         }
-        ReadAst.traverseResilient(tree, verificateur)
-        return verificateur.found
+        ReadAst.traverseResilient(tree, verifier)
+        return verifier.found
     }
 
     /** Vrai ssi le nom est un identifiant Java valide, hors mot-clé. */

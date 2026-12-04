@@ -223,11 +223,11 @@ class P3ZeroFalsePositiveTest {
             // Bornage du coût (ADR 0030 R3) : le noyau dur d'abord (code écrit
             // à la main — le « 0 FP » de la sortie de vague V-A), puis les
             // sources générées dans la limite du budget.
-            val filesNoyau = project.filesNoyau.take(120)
+            val filesCore = project.filesCore.take(120)
             val filesGenerated = project.filesGenerated.take(30)
             val engine = JavaEngine(roots = project.allRoots, jars = project.jars)
             try {
-                for ((label, files) in listOf("noyau-dur" to filesNoyau, "genere" to filesGenerated)) {
+                for ((label, files) in listOf("noyau-dur" to filesCore, "genere" to filesGenerated)) {
                     var lines = 0
                     val perCode = mutableMapOf<String, Int>()
                     for (file in files) {

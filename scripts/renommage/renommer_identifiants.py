@@ -341,8 +341,20 @@ class Rafteur:
                 sortie.append(texte[i : min(j + 1, fin)])
                 i = min(j + 1, fin)
             elif c == "`":
+                # Identifiant backtick : UN SEUL LIGNE (la grammaire Kotlin
+                # interdit les retours à la ligne dans un identifiant) — un
+                # backtick de KDoc (`/** … */`) ne peut JAMAIS engloutir la
+                # suite du fichier.
                 j = texte.find("`", i + 1)
-                j = fin if j < 0 or j > fin else j + 1
+                fin_ligne = texte.find("\n", i + 1)
+                if fin_ligne < 0:
+                    fin_ligne = fin
+                if j < 0 or j > fin_ligne:
+                    # pas de fermant sur la ligne : caractère littéral
+                    sortie.append(c)
+                    i += 1
+                    continue
+                j = min(j + 1, fin)
                 contenu = texte[i + 1 : j - 1]
                 if carte_seulement:
                     sortie.append(texte[i:j])
@@ -443,10 +455,18 @@ def fichiers_kotlin(racines: list[Path]) -> list[Path]:
             resultat.append(racine)
         else:
             resultat.extend(racine.rglob("*.kt"))
-    return [
-        p for p in resultat
-        if "build" not in p.parts and "resources" not in p.parts
-    ]
+    def est_ressource_donnees(chemin: Path) -> bool:
+        """RESSOURCES DE DONNÉES seulement : src/<sourceSet>/resources —
+        jamais un PAQUET source qui s'appellerait « resources » (le moteur
+        XML en a un : jo/lspxml.resources)."""
+        parties = chemin.parts
+        for i, partie in enumerate(parties):
+            if partie == "resources" and i >= 2:
+                if parties[i - 1] in ("main", "test") and parties[i - 2] == "src":
+                    return True
+        return False
+
+    return [p for p in resultat if "build" not in p.parts and not est_ressource_donnees(p)]
 
 
 def mode_scan(racines: list[Path], sortie: Path) -> int:

@@ -12,7 +12,7 @@
 // succession de frappe.
 //
 // Usage (assemblé par lsp-java/scripts/kit-bascule.sh — jamais à la main) :
-//   java -Xmx2g -cp <kit> jo.codeide.lsp.java.banc.BancBasculeAppareilKt
+//   java -Xmx2g -cp <kit> jo.codeide.lsp.java.bench.BancBasculeAppareilKt
 package jo.codeide.lsp.java.bench
 
 import jo.codeide.lsp.java.JavaEngine
@@ -32,8 +32,8 @@ private const val PASSES = 5
 fun main() {
     val directory = Files.createTempDirectory("bascule-appareil")
     val root = Files.createDirectories(directory.resolve("src/demo"))
-    root.resolve("Main.java").writeText(CorpusQualiteCompletion.SOURCE_MAIN)
-    root.resolve("Widget.java").writeText(CorpusQualiteCompletion.SOURCE_WIDGET)
+    root.resolve("Main.java").writeText(CorpusQualityCompletion.SOURCE_MAIN)
+    root.resolve("Widget.java").writeText(CorpusQualityCompletion.SOURCE_WIDGET)
     val engine = JavaEngine(roots = listOf(root.parent))
 
     fun completer(source: String) = run {
@@ -43,14 +43,14 @@ fun main() {
 
     // --- Échauffement (caches, index, gel de la succession comme en session) ---
     repeat(ECHAUFFEMENTS) {
-        CorpusQualiteCompletion.positions.forEach { completer(it.source) }
-        CorpusQualiteCompletion.successionFrappe.forEach { completer(it) }
+        CorpusQualityCompletion.positions.forEach { completer(it.source) }
+        CorpusQualityCompletion.successionFrappe.forEach { completer(it) }
     }
 
     // --- Couverture du cahier sur l'appareil (la parité de comportement) ---
-    println("== couverture du cahier (corpus ${CorpusQualiteCompletion.positions.size} positions)")
+    println("== couverture du cahier (corpus ${CorpusQualityCompletion.positions.size} positions)")
     var couverts = 0
-    for (position in CorpusQualiteCompletion.positions) {
+    for (position in CorpusQualityCompletion.positions) {
         val labels = completer(position.source).items.map { it.label }
         val manquants = position.attendus.filter { it !in labels }
         if (manquants.isEmpty()) couverts++
@@ -62,14 +62,14 @@ fun main() {
             ),
         )
     }
-    println("== couverture cahier : %d/%d".format(couverts, CorpusQualiteCompletion.positions.size))
+    println("== couverture cahier : %d/%d".format(couverts, CorpusQualityCompletion.positions.size))
 
     // --- Latences par genre de contexte (p50/p95 sur PASSES passes mesurées) ---
     println("== latences de complétion par genre ($PASSES passes mesurées après $ECHAUFFEMENTS échauffements)")
     val echantillons = mutableMapOf<String, MutableList<Long>>()
     val all = mutableListOf<Long>()
     repeat(PASSES) {
-        for (position in CorpusQualiteCompletion.positions) {
+        for (position in CorpusQualityCompletion.positions) {
             val start = System.nanoTime()
             completer(position.source)
             val micros = (System.nanoTime() - start) / 1_000
@@ -85,7 +85,7 @@ fun main() {
     // --- Verdict « zéro saut de liste » (contrat gel D8, cf. benchQualite) ---
     var jumps = 0
     var headPrevious: List<String> = emptyList()
-    for (source in CorpusQualiteCompletion.successionFrappe) {
+    for (source in CorpusQualityCompletion.successionFrappe) {
         val head = completer(source).items.map { it.label }.take(8)
         for ((rank, label) in headPrevious.withIndex()) {
             if (label !in head) continue

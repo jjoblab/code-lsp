@@ -148,7 +148,7 @@ class RefactoringsVd3Test {
     }
 
     @Test
-    fun `remove the first parameter dore all calls unaires restants`() {
+    fun `remove the first parameter dore all calls unary restants`() {
         val source = """
             package demo;
             public class Main {

@@ -89,7 +89,7 @@ class P5CycleQuickFixTest {
         val signaturesBefore = errorsBefore.groupingBy(::signatureError).eachCount()
         // « Fixture par ailleurs valide » : la SEULE erreur avant est la cible —
         // c'est le périmètre où la propriété exige un résultat COMPILABLE (c).
-        val perAilleursValid = errorsBefore.size <= 1
+        val perElsewhereValid = errorsBefore.size <= 1
         for (action in actions) {
             val target = action.diagnostic
             val afterSource = jo.codeide.lsp.java.tools.applyEdits(source, action.edits)
@@ -98,7 +98,7 @@ class P5CycleQuickFixTest {
 
             // (c) compilable : zéro erreur — fixtures PAR AILLEURS VALIDES
             //     uniquement (propriété ci-dessus, précision vague V-A).
-            if (perAilleursValid && errorsAfter.isNotEmpty()) {
+            if (perElsewhereValid && errorsAfter.isNotEmpty()) {
                 report.violate(
                     "action « ${action.title} » : ${errorsAfter.size} erreur(s) après application " +
                         "(${errorsAfter.joinToString { it.message }})",

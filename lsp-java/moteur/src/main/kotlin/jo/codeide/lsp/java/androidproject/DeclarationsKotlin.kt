@@ -228,14 +228,14 @@ public class DeclarationsKotlin(
             }
 
             // Fonction top-level : facade + méthode statique.
-            PATTERN_FONCTION.find(line)?.let { mapping ->
-                val nameFonction = mapping.groupValues[1]
-                if (!nameFonction.isValidJavaIdentifier()) return@let
+            PATTERN_FUNCTION.find(line)?.let { mapping ->
+                val nameFunction = mapping.groupValues[1]
+                if (!nameFunction.isValidJavaIdentifier()) return@let
                 val signature = signatureOf(line) ?: return@let
                 if (declarationFacade == null) {
-                    declarationFacade = Declaration(pkg, nameFacade, Kind.FACADE, file, text.indexOfSegment(lines, line, nameFonction))
+                    declarationFacade = Declaration(pkg, nameFacade, Kind.FACADE, file, text.indexOfSegment(lines, line, nameFunction))
                 }
-                declarationFacade!!.methods.add(nameFonction to signature)
+                declarationFacade!!.methods.add(nameFunction to signature)
             }
 
             // Propriété top-level : accesseur statique (get, et set pour var).
@@ -360,7 +360,7 @@ public class DeclarationsKotlin(
         private val PATTERN_TYPE = Regex(
             """^(?:public\s+)?((?:(?:abstract|sealed|open|data|value)\s+)*)(class|interface|object|enum class)\s+([A-Za-z_]\w*)""",
         )
-        private val PATTERN_FONCTION = Regex("""^(?:@\w+(?:\([^)]*\))?\s*)*(?:public\s+|inline\s+|suspend\s+)*fun\s+(?:<[^>]+>\s*)?([A-Za-z_]\w*)\s*\(""")
+        private val PATTERN_FUNCTION = Regex("""^(?:@\w+(?:\([^)]*\))?\s*)*(?:public\s+|inline\s+|suspend\s+)*fun\s+(?:<[^>]+>\s*)?([A-Za-z_]\w*)\s*\(""")
         private val PATTERN_PROPERTY = Regex("""^(?:@\w+\s*)*(?:public\s+)*(val|var)\s+([A-Za-z_]\w*)\s*(?::\s*([^.=\s][^={]*))?""")
 
         /** Un identifiant Java/Kotlin valide. */

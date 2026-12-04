@@ -294,7 +294,7 @@ public object ControlSuperMissing : InspectionEngine {
             override fun visitMethod(node: org.eclipse.jdt.internal.compiler.ast.MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
                 val link = runCatching { node.binding }.getOrNull() ?: return true
                 if (!runCatching { !link.isStatic() && !link.isConstructor() && link.isOverriding() }.getOrDefault(false)) return true
-                if (appelleSuper(node.statements, String(node.selector))) return true
+                if (callsSuper(node.statements, String(node.selector))) return true
                 // L'annotation @CallSuper vit sur la méthode OUTREPASSÉE du
                 // supertype — résolue par la liaison exacte du supertype.
                 val superMethod = runCatching {
@@ -319,7 +319,7 @@ public object ControlSuperMissing : InspectionEngine {
     }
 
     /** Vrai ssi un appel super.selecteur(...) vit dans les instructions (premier niveau des blocs). */
-    private fun appelleSuper(instructions: Array<Statement>?, selector: String): Boolean {
+    private fun callsSuper(instructions: Array<Statement>?, selector: String): Boolean {
         for (instruction in instructions ?: emptyArray()) {
             if (findSuper(instruction, selector)) return true
         }

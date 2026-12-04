@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
  * Fumée du noyau N1 — vérification d'intégrité du pont ecj avant la suite
  * du cahier (usage interne de mise au point, conservé comme banc minimal).
  */
-class FumeeNoyauTest {
+class FumeeCoreTest {
 
     private val mainOk = """
         public class Main {

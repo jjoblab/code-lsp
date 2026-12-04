@@ -136,7 +136,7 @@ class ReproFreezeInvocation2Test {
     }
 
     /** Vidage des piles de tous les fils (motif ChaosConcurrenceTest). */
-    private fun dumpSomePiles(context: String): String = buildString {
+    private fun dumpSomeStacks(context: String): String = buildString {
         appendLine("=== FIGAGE : $context — piles de tous les fils ===")
         for ((fil, elements) in Thread.getAllStackTraces().entries.sortedBy { it.key.name }) {
             appendLine("--- FIL ${fil.name} (état ${fil.state}) ---")
@@ -157,7 +157,7 @@ class ReproFreezeInvocation2Test {
         fil.start()
         fil.join(TimeUnit.SECONDS.toMillis(20))
         if (fil.isAlive) {
-            fail(dumpSomePiles(context))
+            fail(dumpSomeStacks(context))
         }
     }
 

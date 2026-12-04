@@ -231,7 +231,7 @@ class CompletionVagueC3Test {
     }
 
     @Test
-    fun `s4 lambda attend the result of the method fonctionnelle`() {
+    fun `s4 lambda attend the result of the method functional`() {
         val engine = engine()
         val response = completer(
             engine,
@@ -306,7 +306,7 @@ class CompletionVagueC3Test {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `d1 second call added all members inaccessibles marques and derriere`() {
+    fun `d1 second call added all members inaccessible marques and behind`() {
         val engine = engine()
         val source = SOURCE_MAIN.replace("String s = ¦", "Autre autre = new Autre(); autre.¦;")
         val marked = source.indexOf('¦')
@@ -413,7 +413,7 @@ class CompletionVagueC3Test {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `d7 all words keys of head of declaration are proposes pendant leur frappe`() {
+    fun `d7 all words keys of head of declaration are proposes pendant their frappe`() {
         val engine = engine()
         // la frappe vit en TÊTE d'une déclaration TOP LEVEL fraîche (le cas
         // M1/G-024 — une tête LOCALE dans un corps de méthode est un artefact
@@ -589,7 +589,7 @@ class CompletionVagueC3Test {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun `literal of chain en position StringRes offer all names of ressources`() {
+    fun `literal of chain en position StringRes offer all names of resources`() {
         val mini = Path.of("src/test/resources/projetandroid/mini/app/src/main/java")
         val contract = jo.codeide.lsp.java.androidproject.ModelAndroidDerived.derive(listOf(mini))!!
         val engine = JavaEngine(listOf(mini), emptyList(), null, "17", null, null, contract)
@@ -607,7 +607,7 @@ class CompletionVagueC3Test {
         val marked = source.indexOf('¦')
         val text = source.replace("¦", "")
         val response = engine.completer("/com/exemple/mini/Nav.java", text, marked)
-        assertEquals(KindContext.LITERAL_RESSOURCE, response.kind, "le littéral en position @StringRes est reconnu")
+        assertEquals(KindContext.LITERAL_RESOURCE, response.kind, "le littéral en position @StringRes est reconnu")
         assertEquals(listOf("salut"), response.items.map { it.label }, "le nom de ressource du référentiel est proposé (R.string.salut)")
         assertEquals("R.string.salut", response.items.first().detail)
     }

@@ -313,15 +313,15 @@ class Fiche054BoutEnBoutL4Test {
     @Test
     fun documentHighlightDUnFieldDeclarationAndUsages() {
         val document = open("T.java", sourceT)
-        val surlignages = loop!!.client.textDocumentService.documentHighlight(
+        val highlights = loop!!.client.textDocumentService.documentHighlight(
             DocumentHighlightParams(document, positionOf(sourceT, "total")),
         ).get()
         assertEquals(
             2,
-            surlignages.size,
+            highlights.size,
             "exactement 2 occurrences surlignées — la déclaration et l'usage total+=x",
         )
-        val sorted = surlignages.sortedBy { it.range.start.line }
+        val sorted = highlights.sortedBy { it.range.start.line }
         assertEquals(
             3,
             sorted[0].kind.value,

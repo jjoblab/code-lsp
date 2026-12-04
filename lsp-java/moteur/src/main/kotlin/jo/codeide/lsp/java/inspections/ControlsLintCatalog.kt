@@ -437,11 +437,11 @@ public object ControlResourceType : InspectionEngine {
  * dans la méthode, acquitte. Les occurrences d'un nom hors de la méthode
  * porteuse ne comptent jamais (pistage par plage).
  */
-private class PisteurLocales(
+private class TrackerLocales(
     /** Vrai ssi l'envoi OBTIENT la ressource pistée (edit()/obtain…()). */
     private val isOrigine: (MessageSend) -> Boolean,
     /** Les sélecteurs qui acquittent la piste. */
-    private val terminaux: Set<String>,
+    private val terminal: Set<String>,
 ) {
 
     /** Une piste : nom, plage de la méthode porteuse, appel d'origine, exemptions. */
@@ -527,8 +527,8 @@ private class PisteurLocales(
                     // Exemption try-with-resources (ADR 0024) : les
                     // déclarations ressources sont EXEMPTÉES au verdict — la
                     // visite du try précède celle des ressources.
-                    for (ressource in node.resources ?: emptyArray()) {
-                        (ressource as? LocalDeclaration)?.let { exemptes.add(it) }
+                    for (resource in node.resources ?: emptyArray()) {
+                        (resource as? LocalDeclaration)?.let { exemptes.add(it) }
                     }
                 }
                 return true
@@ -561,7 +561,7 @@ private class PisteurLocales(
             val terminal = receivers.values.any { sending ->
                 sending.sourceStart in track.rangeMethod &&
                     (sending.receiver as? SingleNameReference)?.let { String(it.token) } == track.name &&
-                    String(sending.selector) in terminaux
+                    String(sending.selector) in terminal
             }
             if (terminal) continue
             // Évasion : le nom apparaît dans la méthode hors position de
@@ -603,11 +603,11 @@ public object ControlCommitPrefEdits : InspectionEngine {
     override fun visit(context: ContextInspection, reporter: ReporterInspection) {
         if (context.errorsEcj.isNotEmpty()) return
         val tree = context.tree ?: return
-        val pisteur = PisteurLocales(
+        val tracker = TrackerLocales(
             isOrigine = ::isEdit,
-            terminaux = setOf("commit", "apply"),
+            terminal = setOf("commit", "apply"),
         )
-        pisteur.examiner(tree) { origine ->
+        tracker.examiner(tree) { origine ->
             reporter.signal(
                 TextRange(origine.sourceStart, origine.sourceEnd + 1),
                 "« edit() » sans commit()/apply() — les modifications ne seront jamais écrites",
@@ -719,11 +719,11 @@ public object ControlRecycle : InspectionEngine {
     override fun visit(context: ContextInspection, reporter: ReporterInspection) {
         if (context.errorsEcj.isNotEmpty()) return
         val tree = context.tree ?: return
-        val pisteur = PisteurLocales(
+        val tracker = TrackerLocales(
             isOrigine = ::siActual,
-            terminaux = setOf("recycle"),
+            terminal = setOf("recycle"),
         )
-        pisteur.examiner(tree) { origine ->
+        tracker.examiner(tree) { origine ->
             reporter.signal(
                 TextRange(origine.sourceStart, origine.sourceEnd + 1),
                 "Ressource obtenue sans recycle() — restituer le TypedArray/VelocityTracker (recycle())",

@@ -13,7 +13,7 @@ import jo.codeide.lsp.java.internal.ReadAst
 import jo.codeide.lsp.java.internal.NatureItem
 import jo.codeide.lsp.java.internal.PontEcj
 import jo.codeide.lsp.java.internal.UnitsSource
-import jo.codeide.lsp.java.androidproject.RepositoryRessources
+import jo.codeide.lsp.java.androidproject.RepositoryResources
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
 import org.eclipse.jdt.internal.compiler.lookup.FieldBinding
 import org.eclipse.jdt.internal.compiler.lookup.MethodBinding
@@ -89,7 +89,7 @@ public class ServiceCompletion(
     private val treeOriginal: (String, String) -> CompilationUnitDeclaration?,
     private val chainPersonnalisee: ChainRanking? = null,
     private val isCut: () -> Boolean = { false },
-    private val ressourcesProvider: () -> RepositoryRessources? = { null },
+    private val resourcesProvider: () -> RepositoryResources? = { null },
     private val indexProvider: () -> IndexNames? = { null },
     private val counter: CounterUsage? = null,
 ) {
@@ -289,7 +289,7 @@ public class ServiceCompletion(
             KindContext.CASE_LABEL -> constantesDEnum(context.typeAttendu) + constantesTypedef(context)
             KindContext.VALUE_ANNOTATION -> constantesDEnum(context.typeAttendu) + constantesTypedef(context)
             KindContext.TOP_LEVEL -> wordsKeysTopLevel() + stubsOfDeclaration(context)
-            KindContext.LITERAL_RESSOURCE -> ressourcesOf(context)
+            KindContext.LITERAL_RESOURCE -> resourcesOf(context)
             KindContext.UNKNOWN -> emptyList()
         }
     }
@@ -930,10 +930,10 @@ public class ServiceCompletion(
      * RÉFÉRENTIEL du module (ADR 0020 — jamais d'invention) ; le détail
      * `R.<type>.<nom>` porte la forme qualifiée, le client insère le nom.
      */
-    private fun ressourcesOf(context: ContextCompletion): List<ItemCompletion> {
-        val type = context.typeRessource ?: return emptyList()
+    private fun resourcesOf(context: ContextCompletion): List<ItemCompletion> {
+        val type = context.typeResource ?: return emptyList()
         val repository = try {
-            ressourcesProvider()
+            resourcesProvider()
         } catch (_: Exception) {
             null
         } ?: return emptyList()

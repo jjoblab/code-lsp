@@ -70,8 +70,8 @@ fun main(args: Array<String>) {
     // résolu depuis la racine, comme une vraie frappe) ---
     val directory = Files.createTempDirectory("banc-qualite")
     val root = Files.createDirectories(directory.resolve("src/demo"))
-    root.resolve("Main.java").writeText(CorpusQualiteCompletion.SOURCE_MAIN)
-    root.resolve("Widget.java").writeText(CorpusQualiteCompletion.SOURCE_WIDGET)
+    root.resolve("Main.java").writeText(CorpusQualityCompletion.SOURCE_MAIN)
+    root.resolve("Widget.java").writeText(CorpusQualityCompletion.SOURCE_WIDGET)
 
     val engineD8 = JavaEngine(roots = listOf(directory.resolve("src")))
     val engineNaif = JavaEngine(
@@ -95,7 +95,7 @@ fun main(args: Array<String>) {
         var premiersEval = 0
         var sumMrrEval = 0.0
         var totalEval = 0
-        for (position in CorpusQualiteCompletion.positions) {
+        for (position in CorpusQualityCompletion.positions) {
             val marked = position.source.indexOf('¦')
             val text = position.source.replace("¦", "")
             engine.resetFrozenCompletion()
@@ -107,7 +107,7 @@ fun main(args: Array<String>) {
             val rank = labels.indexOf(position.gagnant)
             if (rank == 0) premiers++
             if (rank >= 0) sumMrr += 1.0 / (rank + 1)
-            if (position.subset == CorpusQualiteCompletion.Subset.EVAL) {
+            if (position.subset == CorpusQualityCompletion.Subset.EVAL) {
                 totalEval++
                 if (manquants.isEmpty()) callbacksEval++
                 if (rank == 0) premiersEval++
@@ -115,7 +115,7 @@ fun main(args: Array<String>) {
             }
             lines.add(LinePosition(position.name, response.kind, position.kindAttendu, manquants, rank, labels.firstOrNull() ?: "∅"))
         }
-        val total = CorpusQualiteCompletion.positions.size
+        val total = CorpusQualityCompletion.positions.size
         val measures = Measures(callbacks.toDouble() / total, premiers.toDouble() / total, sumMrr / total)
         println("== arrangement « $label » : recall=%.3f top1=%.3f mrr=%.3f".format(measures.recall, measures.top1, measures.mrr))
         for (line in lines) {
@@ -155,14 +155,14 @@ fun main(args: Array<String>) {
 
     // --- Latence p95 (d8, 2 passes d'échauffement + 5 passes mesurées) ---
     repeat(2) { chauffe ->
-        for (position in CorpusQualiteCompletion.positions) {
+        for (position in CorpusQualityCompletion.positions) {
             val marked = position.source.indexOf('¦')
             engineD8.completer("/demo/Main.java", position.source.replace("¦", ""), marked)
         }
         if (chauffe == 1) {
             // la succession de frappe est JOUÉE pendant l'échauffement : le
             // gel se constitue, l'état est celui d'une vraie session.
-            for (source in CorpusQualiteCompletion.successionFrappe) {
+            for (source in CorpusQualityCompletion.successionFrappe) {
                 val marked = source.indexOf('¦')
                 engineD8.completer("/demo/Main.java", source.replace("¦", ""), marked)
             }
@@ -170,7 +170,7 @@ fun main(args: Array<String>) {
     }
     val echantillons = mutableListOf<Long>()
     repeat(5) {
-        for (position in CorpusQualiteCompletion.positions) {
+        for (position in CorpusQualityCompletion.positions) {
             val marked = position.source.indexOf('¦')
             val text = position.source.replace("¦", "")
             val start = System.nanoTime()
@@ -190,7 +190,7 @@ fun main(args: Array<String>) {
     // saut = un rang qui AUGMENTE.
     var jumps = 0
     var headPrevious: List<String> = emptyList()
-    for (source in CorpusQualiteCompletion.successionFrappe) {
+    for (source in CorpusQualityCompletion.successionFrappe) {
         val marked = source.indexOf('¦')
         val response = engineD8.completer("/demo/Main.java", source.replace("¦", ""), marked)
         val labels = response.items.map { it.label }
@@ -249,7 +249,7 @@ fun main(args: Array<String>) {
         failures.forEach { println("  ✗ $it") }
         exitProcess(1)
     }
-    println("== BANC DE QUALITÉ VERT (corpus ${CorpusQualiteCompletion.positions.size} positions, cibles V-C3 ÉVAL tenues)")
+    println("== BANC DE QUALITÉ VERT (corpus ${CorpusQualityCompletion.positions.size} positions, cibles V-C3 ÉVAL tenues)")
 }
 
 /** Borne absolue de latence p95 par complétion (R2 : large, documentée). */

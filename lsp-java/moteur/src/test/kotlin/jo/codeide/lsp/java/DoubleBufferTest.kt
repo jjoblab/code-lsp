@@ -158,8 +158,8 @@ class DoubleBufferTest {
         val release = CountDownLatch(1)
         val enginesVus = java.util.Collections.synchronizedList(mutableListOf<JavaEngine>())
 
-        val executeur = Executors.newSingleThreadExecutor()
-        val future = executeur.submit<Int> {
+        val executor = Executors.newSingleThreadExecutor()
+        val future = executor.submit<Int> {
             environment.computeFresh(path) { engine ->
                 enginesVus.add(engine)
                 if (enginesVus.size == 1) {
@@ -182,7 +182,7 @@ class DoubleBufferTest {
 
         release.countDown()
         val errorsLivrees = future.get(10, TimeUnit.SECONDS)
-        executeur.shutdown()
+        executor.shutdown()
 
         // Le calcul ancien s'est SOLDE (1 erreur sur l'époque révolue) mais
         // n'a PAS été livré : le protocole l'a REJOUÉ sur l'époque courante.
@@ -295,9 +295,9 @@ class DoubleBufferTest {
         // Moteur RETIRÉ PENDANT le balayage : le point de contrôle du
         // FICHIER SUIVANT coupe — jamais un résultat partiel livré.
         val levée = AtomicReference<Throwable?>(null)
-        val executeur = Executors.newSingleThreadExecutor()
+        val executor = Executors.newSingleThreadExecutor()
         phaseCoupee.set(true)
-        val future = executeur.submit {
+        val future = executor.submit {
             try {
                 service.references(pathT, sourceT, offsetA)
             } catch (t: Throwable) {
@@ -308,7 +308,7 @@ class DoubleBufferTest {
         isCut.set(true) // le retrait : le jeton d'époque s'annule ICI
         release.countDown()
         future.get(10, TimeUnit.SECONDS)
-        executeur.shutdown()
+        executor.shutdown()
         assertTrue(levée.get() is EpochRemoved, "le balayage coupé lève EpoqueRetiree (reçu : ${levée.get()})")
     }
 
@@ -358,7 +358,7 @@ class DoubleBufferTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    fun fallbackDocumenteDisposeImmediatementWithoutReconstruction() {
+    fun fallbackDocumenteDisposeImmediatelyWithoutReconstruction() {
         val environment = CompilationEnvironment()
         environment.doubleBufferForceDisabled = true
         environment.replaceContextModule(":app", listOf(srcBefore()))

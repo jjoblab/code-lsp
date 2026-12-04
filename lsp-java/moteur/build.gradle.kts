@@ -312,7 +312,7 @@ dependencies {
 tasks.register<JavaExec>("bench") {
     group = "verification"
     description = "Banc d'empreinte et de latence du noyau N1 (p50/p95 + tas) — nombres à comparer entre versions."
-    mainClass.set("jo.codeide.lsp.java.banc.BancNoyauKt")
+    mainClass.set("jo.codeide.lsp.java.bench.BenchCoreKt")
     classpath = bancSourceSet.runtimeClasspath
     // JVM bornée comme les bancs du domaine (-Xmx2g, SerialGC — mesures
     // comparables d'une étape à l'autre).
@@ -327,7 +327,7 @@ tasks.register<JavaExec>("bench") {
 tasks.register<JavaExec>("benchQualite") {
     group = "verification"
     description = "Banc de qualité de complétion N2 (recall/top-1/MRR vs baseline signée) — échoue sur régression."
-    mainClass.set("jo.codeide.lsp.java.banc.BancQualiteCompletionKt")
+    mainClass.set("jo.codeide.lsp.java.bench.BenchQualityCompletionKt")
     classpath = bancSourceSet.runtimeClasspath
     jvmArgs("-Xmx2g", "-XX:+UseSerialGC")
     systemProperty("banc.baseline", rootProject.file("lsp-java/bancs/baselines/completion.json").absolutePath)
@@ -342,7 +342,7 @@ tasks.register<JavaExec>("benchQualite") {
 tasks.register<JavaExec>("benchUsages") {
     group = "verification"
     description = "Banc des usages N4 (rappel vs oracle, p95 < 100 ms, index froid unique) — échoue sur régression."
-    mainClass.set("jo.codeide.lsp.java.banc.BancUsagesKt")
+    mainClass.set("jo.codeide.lsp.java.bench.BenchUsagesKt")
     classpath = bancSourceSet.runtimeClasspath
     jvmArgs("-Xmx2g", "-XX:+UseSerialGC")
 }
@@ -354,7 +354,7 @@ tasks.register<JavaExec>("benchUsages") {
 tasks.register<JavaExec>("benchRessources") {
     group = "verification"
     description = "Banc des ressources V-B (scan p95 < 150 ms, MAJ ciblée < 5 ms, peson < 2 Mo/projet)."
-    mainClass.set("jo.codeide.lsp.java.banc.BancRessourcesKt")
+    mainClass.set("jo.codeide.lsp.java.bench.BenchResourcesKt")
     classpath = bancSourceSet.runtimeClasspath
     jvmArgs("-Xmx2g", "-XX:+UseSerialGC")
 }
@@ -371,7 +371,7 @@ tasks.register<JavaExec>("benchRessources") {
 tasks.register<JavaExec>("benchParite") {
     group = "verification"
     description = "Banc de parité croisé T (oracle vendored vs moteur neuf, ADR 0016) — échoue sur régression."
-    mainClass.set("jo.codeide.lsp.java.banc.BancPariteCroiseKt")
+    mainClass.set("jo.codeide.lsp.java.bench.BenchParityCrossedKt")
     classpath = bancSourceSet.runtimeClasspath
     jvmArgs("-Xmx2g", "-XX:+UseSerialGC")
     systemProperty("banc.baseline", rootProject.file("lsp-java/bancs/baselines/parite-completion.json").absolutePath)

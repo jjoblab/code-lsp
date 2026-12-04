@@ -51,7 +51,7 @@ import jo.codeide.lsp.java.classpath.TypesSynthetic
  */
 public class ClassesLegereAndroid(
     public val contract: ContractAndroidEngine,
-    public val repository: RepositoryRessources,
+    public val repository: RepositoryResources,
     private val resolvability: (String) -> Boolean = { _ -> false },
 ) : TypesSynthetic {
 

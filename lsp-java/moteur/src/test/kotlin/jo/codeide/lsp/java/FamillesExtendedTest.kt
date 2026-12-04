@@ -128,7 +128,7 @@ class FamillesExtendedTest {
     }
 
     @Test
-    fun `the table extended mappe all nouveaux IDs (fiche 065 extended)`() {
+    fun `the table extended mappe all new IDs (fiche 065 extended)`() {
         // Extraits du jar ecj 3.40.0 par lecture du format de classe (javap) —
         // jamais codés « de mémoire » (règle du dépôt).
         assertEquals(jo.codeide.lsp.java.codeactions.FamilleProbleme.METHODS_ABSTRACT, jo.codeide.lsp.java.codeactions.FamilleProbleme.fromId(67109264L))

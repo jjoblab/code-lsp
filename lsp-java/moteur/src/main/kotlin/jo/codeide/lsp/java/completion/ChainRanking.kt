@@ -58,7 +58,7 @@ public enum class KindContext {
      * argument annoté `@…Res` — les NOMS de ressources du type attendu sont
      * proposés (référentiel ADR 0020). Jamais d'invention sans référentiel.
      */
-    LITERAL_RESSOURCE,
+    LITERAL_RESOURCE,
 
     /** Contexte non classé (repli honnête : liste vide ou inventaire). */
     UNKNOWN,
@@ -277,7 +277,7 @@ public class ScorerNature : Scorer {
                 else -> 2
             }
 
-        KindContext.LITERAL_RESSOURCE ->
+        KindContext.LITERAL_RESOURCE ->
             when (nature) {
                 NatureItem.FIELD -> 0 // noms de ressources (V-C3, B11)
                 else -> 1
