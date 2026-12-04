@@ -16,7 +16,7 @@
 
 | Grandeur | Valeur | Source |
 |---|---|---|
-| Statut | **EN SERVICE** — serveur autonome `lspxml` (repris 13/11/2026, renommé anglais lot L3 le 04/12/2026, v0.134.20) | registre de publication |
+| Statut | **EN SERVICE** — serveur autonome `lspxml` (repris 13/11/2026, renommé anglais lot L3 le 04/12/2026, v2.0.1) | registre de publication |
 | Version du pack | celle du descripteur `jo/lspxml/pack/version.properties` (clé `version`, jamais codée) | ressource embarquée |
 | Tests | 259 tests repris (migration, 25 classes — 0 échec) + 23 tests neufs (11 options, 8 protocole, 4 fumée) | `./gradlew :xml:test` |
 | Distribution | `:xml:distribuer` → `build/distribution/lspxml/` + `lspxml-<version>.zip` | USAGE.md §1 |

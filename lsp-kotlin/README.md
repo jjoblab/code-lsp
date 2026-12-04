@@ -12,7 +12,7 @@
 
 | Grandeur | Valeur | Source |
 |---|---|---|
-| Statut | **LIVRÉ, AUTONOME** — programme étages 0–6+T clos sur preuve mécanique (31/10/2026) ; serveur autonome `lspkotlin` 2.0.0 (renommage anglais, 04/12/2026) ; l'intégration applicative (bascule CodeIDE, ex-ADR 0136) vit désormais dans l'application, plus dans ce dépôt | journaux [`lsp-kotlin/docs/etudes/moteur-kotlin/`](docs/etudes/moteur-kotlin/) · ADR 0136 |
+| Statut | **LIVRÉ, AUTONOME** — programme étages 0–6+T clos sur preuve mécanique (31/10/2026) ; serveur autonome `lspkotlin` 2.0.1 (renommage anglais, 04/12/2026) ; l'intégration applicative (bascule CodeIDE, ex-ADR 0136) vit désormais dans l'application, plus dans ce dépôt | journaux [`lsp-kotlin/docs/etudes/moteur-kotlin/`](docs/etudes/moteur-kotlin/) · ADR 0136 |
 | Cahier | **469/469 comportements** + 12 cas dorés (53 fiches) | journal 10 §8.4 (CI verte 10/10, run 41165869078) |
 | Tests du module | **522 tests** à la clôture de l'étage 6 (477 + fiches 001/015/018/051 + 7 dorés protocole) | journal étage 6 §9.3 |
 | Version | **1.13.0** (unifiée par la fusion du 02/11/2026 — `version.properties`) ; pack langue **PUBLIÉ v1.13.0** le 03/11/2026 (Q-K4 tranché : miroir `:java`, coordonnées `jo.codeide.lsp.kotlin:jo-codeide-lsp-kotlin` sur GitHub Packages) | `mesures` · [`lsp-kotlin/CHANGELOG.md`](CHANGELOG.md) · [`lsp-kotlin/docs/etudes/moteur-kotlin/11-decisions-proprio-post-cloture.md`](docs/etudes/moteur-kotlin/11-decisions-proprio-post-cloture.md) |

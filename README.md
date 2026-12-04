@@ -5,7 +5,7 @@
 > Ce dépôt est le point de départ unique pour travailler sur ces moteurs ;
 > il ne contient plus **rien** de l'application hôte.
 
-**Rupture 2.0.0 (04/12/2026)** — identifiants publics en **anglais**
+**Rupture 2.0 (04/12/2026, publiée en 2.0.1)** — identifiants publics en **anglais**
 (commentaires et diagnostics métier français conservés — règle
 propriétaire). Les consommateurs des artefacts 1.x doivent suivre
 [`docs/PLAN-RENOMMAGE-ANGLAIS.md`](docs/PLAN-RENOMMAGE-ANGLAIS.md).
@@ -14,9 +14,9 @@ propriétaire). Les consommateurs des artefacts 1.x doivent suivre
 
 | LSP | Distribution | État | Détail |
 |---|---|---|---|
-| **Java** (`lspjava` 2.0.0) | `lsp-java/` | **EN SERVICE** — étages N1–N8+T, mission « niveau Android Studio » livrée ; 862 tests verts ; bancs, parité oracle et dist fumée en CI | [`lsp-java/README.md`](lsp-java/README.md) |
-| **Kotlin** (`lspkotlin` 2.0.0) | `lsp-kotlin/` | **LIVRÉ** — programme étages 0–6+T clos (cahier 469/469) ; 677 tests verts ; grammaire JetBrains vendorée intacte ; scan ART + bancs en CI | [`lsp-kotlin/README.md`](lsp-kotlin/README.md) |
-| **XML** (`lspxml` 0.134.20) | `lsp-xml/` | **LIVRÉ** — moteur repris de codeide-lsp (provenance tracée) puis renommé anglais (lot L3) ; suite verte ; dist fumée | [`lsp-xml/README.md`](lsp-xml/README.md) |
+| **Java** (`lspjava` 2.0.1) | `lsp-java/` | **EN SERVICE** — étages N1–N8+T, mission « niveau Android Studio » livrée ; 862 tests verts ; bancs, parité oracle et dist fumée en CI | [`lsp-java/README.md`](lsp-java/README.md) |
+| **Kotlin** (`lspkotlin` 2.0.1) | `lsp-kotlin/` | **LIVRÉ** — programme étages 0–6+T clos (cahier 469/469) ; 677 tests verts ; grammaire JetBrains vendorée intacte ; scan ART + bancs en CI | [`lsp-kotlin/README.md`](lsp-kotlin/README.md) |
+| **XML** (`lspxml` 2.0.1) | `lsp-xml/` | **LIVRÉ** — moteur repris de codeide-lsp (provenance tracée) puis renommé anglais (lot L3) ; suite verte ; dist fumée | [`lsp-xml/README.md`](lsp-xml/README.md) |
 
 Chaque moteur est **autonome** : aucun ne dépend d'un autre module du
 dépôt (vérifié : aucune dépendance `project(…)` ni import croisé). Le
@@ -64,9 +64,9 @@ le compagnon ECJ patché).
 
 ```bash
 # 1. Obtenir la distribution : depuis une release (public, sans jeton)…
-#    https://github.com/jjoblab/code-lsp/releases → lspjava-<v>.zip
-#    (attachée automatiquement au premier tag de la branche refonte ;
-#     avant cela, la construire en une commande :)
+#    https://github.com/jjoblab/code-lsp/releases → lspjava-2.0.1.zip
+#    (zips attachés automatiquement à chaque release de tag ;
+#     sinon, la construire en une commande :)
 ./gradlew :java:distribuer          # → lsp-java/moteur/build/distribution/lspjava/
 
 # 2. Lancer (JDK 21 requis sur la machine)
@@ -105,24 +105,47 @@ dependencies {
 }
 ```
 
-Versions **en ligne aujourd'hui : 1.x** (API française, publiées par les
-tags `v1.*`). La **2.0.0** (API anglaise, cette branche) sera publiée par
-le premier tag `v2*`. Le compagnon ECJ est publié séparément du moteur
-(l'artefact moteur reste sans ECJ embarqué — même politique que le dist).
+Versions en ligne : **2.0.1** (API anglaise, tag `v2.0.1` du 04/12/2026 —
+GitHub Packages ci-dessus, zips publics en release, JitPack en c)) et
+l'historique **1.x** (API française). Le compagnon ECJ est publié
+séparément du moteur (l'artefact moteur reste sans ECJ embarqué — même
+politique que le dist).
 
-### c) JitPack ?
+### c) JitPack — anonyme, sans jeton
 
-Testé le 04/12/2026 : JitPack **construit** le dépôt public (build
-`v1.15.0` : ok, 7 modules dont les trois moteurs + le compagnon ecj),
-mais la **récupération anonyme des artefacts échoue** (HTTP 401/404 sur
-tous les chemins de modules testés — convention d'URL multi-modules à
-investiguer). Ce n'est donc **pas** une voie consommable à ce jour : les
-voies garanties restent a) et b).
+Fonctionnelle depuis `v2.0.1` (configuration [`jitpack.yml`](jitpack.yml) :
+JDK 21, version dérivée du tag) et **validée par résolution Gradle réelle**
+([`scripts/consommation-jitpack/`](scripts/consommation-jitpack/) — les
+quatre jar + leurs transitifs se téléchargent sans jeton). Coordonnées :
+groupe **`com.github.jjoblab.code-lsp`** (routage JitPack : user.dépôt),
+artefacts = les modules :
+
+```kotlin
+repositories {
+    mavenCentral()  // transitifs (lsp4j, kotlin-stdlib…)
+    // requis pour le moteur KOTLIN uniquement (syntax-api, grammaire
+    // amont JetBrains — miroir public) :
+    maven("https://cache-redirector.jetbrains.com/intellij-dependencies")
+    maven("https://jitpack.io")
+}
+dependencies {
+    implementation("com.github.jjoblab.code-lsp:jo-codeide-lsp-java:v2.0.1")
+    // compagnon ECJ (requis pour compiler du Java) — même registre :
+    runtimeOnly("com.github.jjoblab.code-lsp:jo-codeide-lsp-java-ecj-art:v2.0.1")
+    // ou : implementation("com.github.jjoblab.code-lsp:jo-codeide-lsp-kotlin:v2.0.1")
+    //      implementation("com.github.jjoblab.code-lsp:jo-codeide-lsp-xml:v2.0.1")
+}
+```
+
+Notes honnêtes : JitPack ne proxifie PAS Maven Central (ajoutez-le, voir
+snippet) ; la chaîne « v2.0.0 » reste marquée « Error » sur JitPack
+(premier essai avant correction du build, mis en cache par JitPack —
+d'où la sortie directe en 2.0.1).
 
 ## 4. Travailler sur les sources (démarrage rapide)
 
 Prérequis : JDK 21 (le plugin foojay le télécharge sinon). Wrapper Gradle
-8.13 inclus.
+9.7.1 inclus.
 
 ```bash
 ./gradlew build                                  # moteurs Java et XML : build + tests
@@ -187,7 +210,7 @@ Les règles complètes (langue, KDoc, commits, push, multi-agents) sont dans
 [`AGENTS.md`](AGENTS.md). En bref :
 
 - **français partout** (documentation, KDoc, commits), **Kotlin 100 %**,
-  identifiants anglais (2.0.0) — dictionnaire et outil dans
+  identifiants anglais (2.x) — dictionnaire et outil dans
   [`scripts/renommage/`](scripts/renommage/) ;
 - avant chaque push : `git pull --rebase` puis
   `GITHUB_TOKEN=<jeton> scripts/verifier-push.sh` ;

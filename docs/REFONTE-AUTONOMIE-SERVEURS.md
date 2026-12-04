@@ -119,6 +119,29 @@ cette conversation en fait foi) :
 
 ## 7. Journal du chantier
 
+- **04/12/2026 (soir — v2.0.1 publiée : GitHub Packages, zips publics,
+  JitPack)** — mise en ligne de la 2.0. Diagnostic JitPack complet :
+  (1) le service ne sert que les chemins com/github/jjoblab/** → il
+  fallait honorer -Pgroup dans les 4 blocs publishing ; (2) piège
+  Gradle : sans -P, « version » existe déjà comme propriété de projet
+  (« unspecified », non nulle) → CI/publish.yml buildaient tout en
+  « unspecified » (4 échecs d'un coup) — garde takeIf désormais ;
+  (3) $RELEASE_VERSION n'est pas définie chez JitPack → version vide
+  → « version cannot be empty » — la version est dérivée du tag git
+  (jitpack.yml) ; (4) la commande par défaut de JitPack exclut
+  « lint » (task qui n'existait que via :host) → commande explicite.
+  Le premier essai v2.0.0 est resté en échec dans le cache JitPack
+  (rebuild impossible via API) et RIEN n'avait été publié (run annulé
+  avant publication) → sortie directe en v2.0.1, sans version
+  fantôme. Dernier piège découvert : le routage JitPack — le service
+  mappe com.github.{user}:{artefact} sur un DÉPÔT GitHub du même nom ;
+  les modules d'un multi-projets se consomment sous
+  com.github.jjoblab.code-lsp:jo-codeide-lsp-* (pattern user.dépôt,
+  comme codeide-tooling). Validation FINALE par résolution Gradle
+  réelle (scripts/consommation-jitpack/) : les quatre jar + transitifs
+  se téléchargent anonymement (mavenCentral + miroir JetBrains pour
+  syntax-api requis côté consommateur). CI 98283de verte.
+
 - **04/12/2026 (fin de journée — le dépôt devient 100 % moteurs)** —
   retrait des modules d'intégration applicative : `lsp-host` (AAR
   orchestrateur), `socle/index` (index CIDX du classpath fusion —
