@@ -1,8 +1,8 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.PropositionCompletionXml
-import jo.lspxml.context.Contexte
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.ProposalCompletionXml
+import jo.lspxml.context.Context
 
 /**
  * Complétion du genre XML_APP (XP12, plan de stabilisation LSP §3.3
@@ -51,7 +51,7 @@ internal object CompletionXmlApp {
         )
 
     /** Enfants ADMISSIBLES selon le parent (null = racine du fichier). */
-    private val ENFANTS: Map<String, List<String>> =
+    private val CHILDREN: Map<String, List<String>> =
         mapOf(
             "shortcuts" to listOf("shortcut"),
             "shortcut" to listOf("intent"),
@@ -73,21 +73,21 @@ internal object CompletionXmlApp {
      * Racines LÉGALES d'un `res/xml` — les autres entrées de
      * [BALISES] ne vivent que comme enfants (shortcut, paths…).
      */
-    private val RACINES: Set<String> =
+    private val ROOTS: Set<String> =
         setOf(
             "appwidget-provider", "shortcuts", "paths", "network-security-config",
             "data-extraction-rules", "full-backup-content",
         )
 
     /** Attributs d'un chemin FileProvider (SANS préfixe de namespace). */
-    private val ATTRIBUTS_CHEMIN: List<Pair<String, String>> =
+    private val ATTRIBUTES_PATH: List<Pair<String, String>> =
         listOf(
             "name" to "nom du chemin (référencé dans les URI)",
             "path" to "sous-chemin partagé (vide = racine)",
         )
 
     /** Attributs d'une règle de sauvegarde include/exclude. */
-    private val ATTRIBUTS_SAUVEGARDE: List<Pair<String, String>> =
+    private val ATTRIBUTES_SAUVEGARDE: List<Pair<String, String>> =
         listOf(
             "domain" to "domaine : root, database, sharedpref, external, file, device_root…",
             "path" to "chemin visé dans le domaine",
@@ -95,7 +95,7 @@ internal object CompletionXmlApp {
         )
 
     /** Attributs PAR BALISE (nom complet → détail court). */
-    private val ATTRIBUTS: Map<String, List<Pair<String, String>>> =
+    private val ATTRIBUTES: Map<String, List<Pair<String, String>>> =
         mapOf(
             "appwidget-provider" to listOf(
                 "android:minWidth" to "largeur minimale (dp)",
@@ -130,12 +130,12 @@ internal object CompletionXmlApp {
                 "android:targetPackage" to "paquet cible",
                 "android:targetClass" to "classe cible (FQN)",
             ),
-            "files-path" to ATTRIBUTS_CHEMIN,
-            "cache-path" to ATTRIBUTS_CHEMIN,
-            "external-path" to ATTRIBUTS_CHEMIN,
-            "external-files-path" to ATTRIBUTS_CHEMIN,
-            "external-cache-path" to ATTRIBUTS_CHEMIN,
-            "external-media-path" to ATTRIBUTS_CHEMIN,
+            "files-path" to ATTRIBUTES_PATH,
+            "cache-path" to ATTRIBUTES_PATH,
+            "external-path" to ATTRIBUTES_PATH,
+            "external-files-path" to ATTRIBUTES_PATH,
+            "external-cache-path" to ATTRIBUTES_PATH,
+            "external-media-path" to ATTRIBUTES_PATH,
             "base-config" to listOf(
                 "cleartextTrafficPermitted" to "HTTP en clair autorisé (true/false)",
             ),
@@ -147,8 +147,8 @@ internal object CompletionXmlApp {
                 "src" to "certificat (@raw/…, @system, @user ou ressource)",
                 "overridePins" to "épingles DOMINANTES substituées (true/false)",
             ),
-            "include" to ATTRIBUTS_SAUVEGARDE,
-            "exclude" to ATTRIBUTS_SAUVEGARDE,
+            "include" to ATTRIBUTES_SAUVEGARDE,
+            "exclude" to ATTRIBUTES_SAUVEGARDE,
         )
 
     /** Énumérations des attributs CONNUS (nom local → valeurs). */
@@ -166,31 +166,31 @@ internal object CompletionXmlApp {
      * du parent connu (X4 : racine inconnue = silence — une config
      * personnalisée n'est pas devinable).
      */
-    internal fun balises(contexte: Contexte.NomDeBalise): List<PropositionCompletionXml> {
-        val parent = contexte.parent
+    internal fun balises(context: Context.NameOfBalise): List<ProposalCompletionXml> {
+        val parent = context.parent
         val admissibles =
             when {
-                parent == null -> BALISES.keys.filter { it in RACINES }.sorted()
+                parent == null -> BALISES.keys.filter { it in ROOTS }.sorted()
 
-                ENFANTS.containsKey(parent.nom) -> ENFANTS.getValue(parent.nom)
+                CHILDREN.containsKey(parent.name) -> CHILDREN.getValue(parent.name)
 
                 else -> return emptyList()
             }
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in admissibles) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.BALISE,
-                        detail = BALISES[nom],
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangBalise(nom), nom),
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in admissibles) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.BALISE,
+                        detail = BALISES[name],
+                        textTri = RankingXml.keyTri(RankingXml.rankBalise(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -202,41 +202,41 @@ internal object CompletionXmlApp {
      * chacun porte sa décision de silence X4.
      */
     @Suppress("ReturnCount")
-    internal fun attributs(contexte: Contexte.NomAttribut): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        if (CompletionXml.frappeDeDeclarationXmlns(prefixe)) {
-            return CompletionXml.attributsXmlns(prefixe)
+    internal fun attributes(context: Context.NameAttribute): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        if (CompletionXml.frappeOfDeclarationXmlns(prefix)) {
+            return CompletionXml.attributesXmlns(prefix)
         }
-        val element = contexte.element ?: return emptyList()
-        val candidats = ATTRIBUTS[element.nom] ?: return emptyList()
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for ((nom, detail) in candidats) {
-            if (CompletionXml.correspondancePrefixe(prefixe, nom)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.ATTRIBUT,
+        val element = context.element ?: return emptyList()
+        val candidates = ATTRIBUTES[element.name] ?: return emptyList()
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for ((name, detail) in candidates) {
+            if (CompletionXml.mappingPrefix(prefix, name)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.ATTRIBUTE,
                         detail = detail,
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangAttribut(nom), nom),
+                        textTri = RankingXml.keyTri(RankingXml.rankAttribute(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /** Complétion de VALEUR — énumérations de configuration connues. */
-    internal fun valeurs(contexte: Contexte.Valeur): List<PropositionCompletionXml> {
-        val valeurs = ENUMERATIONS[contexte.attribut.substringAfter(':')] ?: return emptyList()
-        val prefixe = contexte.prefixeTape
-        return valeurs
-            .filter { prefixe.isEmpty() || it.startsWith(prefixe) }
-            .map { nom ->
-                PropositionCompletionXml(
-                    libelle = nom,
-                    genre = GenreCompletionXml.VALEUR_ENUM,
+    internal fun values(context: Context.Value): List<ProposalCompletionXml> {
+        val values = ENUMERATIONS[context.attribute.substringAfter(':')] ?: return emptyList()
+        val prefix = context.prefixTape
+        return values
+            .filter { prefix.isEmpty() || it.startsWith(prefix) }
+            .map { name ->
+                ProposalCompletionXml(
+                    label = name,
+                    kind = KindCompletionXml.VALUE_ENUM,
                     detail = "enum",
-                    texteTri = ClassementXml.cleTri(ClassementXml.RANG_VALEUR, nom),
+                    textTri = RankingXml.keyTri(RankingXml.RANK_VALUE, name),
                 )
             }
     }

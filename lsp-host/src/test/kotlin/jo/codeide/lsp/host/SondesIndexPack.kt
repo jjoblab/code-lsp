@@ -63,8 +63,8 @@ public object SondesIndexPack {
                         ).get(10, TimeUnit.SECONDS)
                 // Le serveur du pack répond en forme CompletionList (bras
                 // droit) — le bras gauche (liste nue) reste admis.
-                val propositions = response?.right?.items ?: response?.left ?: emptyList()
-                if (propositions.any { it.label.startsWith(libelleAttendu) }) {
+                val proposals = response?.right?.items ?: response?.left ?: emptyList()
+                if (proposals.any { it.label.startsWith(libelleAttendu) }) {
                     return
                 }
                 Thread.sleep(200)

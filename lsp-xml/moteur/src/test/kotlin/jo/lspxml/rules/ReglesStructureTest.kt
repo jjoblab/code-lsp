@@ -1,7 +1,7 @@
 package jo.lspxml.rules
 
 import jo.lspxml.api.CodesDiagnosticsXml
-import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SeverityXml
 import jo.lspxml.parse.ParseurXml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,112 +19,112 @@ import org.junit.Test
 class ReglesStructureTest {
     private val parseur = ParseurXml()
 
-    private fun diagnostiquer(
+    private fun diagnose(
         source: String,
-        genre: GenreDocument,
-    ) = ReglesStructure.diagnostiquer(parseur.analyser(source), genre)
+        kind: KindDocument,
+    ) = ReglesStructure.diagnose(parseur.analyze(source), kind)
 
-    private fun codes(source: String, genre: GenreDocument) = diagnostiquer(source, genre).map { it.code }
+    private fun codes(source: String, kind: KindDocument) = diagnose(source, kind).map { it.code }
 
-    private val racineSaine = "<r xmlns:android=\"u\" android:layout_width=\"1\" android:layout_height=\"2\">"
+    private val rootSaine = "<r xmlns:android=\"u\" android:layout_width=\"1\" android:layout_height=\"2\">"
 
     // ── GenreDocument ──────────────────────────────────────────────
 
     @Test
-    fun `genre deduit de l'URI`() {
-        assertEquals(GenreDocument.LAYOUT, GenreDocument.depuisUri("file:///p/res/layout/main.xml"))
-        assertEquals(GenreDocument.LAYOUT, GenreDocument.depuisUri("file:///p/res/layout-land/main.xml"))
-        assertEquals(GenreDocument.VALEURS, GenreDocument.depuisUri("file:///p/res/values/strings.xml"))
-        assertEquals(GenreDocument.VALEURS, GenreDocument.depuisUri("file:///p/res/values-night/themes.xml"))
-        assertEquals(GenreDocument.MANIFEST, GenreDocument.depuisUri("file:///p/app/src/main/AndroidManifest.xml"))
+    fun `kind deduit of l'URI`() {
+        assertEquals(KindDocument.LAYOUT, KindDocument.sinceUri("file:///p/res/layout/main.xml"))
+        assertEquals(KindDocument.LAYOUT, KindDocument.sinceUri("file:///p/res/layout-land/main.xml"))
+        assertEquals(KindDocument.VALUES, KindDocument.sinceUri("file:///p/res/values/strings.xml"))
+        assertEquals(KindDocument.VALUES, KindDocument.sinceUri("file:///p/res/values-night/themes.xml"))
+        assertEquals(KindDocument.MANIFEST, KindDocument.sinceUri("file:///p/app/src/main/AndroidManifest.xml"))
         // XE5 : drawables et menus ont leurs genres propres.
-        assertEquals(GenreDocument.DRAWABLE, GenreDocument.depuisUri("file:///p/res/drawable/ic.xml"))
-        assertEquals(GenreDocument.DRAWABLE, GenreDocument.depuisUri("file:///p/res/drawable-v24/ic.xml"))
-        assertEquals(GenreDocument.MENU, GenreDocument.depuisUri("file:///p/res/menu/main.xml"))
+        assertEquals(KindDocument.DRAWABLE, KindDocument.sinceUri("file:///p/res/drawable/ic.xml"))
+        assertEquals(KindDocument.DRAWABLE, KindDocument.sinceUri("file:///p/res/drawable-v24/ic.xml"))
+        assertEquals(KindDocument.MENU, KindDocument.sinceUri("file:///p/res/menu/main.xml"))
         // XP12 : res/xml est un genre PROPRE désormais (configurations d'application).
-        assertEquals(GenreDocument.XML_APP, GenreDocument.depuisUri("file:///p/res/xml/inconnu.xml"))
-        assertEquals(GenreDocument.AUTRE, GenreDocument.depuisUri("file:///p/res/truc/inconnu.xml"))
-        assertEquals(GenreDocument.AUTRE, GenreDocument.depuisUri("file:///p/note.txt"))
+        assertEquals(KindDocument.XML_APP, KindDocument.sinceUri("file:///p/res/xml/inconnu.xml"))
+        assertEquals(KindDocument.OTHER, KindDocument.sinceUri("file:///p/res/truc/inconnu.xml"))
+        assertEquals(KindDocument.OTHER, KindDocument.sinceUri("file:///p/note.txt"))
     }
 
     // ── Règles génériques ──────────────────────────────────────────
 
     @Test
-    fun `attribut duplique — marqueur sur le nom du second porteur`() {
+    fun `attribute duplicated — marker on the name of second holder`() {
         val source = "<r a=\"1\" a=\"2\" />"
-        val diagnostics = diagnostiquer(source, GenreDocument.AUTRE)
-        val diagnostic = diagnostics.single { it.code == CodesDiagnosticsXml.ATTRIBUT_DUPLIQUE }
-        assertEquals(SeveriteXml.ERREUR, diagnostic.severite)
-        assertEquals("a", source.substring(diagnostic.debut, diagnostic.fin))
+        val diagnostics = diagnose(source, KindDocument.OTHER)
+        val diagnostic = diagnostics.single { it.code == CodesDiagnosticsXml.ATTRIBUTE_DUPLICATED }
+        assertEquals(SeverityXml.ERROR, diagnostic.severity)
+        assertEquals("a", source.substring(diagnostic.start, diagnostic.end))
     }
 
     @Test
-    fun `attributs distincts — silence`() {
-        assertEquals(0, codes("<r a=\"1\" b=\"2\" />", GenreDocument.AUTRE).size)
+    fun `attributes distincts — silence`() {
+        assertEquals(0, codes("<r a=\"1\" b=\"2\" />", KindDocument.OTHER).size)
     }
 
     @Test
-    fun `esperluette brute dans une valeur d'attribut`() {
+    fun `esperluette brute in a value d'attribute`() {
         val source = "<r t=\"Tom & Jerry\" />"
-        val diagnostics = diagnostiquer(source, GenreDocument.AUTRE)
+        val diagnostics = diagnose(source, KindDocument.OTHER)
         assertEquals(1, diagnostics.size)
         val diagnostic = diagnostics.single()
-        assertEquals(CodesDiagnosticsXml.ENTITE_INVALIDE, diagnostic.code)
+        assertEquals(CodesDiagnosticsXml.ENTITY_INVALID, diagnostic.code)
         // Position de l'esperluette DANS LA SOURCE (plage de la valeur).
-        assertEquals(source.indexOf('&'), diagnostic.debut)
+        assertEquals(source.indexOf('&'), diagnostic.start)
     }
 
     @Test
-    fun `entite legale dans une valeur — silence`() {
-        assertEquals(0, codes("<r t=\"&amp;ok&#65;\" />", GenreDocument.AUTRE).size)
+    fun `entity legale in a value — silence`() {
+        assertEquals(0, codes("<r t=\"&amp;ok&#65;\" />", KindDocument.OTHER).size)
     }
 
     @Test
-    fun `esperluette brute dans le texte`() {
-        val diagnostics = diagnostiquer("<r>Tom & Jerry</r>", GenreDocument.AUTRE)
+    fun `esperluette brute in the text`() {
+        val diagnostics = diagnose("<r>Tom & Jerry</r>", KindDocument.OTHER)
         assertEquals(1, diagnostics.size)
-        assertEquals(CodesDiagnosticsXml.ENTITE_INVALIDE, diagnostics.single().code)
+        assertEquals(CodesDiagnosticsXml.ENTITY_INVALID, diagnostics.single().code)
     }
 
     // ── Layout : xmlns ─────────────────────────────────────────────
 
     @Test
-    fun `xmlns android manquant quand le prefixe est utilise`() {
+    fun `xmlns android missing quand the prefix is used`() {
         val source = "<LinearLayout android:layout_width=\"1\" android:layout_height=\"2\"/>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
         assertEquals(1, diagnostics.size)
         assertEquals(CodesDiagnosticsXml.MANQUE_XMLNS_ANDROID, diagnostics.single().code)
-        assertEquals("LinearLayout", source.substring(diagnostics.single().debut, diagnostics.single().fin))
+        assertEquals("LinearLayout", source.substring(diagnostics.single().start, diagnostics.single().end))
     }
 
     @Test
-    fun `xmlns android declare — silence meme tardif`() {
+    fun `xmlns android declare — silence same tardif`() {
         // La déclaration vit sur un ENFANT : XML l'autorise, la règle
         // reste silencieuse (conservatoire — aapt tranchera).
         assertEquals(
             0,
             codes(
-                "$racineSaine<c xmlns:android=\"u\" android:id=\"x\" " +
+                "$rootSaine<c xmlns:android=\"u\" android:id=\"x\" " +
                     "android:layout_width=\"1\" android:layout_height=\"2\"/></r>",
-                GenreDocument.LAYOUT,
+                KindDocument.LAYOUT,
             ).size,
         )
     }
 
     @Test
-    fun `layout sans prefixe android — silence`() {
-        assertEquals(0, codes("<merge tools:visibility=\"gone\"/>", GenreDocument.LAYOUT).size)
+    fun `layout without prefix android — silence`() {
+        assertEquals(0, codes("<merge tools:visibility=\"gone\"/>", KindDocument.LAYOUT).size)
     }
 
     // ── Layout : tailles ───────────────────────────────────────────
 
     @Test
-    fun `tailles manquantes — AVERTISSEMENT (hint, pas error)`() {
-        val source = "$racineSaine<Button android:layout_width=\"1\"/></r>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
+    fun `tailles manquantes — warning (hint, pas error)`() {
+        val source = "$rootSaine<Button android:layout_width=\"1\"/></r>"
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
         val diagnostic = diagnostics.single { it.code == CodesDiagnosticsXml.TAILLES_MANQUANTES }
-        assertEquals(SeveriteXml.AVERTISSEMENT, diagnostic.severite)
-        assertEquals("Button", source.substring(diagnostic.debut, diagnostic.fin))
+        assertEquals(SeverityXml.WARNING, diagnostic.severity)
+        assertEquals("Button", source.substring(diagnostic.start, diagnostic.end))
     }
 
     @Test
@@ -132,148 +132,148 @@ class ReglesStructureTest {
         assertEquals(
             0,
             codes(
-                "$racineSaine<Button android:layout_width=\"1\" android:layout_height=\"2\"/></r>",
-                GenreDocument.LAYOUT,
+                "$rootSaine<Button android:layout_width=\"1\" android:layout_height=\"2\"/></r>",
+                KindDocument.LAYOUT,
             ).size,
         )
     }
 
     @Test
-    fun `balises speciales sans tailles exigees`() {
+    fun `balises speciales without tailles exigees`() {
         val source = "<merge xmlns:android=\"u\"><include layout=\"@layout/x\"/></merge>"
-        assertEquals(0, codes(source, GenreDocument.LAYOUT).size)
+        assertEquals(0, codes(source, KindDocument.LAYOUT).size)
     }
 
     // ── Layout : ids ───────────────────────────────────────────────
 
     @Test
-    fun `id plus duplique dans le fichier`() {
+    fun `id plus duplicated in the file`() {
         val source =
             "<r xmlns:android=\"u\" android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@+id/x\">" +
                 "<a android:id=\"@+id/x\"/></r>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
-        val diagnostic = diagnostics.single { it.code == CodesDiagnosticsXml.ID_DUPLIQUE }
-        assertEquals("@+id/x", source.substring(diagnostic.debut, diagnostic.fin))
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
+        val diagnostic = diagnostics.single { it.code == CodesDiagnosticsXml.ID_DUPLICATED }
+        assertEquals("@+id/x", source.substring(diagnostic.start, diagnostic.end))
     }
 
     @Test
-    fun `ids distincts ou references simples — silence`() {
+    fun `ids distincts or references simples — silence`() {
         val source =
             "<r xmlns:android=\"u\" android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@+id/x\">" +
                 "<a android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@+id/y\"/>" +
                 "<b android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@id/x\"/></r>"
-        assertEquals(0, codes(source, GenreDocument.LAYOUT).size)
+        assertEquals(0, codes(source, KindDocument.LAYOUT).size)
     }
 
     // ── Layout : include / merge ───────────────────────────────────
 
     @Test
-    fun `include sans layout`() {
-        val source = "$racineSaine<include/></r>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
+    fun `include without layout`() {
+        val source = "$rootSaine<include/></r>"
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
         assertEquals(1, diagnostics.size)
-        assertEquals(CodesDiagnosticsXml.INCLUDE_SANS_LAYOUT, diagnostics.single().code)
+        assertEquals(CodesDiagnosticsXml.INCLUDE_WITHOUT_LAYOUT, diagnostics.single().code)
     }
 
     @Test
-    fun `include avec layout — silence`() {
-        assertEquals(0, codes("$racineSaine<include layout=\"@layout/x\"/></r>", GenreDocument.LAYOUT).size)
+    fun `include with layout — silence`() {
+        assertEquals(0, codes("$rootSaine<include layout=\"@layout/x\"/></r>", KindDocument.LAYOUT).size)
     }
 
     @Test
-    fun `merge imbrique — erreur`() {
-        val source = "$racineSaine<merge/></r>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
-        assertEquals(CodesDiagnosticsXml.MERGE_NON_RACINE, diagnostics.single().code)
-        assertEquals("merge", source.substring(diagnostics.single().debut, diagnostics.single().fin))
+    fun `merge nested — error`() {
+        val source = "$rootSaine<merge/></r>"
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
+        assertEquals(CodesDiagnosticsXml.MERGE_NON_ROOT, diagnostics.single().code)
+        assertEquals("merge", source.substring(diagnostics.single().start, diagnostics.single().end))
     }
 
     @Test
-    fun `merge en racine — silence`() {
-        assertEquals(0, codes("<merge/>", GenreDocument.LAYOUT).size)
+    fun `merge en root — silence`() {
+        assertEquals(0, codes("<merge/>", KindDocument.LAYOUT).size)
     }
 
     @Test
-    fun `merge seconde racine — erreur`() {
+    fun `merge second root — error`() {
         assertEquals(
             1,
-            codes("<a/><merge/>", GenreDocument.LAYOUT).count { it == CodesDiagnosticsXml.MERGE_NON_RACINE },
+            codes("<a/><merge/>", KindDocument.LAYOUT).count { it == CodesDiagnosticsXml.MERGE_NON_ROOT },
         )
     }
 
     // ── Values ─────────────────────────────────────────────────────
 
     @Test
-    fun `entree sans nom`() {
-        val diagnostics = diagnostiquer("<resources><string/></resources>", GenreDocument.VALEURS)
+    fun `entry without name`() {
+        val diagnostics = diagnose("<resources><string/></resources>", KindDocument.VALUES)
         assertEquals(1, diagnostics.size)
-        assertEquals(CodesDiagnosticsXml.ENTREE_SANS_NOM, diagnostics.single().code)
+        assertEquals(CodesDiagnosticsXml.ENTRY_WITHOUT_NAME, diagnostics.single().code)
     }
 
     @Test
-    fun `entree nommee — silence`() {
-        assertEquals(0, codes("<resources><string name=\"a\">x</string></resources>", GenreDocument.VALEURS).size)
+    fun `entry nommee — silence`() {
+        assertEquals(0, codes("<resources><string name=\"a\">x</string></resources>", KindDocument.VALUES).size)
     }
 
     @Test
-    fun `item sous style sans nom de premier niveau — non exige`() {
+    fun `item sub style without name of first level — non exige`() {
         // `item` n'est jamais de premier niveau : PAS d'exigence name
         // (conservatoire — plurals utilise quantity).
         assertEquals(
             0,
-            codes("<resources><style name=\"s\"><item>a</item></style></resources>", GenreDocument.VALEURS).size,
+            codes("<resources><style name=\"s\"><item>a</item></style></resources>", KindDocument.VALUES).size,
         )
     }
 
     @Test
-    fun `nom duplique dans le fichier`() {
+    fun `name duplicated in the file`() {
         val source = "<resources><string name=\"a\">1</string><string name=\"a\">2</string></resources>"
-        val diagnostics = diagnostiquer(source, GenreDocument.VALEURS)
+        val diagnostics = diagnose(source, KindDocument.VALUES)
         assertEquals(1, diagnostics.size)
-        assertEquals(CodesDiagnosticsXml.NOM_DUPLIQUE, diagnostics.single().code)
-        assertEquals("string", source.substring(diagnostics.single().debut, diagnostics.single().fin))
+        assertEquals(CodesDiagnosticsXml.NAME_DUPLICATED, diagnostics.single().code)
+        assertEquals("string", source.substring(diagnostics.single().start, diagnostics.single().end))
     }
 
     @Test
-    fun `meme nom types distincts — silence (ressources differentes)`() {
+    fun `same name types distincts — silence (resources differentes)`() {
         val source = "<resources><string name=\"a\">1</string><color name=\"a\">2</color></resources>"
-        assertEquals(0, codes(source, GenreDocument.VALEURS).size)
+        assertEquals(0, codes(source, KindDocument.VALUES).size)
     }
 
     // ── Genres croisés (gardes X4) ─────────────────────────────────
 
     @Test
-    fun `les regles de layout ne s'appliquent pas aux values`() {
+    fun `all regles of layout ne s'appliquent pas aux values`() {
         // Un values file n'a pas de layout_width à exiger.
         val source = "<resources><string name=\"a\">x</string></resources>"
-        assertEquals(0, codes(source, GenreDocument.VALEURS).size)
+        assertEquals(0, codes(source, KindDocument.VALUES).size)
     }
 
     @Test
-    fun `les regles de values ne s'appliquent pas aux layouts`() {
+    fun `all regles of values ne s'appliquent pas aux layouts`() {
         // Un layout sans `name` : rien à dire (les VUES n'ont pas de name).
-        val source = "$racineSaine<Button android:layout_width=\"1\" android:layout_height=\"2\"/></r>"
-        assertEquals(0, codes(source, GenreDocument.LAYOUT).size)
+        val source = "$rootSaine<Button android:layout_width=\"1\" android:layout_height=\"2\"/></r>"
+        assertEquals(0, codes(source, KindDocument.LAYOUT).size)
     }
 
     @Test
-    fun `genre AUTRE — regles generiques seules`() {
+    fun `kind other — regles generiques only`() {
         // drawable : pas de tailles, pas d'entrées nommées ; les
         // entités restent (XML générique).
-        assertEquals(1, codes("<vector>&</vector>", GenreDocument.AUTRE).size)
+        assertEquals(1, codes("<vector>&</vector>", KindDocument.OTHER).size)
     }
 
     @Test
-    fun `diagnostics du document — toutes les regles de fichier concourent`() {
+    fun `diagnostics of document — all all regles of file concourent`() {
         val source =
             "<r xmlns:android=\"u\" android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@+id/x\">" +
                 "<a android:layout_width=\"1\" android:layout_height=\"2\" android:id=\"@+id/x\"/>&</r>"
-        val diagnostics = diagnostiquer(source, GenreDocument.LAYOUT)
+        val diagnostics = diagnose(source, KindDocument.LAYOUT)
         // L'ORDRE du document est posé par la SESSION (tri par
         // position) ; les règles rendent l'ordre du PARCOURS — ici :
         // l'id dupliqué de <a> ET l'esperluette finale, tous deux.
         assertEquals(
-            setOf(CodesDiagnosticsXml.ID_DUPLIQUE, CodesDiagnosticsXml.ENTITE_INVALIDE),
+            setOf(CodesDiagnosticsXml.ID_DUPLICATED, CodesDiagnosticsXml.ENTITY_INVALID),
             diagnostics.map { it.code }.toSet(),
         )
     }

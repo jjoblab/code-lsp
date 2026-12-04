@@ -7,7 +7,7 @@ import jo.codeide.lsp.host.SessionLspXml
 import jo.codeide.lsp.host.SondesIndexPack
 import jo.codeide.lsp.host.XmlLanguageServer
 import jo.codeide.lsp.java.protocol.JavaLanguageServer
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -80,7 +80,7 @@ class ExperienceU2ViewsE2ETest {
 
     /** Client espion minimal — UN SEUL, connecté aux trois serveurs. */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -88,7 +88,7 @@ class ExperienceU2ViewsE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -219,7 +219,7 @@ class ExperienceU2ViewsE2ETest {
                 .filter { it.isFile && it.extension == "java" }
                 .sortedBy { it.relativeTo(sources).path }
                 .toList()
-        val fichiersKotlin =
+        val filesKotlin =
             sources
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
@@ -233,7 +233,7 @@ class ExperienceU2ViewsE2ETest {
                 File(project, "app/src/main/AndroidManifest.xml"),
             ).filter { it.isFile }
         System.out.println(
-            "=== U2 : ${fichiersJava.size} .java, ${fichiersKotlin.size} .kt, " +
+            "=== U2 : ${fichiersJava.size} .java, ${filesKotlin.size} .kt, " +
                 "${filesXml.size} .xml — projet ${project.name}",
         )
         val result = resultatAtelierVinyle(project, corpus)
@@ -280,14 +280,14 @@ class ExperienceU2ViewsE2ETest {
         // est attendue par la SONDE ci-dessous) ───────────────────────
         val facadeKotlin = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
         facadeKotlin.appliquerClasspath(result)
-        val serveurKotlin = facadeKotlin.server() as ServeurLangageKotlin
+        val serveurKotlin = facadeKotlin.server() as ServerLanguageKotlin
         serveurKotlin.connect(espion)
         serveurKotlin.initialize(InitializeParams()).join()
         serveurKotlin.initialized(InitializedParams())
         SondesIndexPack.attendreClasspath(serveurKotlin)
 
         // ── didOpen des fichiers KOTLIN ────────────────────────────────
-        for (file in fichiersKotlin) {
+        for (file in filesKotlin) {
             val contenu = file.readText()
             contenus[file] = contenu
             serveurKotlin.textDocumentService.didOpen(
@@ -302,7 +302,7 @@ class ExperienceU2ViewsE2ETest {
         runBlocking {
             withTimeout(300_000) {
                 facadeXml.etatIndexation.first {
-                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIEL
+                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIAL
                 }
             }
         }
@@ -329,9 +329,9 @@ class ExperienceU2ViewsE2ETest {
         // ── Le tableau : diagnostics publiés par fichier, 3 serveurs ──
         System.out.println("=== U2 DIAGNOSTICS PAR FICHIER (java, kotlin, xml) ===")
         val diagnosticsParFichier = mutableMapOf<File, List<org.eclipse.lsp4j.Diagnostic>>()
-        for (file in fichiersJava + fichiersKotlin + filesXml) {
+        for (file in fichiersJava + filesKotlin + filesXml) {
             val uri = file.toURI().toString()
-            val derniers = espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            val derniers = espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
             diagnosticsParFichier[file] = derniers
             System.out.println("--- ${file.relativeTo(project).path} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
@@ -476,7 +476,7 @@ class ExperienceU2ViewsE2ETest {
     @Suppress("LongMethod")
     private fun sonderHovers(
         serveurJava: JavaLanguageServer,
-        serveurKotlin: ServeurLangageKotlin,
+        serveurKotlin: ServerLanguageKotlin,
         contenus: Map<File, String>,
         sources: File,
         project: File,
@@ -558,7 +558,7 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderCompletions(
-        serveurs: Triple<JavaLanguageServer, ServeurLangageKotlin, XmlLanguageServer>,
+        serveurs: Triple<JavaLanguageServer, ServerLanguageKotlin, XmlLanguageServer>,
         contenus: Map<File, String>,
         sources: File,
         project: File,

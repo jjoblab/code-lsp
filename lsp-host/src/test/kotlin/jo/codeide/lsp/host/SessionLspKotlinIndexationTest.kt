@@ -1,7 +1,7 @@
 package jo.codeide.lsp.host
 
 import jo.codeide.lsp.kotlin.api.ClasspathKotlin
-import jo.codeide.lsp.kotlin.api.ServiceMoteurLangageKotlin
+import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import jo.codeide.lsp.model.ProjetLsp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -29,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class SessionLspKotlinIndexationTest {
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /**
      * Moteur factice OBSERVABLE : le guichet compté, le verdict
@@ -38,7 +38,7 @@ class SessionLspKotlinIndexationTest {
      */
     private class MoteurObservable(
         var prisEnCharge: Boolean = true,
-    ) : ServiceMoteurLangageKotlin {
+    ) : KotlinLanguageEngineService {
         val classpathsMoteur = CopyOnWriteArrayList<ClasspathKotlin>()
 
         override val identifiant: String = "test.kotlin.observable"
@@ -47,9 +47,9 @@ class SessionLspKotlinIndexationTest {
 
         override val versionMinimaleApp: String = "0"
 
-        override val versionGrammaire: String = "test"
+        override val versionGrammar: String = "test"
 
-        override fun creerSession(): jo.codeide.lsp.kotlin.api.SessionLangageKotlin =
+        override fun createSession(): jo.codeide.lsp.kotlin.api.KotlinLanguageSession =
             error("hors périmètre du test — aucun serveur n'est créé")
 
         override fun definirClasspath(classpath: ClasspathKotlin): Boolean {
@@ -60,7 +60,7 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `etatIndexation - INITIAL avant tout sync`() {
-        val facade = SessionLspKotlin(dossierTemp.resolve("initial"), MoteurObservable(), dossierIndex = null)
+        val facade = SessionLspKotlin(directoryTemp.resolve("initial"), MoteurObservable(), directoryIndex = null)
         assertEquals(PhaseIndexation.INITIAL, facade.etatIndexation.value.phase)
         facade.close()
     }
@@ -75,7 +75,7 @@ class SessionLspKotlinIndexationTest {
             java.util.concurrent.atomic
                 .AtomicReference<SessionLspKotlin>()
         val engine =
-            object : ServiceMoteurLangageKotlin by MoteurObservable() {
+            object : KotlinLanguageEngineService by MoteurObservable() {
                 override fun definirClasspath(classpath: ClasspathKotlin): Boolean {
                     capture.add(
                         facadeRef
@@ -85,9 +85,9 @@ class SessionLspKotlinIndexationTest {
                     return true
                 }
             }
-        val facade = SessionLspKotlin(dossierTemp.resolve("nourricier"), engine, dossierIndex = null)
+        val facade = SessionLspKotlin(directoryTemp.resolve("nourricier"), engine, directoryIndex = null)
         facadeRef.set(facade)
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
         // Pendant le guichet : CONSTRUCTION ; au retour : PRET.
         assertEquals(PhaseIndexation.CONSTRUCTION, capture.single())
         assertEquals(PhaseIndexation.PRET, facade.etatIndexation.value.phase)
@@ -97,8 +97,8 @@ class SessionLspKotlinIndexationTest {
     @Test
     fun `fenetre - pack exotique, PRET honnete et guichet compte`() {
         val engine = MoteurObservable(prisEnCharge = false)
-        val facade = SessionLspKotlin(dossierTemp.resolve("exotique"), engine, dossierIndex = null)
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
+        val facade = SessionLspKotlin(directoryTemp.resolve("exotique"), engine, directoryIndex = null)
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
         // Pack exotique : la fenêtre referme PRET (le monde d'avant,
         // jamais de PARTIEL inventé) et le guichet a été sollicité UNE
         // fois (ADR 0211).
@@ -110,22 +110,22 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `controles - no-ops honnetes (le pack neuf n expose pas D4 et D5)`() {
-        val facade = SessionLspKotlin(dossierTemp.resolve("controles"), MoteurObservable(), dossierIndex = null)
-        assertFalse(facade.annulerPassage(), "aucun passage annulable via le pack neuf")
-        assertFalse(facade.reesayerEchecs(), "aucune reprise exposée par le pack neuf")
+        val facade = SessionLspKotlin(directoryTemp.resolve("controles"), MoteurObservable(), directoryIndex = null)
+        assertFalse(facade.cancelPassage(), "aucun passage annulable via le pack neuf")
+        assertFalse(facade.reesayerFailures(), "aucune reprise exposée par le pack neuf")
         facade.close()
     }
 
     @Test
     fun `apres close - appliquerModele est un no-op silencieux`() {
         val engine = MoteurObservable()
-        val facade = SessionLspKotlin(dossierTemp.resolve("close"), engine, dossierIndex = null)
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
+        val facade = SessionLspKotlin(directoryTemp.resolve("close"), engine, directoryIndex = null)
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
         facade.close()
         val before = facade.etatIndexation.value
         // Façade morte : la pose postérieure est un no-op silencieux —
         // ni guichet sollicité, ni état déplacé (garde fermée).
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
         assertEquals(before, facade.etatIndexation.value)
         assertEquals(1, engine.classpathsMoteur.size, "le guichet n'a été sollicité qu'une fois")
         assertTrue(engine.classpathsMoteur.size == 1)

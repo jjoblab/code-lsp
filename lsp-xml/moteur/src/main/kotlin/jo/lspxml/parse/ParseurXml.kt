@@ -42,10 +42,10 @@ public class ParseurXml {
     /**
      * Analyse [texte] en un DOM tolérant — ne lève jamais.
      */
-    public fun analyser(texte: CharSequence): DocumentXml {
-        val etat = Etat(texte)
-        etat.executer()
-        return etat.construire()
+    public fun analyze(text: CharSequence): DocumentXml {
+        val state = State(text)
+        state.executer()
+        return state.build()
     }
 
     // ── Machine interne ─────────────────────────────────────────────
@@ -61,22 +61,22 @@ public class ParseurXml {
      * la lecture UNITAIRE du parcours.
      */
     @Suppress("TooManyFunctions")
-    private class Etat(
-        private val texte: CharSequence,
+    private class State(
+        private val text: CharSequence,
     ) {
-        private val longueur = texte.length
+        private val length = text.length
 
         /** Curseur de lecture. */
         private var position = 0
 
         /** Pile des éléments OUVERTS (le dernier = le plus profond). */
-        private val ouverts = ArrayDeque<ElementEnConstruction>()
+        private val opened = ArrayDeque<ElementEnConstruction>()
 
         /** Racines en construction (tous les éléments de premier niveau). */
-        private val racinesConstruites = mutableListOf<ElementEnConstruction>()
+        private val rootsConstruites = mutableListOf<ElementEnConstruction>()
 
         /** Sections de texte + esperluettes non échappées. */
-        private val sections = mutableListOf<DocumentXml.SectionTexte>()
+        private val sections = mutableListOf<DocumentXml.SectionText>()
 
         /** Diagnostics de récupération produits au passage. */
         private val diagnostics = mutableListOf<DiagnosticRecuperation>()
@@ -87,54 +87,54 @@ public class ParseurXml {
          * matérialisation immuable est faite par [construire]).
          */
         private class ElementEnConstruction(
-            val nom: String,
-            val plageNom: Plage,
-            val debutBalise: Int,
+            val name: String,
+            val rangeName: TextRange,
+            val startBalise: Int,
             val parent: ElementEnConstruction?,
         ) {
-            val attributs = mutableListOf<XmlAttribut>()
+            val attributes = mutableListOf<XmlAttribute>()
 
-            val enfants = mutableListOf<ElementEnConstruction>()
+            val children = mutableListOf<ElementEnConstruction>()
 
-            var autoFermante = false
+            var autoClosing = false
 
-            var enEdition = false
+            var enEdit = false
 
-            var plageFermante: Plage? = null
+            var rangeClosing: TextRange? = null
 
-            var finBalise = -1
+            var endBalise = -1
         }
 
         /** Diagnostic de récupération syntaxique (offsets + code). */
         internal data class DiagnosticRecuperation(
             val code: String,
             val message: String,
-            val plage: Plage,
+            val range: TextRange,
         )
 
         // ── Parcours ───────────────────────────────────────────────
 
         fun executer() {
-            while (position < longueur) {
-                if (texte[position] != '<') {
-                    consommerTexte()
+            while (position < length) {
+                if (text[position] != '<') {
+                    consumeText()
                 } else {
                     when {
-                        commence("<![CDATA[") -> consommerJusqua("]]>")
+                        commence("<![CDATA[") -> consumeJusqua("]]>")
 
-                        commence("<!--") -> consommerJusqua("-->")
+                        commence("<!--") -> consumeJusqua("-->")
 
-                        commence("<?") -> consommerJusqua("?>")
+                        commence("<?") -> consumeJusqua("?>")
 
-                        commence("<!") -> consommerJusqua(">")
+                        commence("<!") -> consumeJusqua(">")
 
-                        commence("</") -> consommerFermante()
+                        commence("</") -> consumeClosing()
 
-                        else -> consommerOuvrante()
+                        else -> consumeOpening()
                     }
                 }
             }
-            fermerToutALaFin()
+            closeAllATheEnd()
         }
 
         /**
@@ -143,57 +143,57 @@ public class ParseurXml {
          * enfants (sa liste est peupliée APRÈS sa création, jamais
          * fuit avant la fin de [construire]).
          */
-        fun construire(): DocumentXml {
+        fun build(): DocumentXml {
             fun materialiser(
-                noeud: ElementEnConstruction,
+                node: ElementEnConstruction,
                 parent: XmlElement?,
             ): XmlElement =
                 XmlElement(
-                    nom = noeud.nom,
-                    attributs = noeud.attributs.toList(),
-                    enfants = mutableListOf(),
+                    name = node.name,
+                    attributes = node.attributes.toList(),
+                    children = mutableListOf(),
                     parent = parent,
-                    autoFermante = noeud.autoFermante,
-                    enEdition = noeud.enEdition,
-                    plageNom = noeud.plageNom,
-                    plageOuvrante = Plage(noeud.debutBalise, maxOf(noeud.finBalise, noeud.debutBalise)),
-                    plageFermante = noeud.plageFermante,
-                ).also { construit ->
-                    val enfantsConstruits = construit.enfants as MutableList<XmlElement>
-                    noeud.enfants.forEach { enfant ->
-                        enfantsConstruits.add(materialiser(enfant, construit))
+                    autoClosing = node.autoClosing,
+                    enEdit = node.enEdit,
+                    rangeName = node.rangeName,
+                    rangeOpening = TextRange(node.startBalise, maxOf(node.endBalise, node.startBalise)),
+                    rangeClosing = node.rangeClosing,
+                ).also { built ->
+                    val childrenBuilt = built.children as MutableList<XmlElement>
+                    node.children.forEach { child ->
+                        childrenBuilt.add(materialiser(child, built))
                     }
                 }
 
-            val racines = racinesConstruites.map { materialiser(it, null) }
+            val roots = rootsConstruites.map { materialiser(it, null) }
             return DocumentXml(
-                racine = racines.firstOrNull(),
-                racines = racines,
-                sectionsTexte = sections.toList(),
-                recuperations = diagnostics.map { RecuperationParseur(it.code, it.message, it.plage) },
-                longueur = longueur,
+                root = roots.firstOrNull(),
+                roots = roots,
+                sectionsText = sections.toList(),
+                recuperations = diagnostics.map { RecuperationParseur(it.code, it.message, it.range) },
+                length = length,
             )
         }
 
         /** [motif] commence-t-il à la position courante ? */
-        private fun commence(motif: String): Boolean = texte.regionMatches(position, motif, 0, motif.length)
+        private fun commence(pattern: String): Boolean = text.regionMatches(position, pattern, 0, pattern.length)
 
         /**
          * Consomme une section de TEXTE jusqu'au prochain `<` : les
          * esperluettes non échappées y sont notées (plages — la règle
          * `xml.entiteInvalide` les transforme).
          */
-        private fun consommerTexte() {
-            val debut = position
-            val esperluettes = mutableListOf<Plage>()
-            while (position < longueur && texte[position] != '<') {
-                if (texte[position] == '&' && longueurEntiteLegale(texte, position) == 0) {
-                    esperluettes.add(Plage(position, position + 1))
+        private fun consumeText() {
+            val start = position
+            val esperluettes = mutableListOf<TextRange>()
+            while (position < length && text[position] != '<') {
+                if (text[position] == '&' && lengthEntityLegale(text, position) == 0) {
+                    esperluettes.add(TextRange(position, position + 1))
                     // Une entité valide saute d'un bloc (les `;` y sont).
                 }
                 position += 1
             }
-            sections.add(DocumentXml.SectionTexte(Plage(debut, position), esperluettes))
+            sections.add(DocumentXml.SectionText(TextRange(start, position), esperluettes))
         }
 
         /**
@@ -202,24 +202,24 @@ public class ParseurXml {
          * (frappe en cours — tolérant, SANS diagnostic : le bloc est
          * en train d'être tapé).
          */
-        private fun consommerJusqua(motif: String) {
-            val fin = chercher(motif, depuis = position)
-            position = if (fin < 0) longueur else fin + motif.length
+        private fun consumeJusqua(pattern: String) {
+            val end = find(pattern, since = position)
+            position = if (end < 0) length else end + pattern.length
         }
 
         /** Prochaine occurrence de [motif] depuis [depuis], -1 si absente. */
-        private fun chercher(motif: String, depuis: Int): Int {
-            var curseur = depuis
-            while (curseur + motif.length <= longueur) {
+        private fun find(pattern: String, since: Int): Int {
+            var cursor = since
+            while (cursor + pattern.length <= length) {
                 var pareil = true
-                for (indice in motif.indices) {
-                    if (texte[curseur + indice] != motif[indice]) {
+                for (index in pattern.indices) {
+                    if (text[cursor + index] != pattern[index]) {
                         pareil = false
                         break
                     }
                 }
-                if (pareil) return curseur
-                curseur += 1
+                if (pareil) return cursor
+                cursor += 1
             }
             return -1
         }
@@ -238,70 +238,70 @@ public class ParseurXml {
          * — un return unique noierait la machine de reprise.
          */
         @Suppress("ReturnCount")
-        private fun consommerFermante() {
-            val debut = position
+        private fun consumeClosing() {
+            val start = position
             position += 2 // `</`
-            val plageNom = lireNomDeBalise()
-            if (plageNom == null) {
+            val rangeName = lireNameOfBalise()
+            if (rangeName == null) {
                 // `</>` ou `</` isolé : consommé jusqu'au `>` (tolérant).
-                consommerJusqua(">")
+                consumeJusqua(">")
                 return
             }
-            val nom = texte.substring(plageNom.debut, plageNom.fin)
+            val name = text.substring(rangeName.start, rangeName.end)
             // Jusqu'au `>` (les fermantes ne portent pas d'attributs —
             // du texte parasite est consommé silencieusement).
-            val fin = chercher(">", depuis = position)
-            val finBalise = if (fin < 0) longueur else fin + 1
-            position = finBalise
+            val end = find(">", since = position)
+            val endBalise = if (end < 0) length else end + 1
+            position = endBalise
 
-            if (ouverts.isEmpty()) {
+            if (opened.isEmpty()) {
                 diagnostics.add(
                     DiagnosticRecuperation(
                         code = CODE_TAG_ORPHELINE,
-                        message = "balise fermante « /$nom » sans balise ouvrante",
-                        plage = Plage(debut, finBalise),
+                        message = "balise fermante « /$name » sans balise ouvrante",
+                        range = TextRange(start, endBalise),
                     ),
                 )
                 return
             }
-            val sommet = ouverts.last()
-            if (sommet.nom == nom) {
-                sommet.plageFermante = Plage(debut, finBalise)
-                fermer(sommet)
+            val top = opened.last()
+            if (top.name == name) {
+                top.rangeClosing = TextRange(start, endBalise)
+                close(top)
                 return
             }
             // Recherche du nom dans la pile (reprise tolérante) :
-            val profondeur = ouverts.indexOfLast { it.nom == nom }
-            if (profondeur < 0) {
+            val depth = opened.indexOfLast { it.name == name }
+            if (depth < 0) {
                 diagnostics.add(
                     DiagnosticRecuperation(
                         code = CODE_TAG_ORPHELINE,
-                        message = "balise fermante « /$nom » sans balise ouvrante",
-                        plage = Plage(debut, finBalise),
+                        message = "balise fermante « /$name » sans balise ouvrante",
+                        range = TextRange(start, endBalise),
                     ),
                 )
                 return
             }
-            val implicites = ouverts.size - 1 - profondeur
+            val implicites = opened.size - 1 - depth
             diagnostics.add(
                 DiagnosticRecuperation(
-                    code = CODE_TAG_FERMANTE_INCOHERENTE,
+                    code = CODE_TAG_CLOSING_INCOHERENTE,
                     message =
-                        "« /$nom » referme $implicites élément(s) non fermé(s) " +
-                            "« ${ouverts.last().nom} »",
-                    plage = Plage(debut, finBalise),
+                        "« /$name » referme $implicites élément(s) non fermé(s) " +
+                            "« ${opened.last().name} »",
+                    range = TextRange(start, endBalise),
                 ),
             )
             // v0.134.1 — XP14 : Refermeture implicite. Les éléments
             // intermédiaires reçoivent une plageFermante (la position de
             // la fermante qui les referme implicitement) pour que
             // estFermee retourne true et que le DOM ne mente pas.
-            while (ouverts.size - 1 > profondeur) {
-                ouverts.last().plageFermante = Plage(debut, finBalise)
-                fermer(ouverts.last())
+            while (opened.size - 1 > depth) {
+                opened.last().rangeClosing = TextRange(start, endBalise)
+                close(opened.last())
             }
-            ouverts.last().plageFermante = Plage(debut, finBalise)
-            fermer(ouverts.last())
+            opened.last().rangeClosing = TextRange(start, endBalise)
+            close(opened.last())
         }
 
         // ── Balise ouvrante ────────────────────────────────────────
@@ -312,25 +312,25 @@ public class ParseurXml {
          * fin du texte : balise EN ÉDITION — frappe en cours, l'élément
          * reste pour la complétion, sans diagnostic).
          */
-        private fun consommerOuvrante() {
-            val debutBalise = position
+        private fun consumeOpening() {
+            val startBalise = position
             position += 1 // `<`
-            val plageNom = lireNomDeBalise()
-            if (plageNom == null) {
+            val rangeName = lireNameOfBalise()
+            if (rangeName == null) {
                 // `<` isolé (texte parasite) : un caractère de texte —
                 // conservatoire X4, aucun diagnostic (hors périmètre).
-                position = debutBalise + 1
+                position = startBalise + 1
                 return
             }
             val element =
                 ElementEnConstruction(
-                    nom = texte.substring(plageNom.debut, plageNom.fin),
-                    plageNom = plageNom,
-                    debutBalise = debutBalise,
-                    parent = ouverts.lastOrNull(),
+                    name = text.substring(rangeName.start, rangeName.end),
+                    rangeName = rangeName,
+                    startBalise = startBalise,
+                    parent = opened.lastOrNull(),
                 )
-            ouverts.addLast(element)
-            lireAttributs(element)
+            opened.addLast(element)
+            lireAttributes(element)
         }
 
         /**
@@ -344,50 +344,50 @@ public class ParseurXml {
          * fin de balise.
          */
         @Suppress("ReturnCount")
-        private fun lireAttributs(element: ElementEnConstruction) {
+        private fun lireAttributes(element: ElementEnConstruction) {
             while (true) {
                 sauterBlancs()
-                if (position >= longueur) {
-                    element.enEdition = true
-                    element.finBalise = longueur
+                if (position >= length) {
+                    element.enEdit = true
+                    element.endBalise = length
                     return
                 }
-                val courant = texte[position]
+                val current = text[position]
                 when {
-                    courant == '>' -> {
+                    current == '>' -> {
                         position += 1
-                        element.finBalise = position
+                        element.endBalise = position
                         return
                     }
 
-                    courant == '<' -> {
+                    current == '<' -> {
                         // `<` dans une balise ouverte (guillemet non
                         // refermé, frappe en cours) : la balise devient
                         // EN ÉDITION, le `<` appartient à la suite du
                         // texte (le parseur y revient — pile vivante).
-                        element.enEdition = true
-                        element.finBalise = position
+                        element.enEdit = true
+                        element.endBalise = position
                         return
                     }
 
-                    courant == '/' -> {
+                    current == '/' -> {
                         position += 1
-                        if (position < longueur && texte[position] == '>') {
+                        if (position < length && text[position] == '>') {
                             position += 1
-                            element.autoFermante = true
-                            element.finBalise = position
-                            fermer(element)
+                            element.autoClosing = true
+                            element.endBalise = position
+                            close(element)
                             return
                         }
                         // `/` parasite : consommé, la lecture continue.
                     }
 
-                    courant == '?' -> {
+                    current == '?' -> {
                         // `<?xml …?>` résiduel en corps : consommé.
                         position += 1
                     }
 
-                    else -> lireUnAttribut(element)
+                    else -> lireUnAttribute(element)
                 }
             }
         }
@@ -396,33 +396,33 @@ public class ParseurXml {
          * Lit UN attribut (nom [= valeur]) et l'attache à [element] —
          * nom, puis [lireValeurAttribut] si un `=` suit.
          */
-        private fun lireUnAttribut(element: ElementEnConstruction) {
-            val debutNom = position
-            while (position < longueur && !texte[position].estSeparateurAttribut()) {
+        private fun lireUnAttribute(element: ElementEnConstruction) {
+            val startName = position
+            while (position < length && !text[position].isSeparateurAttribute()) {
                 position += 1
             }
-            if (position == debutNom) {
+            if (position == startName) {
                 // Caractère parasite dans la balise : consommé pour
                 // progresser (jamais de boucle infinie).
                 position += 1
                 return
             }
-            val plageNom = Plage(debutNom, position)
-            val nom = texte.substring(debutNom, position)
+            val rangeName = TextRange(startName, position)
+            val name = text.substring(startName, position)
             sauterBlancs()
-            if (position >= longueur || texte[position] != '=') {
+            if (position >= length || text[position] != '=') {
                 // Attribut SANS valeur (outils `tools:`… ou fin de
                 // frappe) : légal, toléré.
-                element.attributs.add(XmlAttribut.deNomBrut(nom, null, null, plageNom, null))
-                if (position >= longueur) {
-                    element.enEdition = true
-                    element.finBalise = longueur
+                element.attributes.add(XmlAttribute.ofNameRaw(name, null, null, rangeName, null))
+                if (position >= length) {
+                    element.enEdit = true
+                    element.endBalise = length
                 }
                 return
             }
             position += 1
             sauterBlancs()
-            lireValeurAttribut(element, nom, plageNom)
+            lireValueAttribute(element, name, rangeName)
         }
 
         /**
@@ -435,49 +435,49 @@ public class ParseurXml {
          * `<` = diagnostic) — le contrat de tolérance X1 lui-même.
          */
         @Suppress("ReturnCount", "CyclomaticComplexMethod")
-        private fun lireValeurAttribut(
+        private fun lireValueAttribute(
             element: ElementEnConstruction,
-            nom: String,
-            plageNom: Plage,
+            name: String,
+            rangeName: TextRange,
         ) {
-            if (position >= longueur) {
+            if (position >= length) {
                 // `=` en fin de frappe : la valeur va venir.
-                element.attributs.add(XmlAttribut.deNomBrut(nom, null, null, plageNom, null))
-                element.enEdition = true
-                element.finBalise = longueur
+                element.attributes.add(XmlAttribute.ofNameRaw(name, null, null, rangeName, null))
+                element.enEdit = true
+                element.endBalise = length
                 return
             }
-            val quote = texte[position]
+            val quote = text[position]
             if (quote != '"' && quote != '\'') {
-                lireValeurNue(element, nom, plageNom)
+                lireValueNue(element, name, rangeName)
                 return
             }
             position += 1
-            val debutValeur = position
-            var fin = position
-            while (fin < longueur && texte[fin] != quote) {
-                if (texte[fin] == '<') break
-                fin += 1
+            val startValue = position
+            var end = position
+            while (end < length && text[end] != quote) {
+                if (text[end] == '<') break
+                end += 1
             }
-            val brute = texte.substring(debutValeur, fin)
-            element.attributs.add(
-                XmlAttribut.deNomBrut(
-                    nom = nom,
-                    valeur = decoderEntites(brute),
-                    valeurBrute = brute,
-                    plageNom = plageNom,
-                    plageValeur = Plage(debutValeur, fin),
+            val brute = text.substring(startValue, end)
+            element.attributes.add(
+                XmlAttribute.ofNameRaw(
+                    name = name,
+                    value = decoderEntities(brute),
+                    valueBrute = brute,
+                    rangeName = rangeName,
+                    rangeValue = TextRange(startValue, end),
                 ),
             )
             when {
-                fin < longueur && texte[fin] == quote -> position = fin + 1
+                end < length && text[end] == quote -> position = end + 1
 
-                fin >= longueur -> {
+                end >= length -> {
                     // Guillemet courant jusqu'à la FIN du texte : frappe
                     // en cours — le guillemet va se refermer, AUCUN
                     // marqueur à chaud (X1) ; la balise passera EN
                     // ÉDITION par lireAttributs.
-                    position = fin
+                    position = end
                 }
 
                 else -> {
@@ -486,12 +486,12 @@ public class ParseurXml {
                     // balise passera EN ÉDITION (pas de cascade).
                     diagnostics.add(
                         DiagnosticRecuperation(
-                            code = CODE_GUILLEMET_NON_FERME,
-                            message = "guillemet non fermé de la valeur de « $nom »",
-                            plage = Plage(debutValeur, fin),
+                            code = CODE_QUOTE_NON_CLOSED,
+                            message = "guillemet non fermé de la valeur de « $name »",
+                            range = TextRange(startValue, end),
                         ),
                     )
-                    position = fin
+                    position = end
                 }
             }
         }
@@ -500,62 +500,62 @@ public class ParseurXml {
          * Valeur NON quotée : tolérée silencieusement (X4 — aapt la
          * rejette, notre périmètre initial la garde).
          */
-        private fun lireValeurNue(
+        private fun lireValueNue(
             element: ElementEnConstruction,
-            nom: String,
-            plageNom: Plage,
+            name: String,
+            rangeName: TextRange,
         ) {
-            val debutValeur = position
-            while (position < longueur && !texte[position].estSeparateurValeurNue()) {
+            val startValue = position
+            while (position < length && !text[position].isSeparateurValueNue()) {
                 position += 1
             }
-            val brute = texte.substring(debutValeur, position)
-            element.attributs.add(
-                XmlAttribut.deNomBrut(
-                    nom = nom,
-                    valeur = decoderEntites(brute),
-                    valeurBrute = brute,
-                    plageNom = plageNom,
-                    plageValeur = Plage(debutValeur, position),
+            val brute = text.substring(startValue, position)
+            element.attributes.add(
+                XmlAttribute.ofNameRaw(
+                    name = name,
+                    value = decoderEntities(brute),
+                    valueBrute = brute,
+                    rangeName = rangeName,
+                    rangeValue = TextRange(startValue, position),
                 ),
             )
         }
 
         /** Nom de balise : tout sauf séparateurs de structure/espaces. */
-        private fun lireNomDeBalise(): Plage? {
-            val debut = position
-            while (position < longueur && !texte[position].estSeparateurNom()) {
+        private fun lireNameOfBalise(): TextRange? {
+            val start = position
+            while (position < length && !text[position].isSeparateurName()) {
                 position += 1
             }
-            if (position == debut) return null
-            return Plage(debut, position)
+            if (position == start) return null
+            return TextRange(start, position)
         }
 
         private fun sauterBlancs() {
-            while (position < longueur && texte[position].isWhitespace()) position += 1
+            while (position < length && text[position].isWhitespace()) position += 1
         }
 
         /**
          * Fin de texte : refermeture de toute la pile (avec diagnostics
          * sauf éléments en édition — frappe en cours, X1).
          */
-        private fun fermerToutALaFin() {
-            while (ouverts.isNotEmpty()) {
-                val element = ouverts.last()
-                if (element.finBalise < 0) {
-                    element.finBalise = longueur
-                    element.enEdition = true
+        private fun closeAllATheEnd() {
+            while (opened.isNotEmpty()) {
+                val element = opened.last()
+                if (element.endBalise < 0) {
+                    element.endBalise = length
+                    element.enEdit = true
                 }
-                if (!element.enEdition) {
+                if (!element.enEdit) {
                     diagnostics.add(
                         DiagnosticRecuperation(
-                            code = CODE_TAG_NON_FERME,
-                            message = "balise « ${element.nom} » non fermée",
-                            plage = element.plageNom,
+                            code = CODE_TAG_NON_CLOSED,
+                            message = "balise « ${element.name} » non fermée",
+                            range = element.rangeName,
                         ),
                     )
                 }
-                fermer(element)
+                close(element)
             }
         }
 
@@ -564,39 +564,39 @@ public class ParseurXml {
          * l'attache aux enfants de son parent — ou aux racines. La
          * matérialisation immuable est DEFÉRÉE à [construire].
          */
-        private fun fermer(element: ElementEnConstruction) {
-            ouverts.removeLast()
+        private fun close(element: ElementEnConstruction) {
+            opened.removeLast()
             val parent = element.parent
             if (parent != null) {
-                parent.enfants.add(element)
+                parent.children.add(element)
             } else {
-                racinesConstruites.add(element)
+                rootsConstruites.add(element)
             }
         }
 
-        private fun CharSequence.substring(debut: Int, fin: Int): String {
-            val sb = StringBuilder(fin - debut)
-            for (indice in debut until fin) sb.append(this[indice])
+        private fun CharSequence.substring(start: Int, end: Int): String {
+            val sb = StringBuilder(end - start)
+            for (index in start until end) sb.append(this[index])
             return sb.toString()
         }
 
         /** Séparateur de nom de balise (espace, `/`, `>`, `?`). */
-        private fun Char.estSeparateurNom(): Boolean =
+        private fun Char.isSeparateurName(): Boolean =
             isWhitespace() || this == '/' || this == '>' || this == '?'
 
         /** Séparateur de nom d'attribut (espace, `=`, `/`, `>`, `<`). */
-        private fun Char.estSeparateurAttribut(): Boolean =
+        private fun Char.isSeparateurAttribute(): Boolean =
             isWhitespace() || this == '=' || this == '/' || this == '>' || this == '<'
 
         /** Fin d'une valeur non quotée (espace, `>`, `/`, `<`). */
-        private fun Char.estSeparateurValeurNue(): Boolean =
+        private fun Char.isSeparateurValueNue(): Boolean =
             isWhitespace() || this == '>' || this == '/' || this == '<'
     }
 
     private companion object {
-        private const val CODE_TAG_NON_FERME: String = "xml.tagNonFermee"
+        private const val CODE_TAG_NON_CLOSED: String = "xml.tagNonFermee"
         private const val CODE_TAG_ORPHELINE: String = "xml.tagOrpheline"
-        private const val CODE_TAG_FERMANTE_INCOHERENTE: String = "xml.tagFermanteIncoherente"
-        private const val CODE_GUILLEMET_NON_FERME: String = "xml.guillemetNonFerme"
+        private const val CODE_TAG_CLOSING_INCOHERENTE: String = "xml.tagFermanteIncoherente"
+        private const val CODE_QUOTE_NON_CLOSED: String = "xml.guillemetNonFerme"
     }
 }

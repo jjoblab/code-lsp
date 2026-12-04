@@ -2,12 +2,12 @@ package jo.lspxml.rules
 
 import jo.lspxml.api.CodesDiagnosticsXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.SeveriteXml
-import jo.lspxml.catalog.CataloguePlateforme
+import jo.lspxml.api.SeverityXml
+import jo.lspxml.catalog.CatalogPlateforme
 import jo.lspxml.parse.DocumentXml
 import jo.lspxml.parse.XmlElement
 import jo.lspxml.resolution.ReferencesXml
-import jo.lspxml.resources.IndexRessources
+import jo.lspxml.resources.IndexResources
 
 /**
  * Règle `xml.referenceNonResolue` (XE3, LSP_XML.md §4.4 — « référence
@@ -31,16 +31,16 @@ internal object ReglesReferences {
      * Diagnostique les références non résolues d'un document —
      * l'ordre est celui du parcours ; la SESSION trie par position.
      */
-    internal fun diagnostiquer(
+    internal fun diagnose(
         document: DocumentXml,
-        index: IndexRessources,
-        catalogue: CataloguePlateforme?,
+        index: IndexResources,
+        catalog: CatalogPlateforme?,
     ): List<DiagnosticXml> {
-        if (!index.estChaud) return emptyList()
-        val severite = if (index.douteux) SeveriteXml.AVERTISSEMENT else SeveriteXml.ERREUR
+        if (!index.isHot) return emptyList()
+        val severity = if (index.douteux) SeverityXml.WARNING else SeverityXml.ERROR
         val diagnostics = mutableListOf<DiagnosticXml>()
-        for (racine in document.racines) {
-            sonder(racine, index, catalogue, severite, diagnostics)
+        for (root in document.roots) {
+            sonder(root, index, catalog, severity, diagnostics)
         }
         return diagnostics
     }
@@ -51,48 +51,48 @@ internal object ReglesReferences {
      *  design-time uniquement). */
     private fun sonder(
         element: XmlElement,
-        index: IndexRessources,
-        catalogue: CataloguePlateforme?,
-        severite: SeveriteXml,
+        index: IndexResources,
+        catalog: CatalogPlateforme?,
+        severity: SeverityXml,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        for (attribut in element.attributs) {
+        for (attribute in element.attributes) {
             // XP2 : ignorer les attributs tools:* et xmlns:* — ils ne
             // sont pas des références réelles pour aapt.
-            if (attribut.prefixe == "tools" || attribut.prefixe == "xmlns") continue
-            val reference = referenceDEntree(attribut)
-            if (reference != null && !ReferencesXml.estResolue(reference, index, catalogue)) {
+            if (attribute.prefix == "tools" || attribute.prefix == "xmlns") continue
+            val reference = referenceDEntry(attribute)
+            if (reference != null && !ReferencesXml.isResolved(reference, index, catalog)) {
                 diagnostics.add(
                     DiagnosticXml(
-                        code = CodesDiagnosticsXml.REFERENCE_NON_RESOLUE,
-                        severite = severite,
+                        code = CodesDiagnosticsXml.REFERENCE_NON_RESOLVED,
+                        severity = severity,
                         message =
-                            "référence « ${reference.type}/${reference.nom} » " +
+                            "référence « ${reference.type}/${reference.name} » " +
                                 "introuvable (projet, bibliothèques et framework)",
-                        debut = reference.plageNom.debut,
-                        fin = reference.plageNom.fin,
+                        start = reference.rangeName.start,
+                        end = reference.rangeName.end,
                     ),
                 )
             }
         }
-        for (enfant in element.enfants) {
-            sonder(enfant, index, catalogue, severite, diagnostics)
+        for (child in element.children) {
+            sonder(child, index, catalog, severity, diagnostics)
         }
     }
 
     /** Référence PORTÉE par un attribut (forme @ ou ?), sinon `null`. */
-    private fun referenceDEntree(attribut: jo.lspxml.parse.XmlAttribut): ReferencesXml.Reference? {
-        val valeur = attribut.valeur
-        val plage = attribut.plageValeur
-        val candidate = valeur != null && plage != null && estFormeReference(valeur)
+    private fun referenceDEntry(attribute: jo.lspxml.parse.XmlAttribute): ReferencesXml.Reference? {
+        val value = attribute.value
+        val range = attribute.rangeValue
+        val candidate = value != null && range != null && isFormeReference(value)
         return if (candidate) {
-            ReferencesXml.referenceSous(valeur!!, 0, plage!!)
+            ReferencesXml.referenceSub(value!!, 0, range!!)
         } else {
             null
         }
     }
 
     /** L'attribut porte-t-il une FORME de référence (`@…` / `?…`) ? */
-    private fun estFormeReference(valeur: String): Boolean =
-        valeur.startsWith("@") || valeur.startsWith("?")
+    private fun isFormeReference(value: String): Boolean =
+        value.startsWith("@") || value.startsWith("?")
 }

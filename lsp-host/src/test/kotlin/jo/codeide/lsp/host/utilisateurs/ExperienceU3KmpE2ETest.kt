@@ -4,7 +4,7 @@ import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SondesIndexPack
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -66,7 +66,7 @@ class ExperienceU3KmpE2ETest {
 
     /** Client espion minimal (même contrat que le patron de reproduction). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -74,7 +74,7 @@ class ExperienceU3KmpE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -238,7 +238,7 @@ class ExperienceU3KmpE2ETest {
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.connect(espion)
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
@@ -262,7 +262,7 @@ class ExperienceU3KmpE2ETest {
         for (file in files) {
             val uri = file.toURI().toString()
             val derniers =
-                espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+                espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
             diagnosticsParFichier[file] = derniers
             System.out.println("--- ${chemins.getValue(file)} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
@@ -369,7 +369,7 @@ class ExperienceU3KmpE2ETest {
      * d'un ClasspathResult multi-modules).
      */
     private fun sonderHovers(
-        server: ServeurLangageKotlin,
+        server: ServerLanguageKotlin,
         contenus: Map<File, String>,
         chemins: Map<File, String>,
     ) {
@@ -410,7 +410,7 @@ class ExperienceU3KmpE2ETest {
      * `operation.` (data class de commonMain) dans le dépôt mémoire.
      */
     private fun sonderCompletions(
-        server: ServeurLangageKotlin,
+        server: ServerLanguageKotlin,
         contenus: Map<File, String>,
         chemins: Map<File, String>,
     ) {

@@ -2,7 +2,7 @@ package jo.lspxml.rules
 
 import jo.lspxml.api.DiagnosticXml
 import jo.lspxml.parse.DocumentXml
-import jo.lspxml.parse.Plage
+import jo.lspxml.parse.TextRange
 import jo.lspxml.parse.XmlElement
 
 /**
@@ -25,86 +25,86 @@ public object ReglesStructure {
      * fichiers sans namespace — FileProvider, sécurité réseau — ne
      * déclenchent rien).
      */
-    private val GENRES_XMLNS_ANDROID: Set<GenreDocument> =
+    private val KINDS_XMLNS_ANDROID: Set<KindDocument> =
         setOf(
-            GenreDocument.LAYOUT,
-            GenreDocument.DRAWABLE,
-            GenreDocument.MENU,
-            GenreDocument.COULEUR,
-            GenreDocument.ANIMATION,
-            GenreDocument.ANIMATEUR,
-            GenreDocument.XML_APP,
-            GenreDocument.NAVIGATION,
-            GenreDocument.TRANSITION,
-            GenreDocument.POLICE,
+            KindDocument.LAYOUT,
+            KindDocument.DRAWABLE,
+            KindDocument.MENU,
+            KindDocument.COULEUR,
+            KindDocument.ANIMATION,
+            KindDocument.ANIMATEUR,
+            KindDocument.XML_APP,
+            KindDocument.NAVIGATION,
+            KindDocument.TRANSITION,
+            KindDocument.POLICE,
         )
 
     /**
      * Diagnostique un document pour son [genre] — parcours de l'arbre,
      * ordre du document ; la SESSION trie par position avant publication.
      */
-    public fun diagnostiquer(
+    public fun diagnose(
         document: DocumentXml,
-        genre: GenreDocument,
+        kind: KindDocument,
     ): List<DiagnosticXml> {
         val diagnostics = mutableListOf<DiagnosticXml>()
-        val contextes = mutableListOf<Contexte>()
-        for (indice in document.racines.indices) {
-            visiter(document.racines[indice], genre, diagnostics, contextes, estPremiereRacine = indice == 0)
+        val contexts = mutableListOf<Context>()
+        for (index in document.roots.indices) {
+            visit(document.roots[index], kind, diagnostics, contexts, isFirstRoot = index == 0)
         }
-        ReglesGeneriques.regleEntitesTexte(document, diagnostics)
+        ReglesGeneriques.regleEntitiesText(document, diagnostics)
         // XE5 + XP12 : l'exigence xmlns:android s'étend à tous les
         // genres qui consomment des attributs android: (un
         // `android:shape=` sans déclaration est la même ERREUR de
         // gonfleur — idem `android:duration`, `android:fontWeight`…)
         // ; les ids @+id/ dupliqués gardent le layout et le MENU (les
         // ids d'items de menu sont des vrais ids).
-        if (genre in GENRES_XMLNS_ANDROID) {
+        if (kind in KINDS_XMLNS_ANDROID) {
             ReglesLayout.regleXmlnsAndroid(document, diagnostics)
         }
-        if (genre == GenreDocument.LAYOUT || genre == GenreDocument.MENU) {
-            ReglesLayout.regleIdsDupliques(contextes, diagnostics)
+        if (kind == KindDocument.LAYOUT || kind == KindDocument.MENU) {
+            ReglesLayout.regleIdsDupliques(contexts, diagnostics)
         }
-        if (genre == GenreDocument.VALEURS) {
-            ReglesValues.regleNomsDupliques(contextes, diagnostics)
+        if (kind == KindDocument.VALUES) {
+            ReglesValues.regleNamesDupliques(contexts, diagnostics)
         }
         return diagnostics
     }
 
     /** Parcours d'un élément : règles génériques + délégation par genre. */
-    private fun visiter(
+    private fun visit(
         element: XmlElement,
-        genre: GenreDocument,
+        kind: KindDocument,
         diagnostics: MutableList<DiagnosticXml>,
-        contextes: MutableList<Contexte>,
-        estPremiereRacine: Boolean,
+        contexts: MutableList<Context>,
+        isFirstRoot: Boolean,
     ) {
-        ReglesGeneriques.regleAttributDuplique(element, diagnostics)
-        ReglesGeneriques.regleEntitesValeurs(element, diagnostics)
-        contextes.add(Contexte(element))
-        when (genre) {
-            GenreDocument.LAYOUT -> {
+        ReglesGeneriques.regleAttributeDuplicated(element, diagnostics)
+        ReglesGeneriques.regleEntitiesValues(element, diagnostics)
+        contexts.add(Context(element))
+        when (kind) {
+            KindDocument.LAYOUT -> {
                 ReglesLayout.regleTaillesManquantes(element, diagnostics)
-                ReglesLayout.regleIncludeSansLayout(element, diagnostics)
-                ReglesLayout.regleMergeNonRacine(element, estPremiereRacine, diagnostics)
+                ReglesLayout.regleIncludeWithoutLayout(element, diagnostics)
+                ReglesLayout.regleMergeNonRoot(element, isFirstRoot, diagnostics)
             }
 
-            GenreDocument.VALEURS -> ReglesValues.regleEntreeSansNom(element, diagnostics)
+            KindDocument.VALUES -> ReglesValues.regleEntryWithoutName(element, diagnostics)
 
-            GenreDocument.MANIFEST,
-            GenreDocument.DRAWABLE,
-            GenreDocument.MENU,
-            GenreDocument.COULEUR,
-            GenreDocument.ANIMATION,
-            GenreDocument.ANIMATEUR,
-            GenreDocument.XML_APP,
-            GenreDocument.NAVIGATION,
-            GenreDocument.TRANSITION,
-            GenreDocument.POLICE,
-            GenreDocument.AUTRE -> Unit
+            KindDocument.MANIFEST,
+            KindDocument.DRAWABLE,
+            KindDocument.MENU,
+            KindDocument.COULEUR,
+            KindDocument.ANIMATION,
+            KindDocument.ANIMATEUR,
+            KindDocument.XML_APP,
+            KindDocument.NAVIGATION,
+            KindDocument.TRANSITION,
+            KindDocument.POLICE,
+            KindDocument.OTHER -> Unit
         }
-        element.enfants.forEach { enfant ->
-            visiter(enfant, genre, diagnostics, contextes, estPremiereRacine = false)
+        element.children.forEach { child ->
+            visit(child, kind, diagnostics, contexts, isFirstRoot = false)
         }
     }
 }
@@ -114,13 +114,13 @@ public object ReglesStructure {
  * nommées de values) — les règles de FICHIER (duplicata) consomment
  * les contextes APRÈS le parcours complet.
  */
-internal class Contexte(
+internal class Context(
     val element: XmlElement,
 ) {
     /** Plage de l'identifiant `@+id/…` porté par l'élément (null sinon). */
-    internal val plageId: Plage? =
-        element.attribut("android:id")?.takeIf { it.valeur?.startsWith("@+id/") == true }?.plageValeur
+    internal val rangeId: TextRange? =
+        element.attribute("android:id")?.takeIf { it.value?.startsWith("@+id/") == true }?.rangeValue
 
     /** Nom (`name`) d'une entrée de values portée (null sinon). */
-    internal val nomEntree: String? = element.attribut("name")?.valeur
+    internal val nameEntry: String? = element.attribute("name")?.value
 }

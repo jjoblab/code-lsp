@@ -2,9 +2,9 @@ package jo.lspxml.rules
 
 import jo.lspxml.api.CodesDiagnosticsXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SeverityXml
 import jo.lspxml.parse.DocumentXml
-import jo.lspxml.parse.Plage
+import jo.lspxml.parse.TextRange
 import jo.lspxml.parse.XmlElement
 
 /**
@@ -36,28 +36,28 @@ internal object ReglesLayout {
         document: DocumentXml,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        val racine = document.racine ?: return
-        var prefixeUtilise = false
+        val root = document.root ?: return
+        var prefixUsed = false
         var declare = false
         fun sonder(element: XmlElement) {
-            for (attribut in element.attributs) {
-                if (attribut.estXmlns) {
-                    if (attribut.prefixeDeclare == "android") declare = true
-                } else if (attribut.prefixe == "android") {
-                    prefixeUtilise = true
+            for (attribute in element.attributes) {
+                if (attribute.isXmlns) {
+                    if (attribute.prefixDeclare == "android") declare = true
+                } else if (attribute.prefix == "android") {
+                    prefixUsed = true
                 }
             }
-            element.enfants.forEach { sonder(it) }
+            element.children.forEach { sonder(it) }
         }
-        document.racines.forEach { sonder(it) }
-        if (prefixeUtilise && !declare) {
+        document.roots.forEach { sonder(it) }
+        if (prefixUsed && !declare) {
             diagnostics.add(
                 DiagnosticXml(
                     code = CodesDiagnosticsXml.MANQUE_XMLNS_ANDROID,
-                    severite = SeveriteXml.ERREUR,
-                    message = "xmlns:android manquant sur la racine « ${racine.nom} » (attribut android: utilisé)",
-                    debut = racine.plageNom.debut,
-                    fin = racine.plageNom.fin,
+                    severity = SeverityXml.ERROR,
+                    message = "xmlns:android manquant sur la racine « ${root.name} » (attribut android: utilisé)",
+                    start = root.rangeName.start,
+                    end = root.rangeName.end,
                 ),
             )
         }
@@ -73,20 +73,20 @@ internal object ReglesLayout {
         element: XmlElement,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        if (element.nom in BALISES_SPECIALES) return
-        if (element.enEdition) return
-        val largeur = element.valeurAndroid("layout_width")
-        val hauteur = element.valeurAndroid("layout_height")
-        if (largeur == null || hauteur == null) {
+        if (element.name in BALISES_SPECIALES) return
+        if (element.enEdit) return
+        val width = element.valueAndroid("layout_width")
+        val height = element.valueAndroid("layout_height")
+        if (width == null || height == null) {
             diagnostics.add(
                 DiagnosticXml(
                     code = CodesDiagnosticsXml.TAILLES_MANQUANTES,
-                    severite = SeveriteXml.AVERTISSEMENT,
+                    severity = SeverityXml.WARNING,
                     message =
-                        "layout_width/layout_height manquants sur « ${element.nom} » " +
+                        "layout_width/layout_height manquants sur « ${element.name} » " +
                             "(exigés par le gonfleur sauf style porteur)",
-                    debut = element.plageNom.debut,
-                    fin = element.plageNom.fin,
+                    start = element.rangeName.start,
+                    end = element.rangeName.end,
                 ),
             )
         }
@@ -97,37 +97,37 @@ internal object ReglesLayout {
      * fichier — marqueur sur la valeur du SECOND porteur (le premier
      * est la référence).
      */
-    internal fun regleIdDuplique(
-        contexte: Contexte,
-        vus: MutableMap<String, Plage>,
+    internal fun regleIdDuplicated(
+        context: Context,
+        vus: MutableMap<String, TextRange>,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        val plage = contexte.plageId ?: return
-        val identifiant = contexte.element.attribut("android:id")?.valeur?.substringAfter("@+id/") ?: return
-        val premier = vus[identifiant]
-        if (premier != null) {
+        val range = context.rangeId ?: return
+        val identifiant = context.element.attribute("android:id")?.value?.substringAfter("@+id/") ?: return
+        val first = vus[identifiant]
+        if (first != null) {
             diagnostics.add(
                 DiagnosticXml(
-                    code = CodesDiagnosticsXml.ID_DUPLIQUE,
-                    severite = SeveriteXml.ERREUR,
+                    code = CodesDiagnosticsXml.ID_DUPLICATED,
+                    severity = SeverityXml.ERROR,
                     message = "identifiant « $identifiant » déjà déclaré dans ce fichier",
-                    debut = plage.debut,
-                    fin = plage.fin,
+                    start = range.start,
+                    end = range.end,
                 ),
             )
         } else {
-            vus[identifiant] = plage
+            vus[identifiant] = range
         }
     }
 
     /** Passe de fichier : [regleIdDuplique] sur chaque contexte. */
     internal fun regleIdsDupliques(
-        contextes: List<Contexte>,
+        contexts: List<Context>,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        val vus = mutableMapOf<String, Plage>()
-        for (contexte in contextes) {
-            regleIdDuplique(contexte, vus, diagnostics)
+        val vus = mutableMapOf<String, TextRange>()
+        for (context in contexts) {
+            regleIdDuplicated(context, vus, diagnostics)
         }
     }
 
@@ -135,19 +135,19 @@ internal object ReglesLayout {
      * `xml.includeSansLayout` : `<include>` sans attribut `layout`
      * (sans préfixe — c'est la convention du gonfleur).
      */
-    internal fun regleIncludeSansLayout(
+    internal fun regleIncludeWithoutLayout(
         element: XmlElement,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        if (element.nom != "include") return
-        if (element.attribut("layout") != null) return
+        if (element.name != "include") return
+        if (element.attribute("layout") != null) return
         diagnostics.add(
             DiagnosticXml(
-                code = CodesDiagnosticsXml.INCLUDE_SANS_LAYOUT,
-                severite = SeveriteXml.ERREUR,
+                code = CodesDiagnosticsXml.INCLUDE_WITHOUT_LAYOUT,
+                severity = SeverityXml.ERROR,
                 message = "<include> sans attribut layout (la vue incluse est inconnue)",
-                debut = element.plageNom.debut,
-                fin = element.plageNom.fin,
+                start = element.rangeName.start,
+                end = element.rangeName.end,
             ),
         )
     }
@@ -156,20 +156,20 @@ internal object ReglesLayout {
      * `xml.mergeNonRacine` : `<merge>` imbriqué (parent non null) ou
      * seconde racine — le gonfleur n'admet merge QU'en racine.
      */
-    internal fun regleMergeNonRacine(
+    internal fun regleMergeNonRoot(
         element: XmlElement,
-        estPremiereRacine: Boolean,
+        isFirstRoot: Boolean,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        if (element.nom != "merge") return
-        if (element.parent == null && estPremiereRacine) return
+        if (element.name != "merge") return
+        if (element.parent == null && isFirstRoot) return
         diagnostics.add(
             DiagnosticXml(
-                code = CodesDiagnosticsXml.MERGE_NON_RACINE,
-                severite = SeveriteXml.ERREUR,
+                code = CodesDiagnosticsXml.MERGE_NON_ROOT,
+                severity = SeverityXml.ERROR,
                 message = "<merge> admis uniquement comme racine d'un layout",
-                debut = element.plageNom.debut,
-                fin = element.plageNom.fin,
+                start = element.rangeName.start,
+                end = element.rangeName.end,
             ),
         )
     }

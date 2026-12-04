@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -33,11 +33,11 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionKmpE2ETest {
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -45,7 +45,7 @@ class ReproductionKmpE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -116,8 +116,8 @@ actual class Plateforme actual constructor(actual val nom: String) {
         name: String,
         roots: List<File>,
         jarStdlib: File,
-    ): Quadruple<SessionLsp, SessionLspKotlin, ServeurLangageKotlin, EspionClient> {
-        val root = dossierTemp.resolve(name)
+    ): Quadruple<SessionLsp, SessionLspKotlin, ServerLanguageKotlin, EspionClient> {
+        val root = directoryTemp.resolve(name)
         val result =
             ClasspathResult(
                 id = "repro-kmp",
@@ -143,7 +143,7 @@ actual class Plateforme actual constructor(actual val nom: String) {
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         val espion = EspionClient()
         server.connect(espion)
         server.initialize(InitializeParams()).join()
@@ -188,7 +188,7 @@ actual class Plateforme actual constructor(actual val nom: String) {
     @Suppress("LongMethod")
     @Test
     public fun `kmp - module shared, deux racines, zero faux positif`() {
-        val root = dossierTemp.resolve("projet-kmp")
+        val root = directoryTemp.resolve("projet-kmp")
         val (common, android) = semerShared(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — le harnais.
@@ -206,7 +206,7 @@ actual class Plateforme actual constructor(actual val nom: String) {
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsCommon =
-            espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP commonMain (${diagnosticsCommon.size}) ===")
         diagnosticsCommon.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -300,7 +300,7 @@ actual class Plateforme actual constructor(actual val nom: String) {
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsAndroid =
-            espion.recus.lastOrNull { it.uri == uriAndroid }?.diagnostics ?: emptyList()
+            espion.received.lastOrNull { it.uri == uriAndroid }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP androidMain (${diagnosticsAndroid.size}) ===")
         diagnosticsAndroid.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -326,7 +326,7 @@ fun salutAndroid(): String =
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsUsage =
-            espion.recus.lastOrNull { it.uri == uriUsage }?.diagnostics ?: emptyList()
+            espion.received.lastOrNull { it.uri == uriUsage }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP usage android (${diagnosticsUsage.size}) ===")
         diagnosticsUsage.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -351,7 +351,7 @@ fun demo(): String = platformNaim()
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val typoNonResolus =
-            (espion.recus.lastOrNull { it.uri == uriTypo }?.diagnostics ?: emptyList())
+            (espion.received.lastOrNull { it.uri == uriTypo }?.diagnostics ?: emptyList())
                 .filter { it.message.contains("non résolue") }
         assertEquals(
             1,

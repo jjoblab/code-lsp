@@ -1,12 +1,12 @@
 package jo.lspxml.resolution
 
-import jo.lspxml.api.EmplacementXml
-import jo.lspxml.api.GenreSurlignageXml
-import jo.lspxml.api.PlageSurligneeXml
+import jo.lspxml.api.LocationXml
+import jo.lspxml.api.KindHighlightingXml
+import jo.lspxml.api.RangeSurligneeXml
 import jo.lspxml.parse.DocumentXml
 import jo.lspxml.parse.ParseurXml
-import jo.lspxml.parse.Plage
-import jo.lspxml.resources.IndexRessources
+import jo.lspxml.parse.TextRange
+import jo.lspxml.resources.IndexResources
 import java.io.File
 
 /**
@@ -30,8 +30,8 @@ internal object ReferencesOccurrencesXml {
     /** Une occurrence qualifiée : emplacement + nature (écriture/lecture). */
     internal data class Occurrence(
         val uri: String,
-        val plage: Plage,
-        val ecriture: Boolean,
+        val range: TextRange,
+        val write: Boolean,
     )
 
     /**
@@ -58,65 +58,65 @@ internal object ReferencesOccurrencesXml {
     internal fun occurrences(
         document: DocumentXml,
         uriDocument: String,
-        decalage: Int,
-        index: IndexRessources,
-        documentsOuverts: Map<String, String>,
+        offset: Int,
+        index: IndexResources,
+        documentsOpened: Map<String, String>,
     ): List<Occurrence> {
-        val cible = RenommageXml.cibleAuCurseur(document, decalage, index) ?: return emptyList()
-        val resultats = mutableListOf<Occurrence>()
-        val vues = mutableSetOf<Pair<String, Int>>()
+        val target = RenameXml.targetAuCursor(document, offset, index) ?: return emptyList()
+        val results = mutableListOf<Occurrence>()
+        val views = mutableSetOf<Pair<String, Int>>()
         // 1. Déclarants `values` de l'index (plage réelle) — ÉCRITURES.
-        for (declarant in index.declarantsDe(cible.type, cible.nom)) {
-            if (declarant.plage == Plage(0, 0)) continue // ressource par fichier : nom = fichier, pas un jeton
-            val uri = uriOuverteDe(declarant.fichier, documentsOuverts)
-                ?: ("file://" + declarant.fichier.absolutePath)
-            val texte = texteDe(declarant.fichier, documentsOuverts) ?: continue
-            val plage = RenommageXml.plageDeclarante(ParseurXml().analyser(texte), cible, index) ?: continue
-            if (vues.add(uri to plage.debut)) {
-                resultats.add(Occurrence(uri, plage, ecriture = true))
+        for (declaring in index.declarantsOf(target.type, target.name)) {
+            if (declaring.range == TextRange(0, 0)) continue // ressource par fichier : nom = fichier, pas un jeton
+            val uri = uriOpenedOf(declaring.file, documentsOpened)
+                ?: ("file://" + declaring.file.absolutePath)
+            val text = textOf(declaring.file, documentsOpened) ?: continue
+            val range = RenameXml.rangeDeclaring(ParseurXml().analyze(text), target, index) ?: continue
+            if (views.add(uri to range.start)) {
+                results.add(Occurrence(uri, range, write = true))
             }
         }
         // 2. Références des documents OUVERTS (courant en tête) — la
         //    déclarante `@+id` est une ÉCRITURE, les autres des LECTURES.
-        val urisTriees = documentsOuverts.keys.sortedBy { if (it == uriDocument) "" else it }
-        for (uri in urisTriees) {
-            val texteOuvert = documentsOuverts[uri] ?: continue
-            for (plage in RenommageXml.occurrencesDansDocument(ParseurXml().analyser(texteOuvert), cible)) {
-                if (vues.add(uri to plage.debut)) {
-                    resultats.add(Occurrence(uri, plage, ecriture = estDeclarante(texteOuvert, plage)))
+        val urisSorted = documentsOpened.keys.sortedBy { if (it == uriDocument) "" else it }
+        for (uri in urisSorted) {
+            val textOpened = documentsOpened[uri] ?: continue
+            for (range in RenameXml.occurrencesInDocument(ParseurXml().analyze(textOpened), target)) {
+                if (views.add(uri to range.start)) {
+                    results.add(Occurrence(uri, range, write = isDeclaring(textOpened, range)))
                 }
             }
         }
-        return resultats
+        return results
     }
 
     /**
      * Emplacements LSP des occurrences (references) — la déclaration
      * incluse ou non selon [inclureDeclaration] (elle vit en tête).
      */
-    internal fun emplacements(
+    internal fun locations(
         occurrences: List<Occurrence>,
-        inclureDeclaration: Boolean,
-    ): List<EmplacementXml> =
+        includeDeclaration: Boolean,
+    ): List<LocationXml> =
         occurrences
-            .filter { occurrence -> inclureDeclaration || !occurrence.ecriture }
-            .map { occurrence -> EmplacementXml(occurrence.uri, occurrence.plage.debut, occurrence.plage.fin) }
+            .filter { occurrence -> includeDeclaration || !occurrence.write }
+            .map { occurrence -> LocationXml(occurrence.uri, occurrence.range.start, occurrence.range.end) }
 
     /**
      * Surlignages du document COURANT (documentHighlight) — occurrences
      * de ce seul document, ÉCRITURE en écriture, LECTURE en lecture.
      */
-    internal fun surlignages(
+    internal fun highlights(
         occurrences: List<Occurrence>,
         uriDocument: String,
-    ): List<PlageSurligneeXml> =
+    ): List<RangeSurligneeXml> =
         occurrences
             .filter { occurrence -> occurrence.uri == uriDocument }
             .map { occurrence ->
-                PlageSurligneeXml(
-                    occurrence.plage.debut,
-                    occurrence.plage.fin,
-                    if (occurrence.ecriture) GenreSurlignageXml.ECRITURE else GenreSurlignageXml.LECTURE,
+                RangeSurligneeXml(
+                    occurrence.range.start,
+                    occurrence.range.end,
+                    if (occurrence.write) KindHighlightingXml.WRITE else KindHighlightingXml.READ,
                 )
             }
 
@@ -128,31 +128,31 @@ internal object ReferencesOccurrencesXml {
      * déclarante porte un `+` IMMÉDIATEMENT après l'amorce.
      */
     @Suppress("ReturnCount")
-    private fun estDeclarante(
-        texte: String,
-        plage: Plage,
+    private fun isDeclaring(
+        text: String,
+        range: TextRange,
     ): Boolean {
-        var indice = plage.debut - 1
-        while (indice >= 0) {
-            val c = texte[indice]
+        var index = range.start - 1
+        while (index >= 0) {
+            val c = text[index]
             if (c == '@' || c == '?') {
-                return c == '@' && texte.getOrNull(indice + 1) == '+'
+                return c == '@' && text.getOrNull(index + 1) == '+'
             }
             if (c.isWhitespace()) return false
-            indice -= 1
+            index -= 1
         }
         return false
     }
 
     /** Texte du déclarant : tampon ouvert (version vive) PUIS disque. */
     @Suppress("SwallowedException")
-    private fun texteDe(
-        fichier: File,
-        documentsOuverts: Map<String, String>,
+    private fun textOf(
+        file: File,
+        documentsOpened: Map<String, String>,
     ): String? {
-        uriOuverteDe(fichier, documentsOuverts)?.let { return documentsOuverts[it] }
+        uriOpenedOf(file, documentsOpened)?.let { return documentsOpened[it] }
         return try {
-            fichier.readText()
+            file.readText()
         } catch (t: Throwable) {
             null // illisible : déclarant OMIS (jamais d'emplacement faux)
         }
@@ -160,22 +160,22 @@ internal object ReferencesOccurrencesXml {
 
     /** Uri OUVERTE d'un fichier (chemins canonisés) — `null` si fermé. */
     @Suppress("SwallowedException")
-    private fun uriOuverteDe(
-        fichier: File,
-        documentsOuverts: Map<String, String>,
+    private fun uriOpenedOf(
+        file: File,
+        documentsOpened: Map<String, String>,
     ): String? {
         val canonique =
             try {
-                fichier.canonicalPath
+                file.canonicalPath
             } catch (t: Throwable) {
-                fichier.absolutePath
+                file.absolutePath
             }
-        return documentsOuverts.keys.firstOrNull { uri ->
-            uri.removePrefix("file://").let { chemin ->
+        return documentsOpened.keys.firstOrNull { uri ->
+            uri.removePrefix("file://").let { path ->
                 try {
-                    File(chemin).canonicalPath == canonique
+                    File(path).canonicalPath == canonique
                 } catch (t: Throwable) {
-                    chemin == canonique
+                    path == canonique
                 }
             }
         }

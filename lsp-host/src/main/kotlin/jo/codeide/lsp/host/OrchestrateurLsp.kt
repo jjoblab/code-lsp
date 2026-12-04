@@ -135,10 +135,10 @@ internal class OrchestrateurLsp(
         derniereUnion = union
         derniersNbEntrees = entries.size
         alignerIndex(entries.size, union, unionChangee)
-        val compteurs = pousserMoteurs(project)
+        val counters = pousserMoteurs(project)
         return Application(
-            modulesActifs = compteurs.first,
-            modulesIgnores = compteurs.second,
+            modulesActifs = counters.first,
+            modulesIgnores = counters.second,
             entreesIndex = entries.size,
             budgetCacheMo = budgetBytes / OCTETS_PAR_MIO,
             unionChangee = unionChangee,
@@ -225,7 +225,7 @@ internal class OrchestrateurLsp(
                 }
             service =
                 ServiceIndexDisque(
-                    repertoire = stockage,
+                    directory = stockage,
                     scope = scope,
                     dispatcheurIo = dispatcheurIo,
                     parallelisme = ServiceIndexDisque.parallelismeParDefaut(),
@@ -241,7 +241,7 @@ internal class OrchestrateurLsp(
             adaptateur = nouvelAdaptateur
             empreinteUnion = union.fingerprint
             environment.setIndexNames(nouvelAdaptateur)
-            construction = svc.construire(nouvelleVue)
+            construction = svc.build(nouvelleVue)
         }
     }
 
@@ -286,7 +286,7 @@ internal class OrchestrateurLsp(
     internal fun reindexer() {
         val vueCourante = view ?: return
         construction?.cancel()
-        construction = service?.construire(vueCourante)
+        construction = service?.build(vueCourante)
     }
 
     /**
@@ -297,7 +297,7 @@ internal class OrchestrateurLsp(
      *
      * @return `false` si aucune construction n'est en vol.
      */
-    internal fun annulerPassage(): Boolean {
+    internal fun cancelPassage(): Boolean {
         val current = construction
         if (current?.isActive == true) {
             current.cancel()
@@ -320,11 +320,11 @@ internal class OrchestrateurLsp(
      * (sans vue, en vol, rien à retenter) plus le lancement.
      */
     @Suppress("ReturnCount")
-    internal fun reesayerEchecs(): Boolean {
+    internal fun reesayerFailures(): Boolean {
         val vueCourante = view ?: return false
         if (construction?.isActive == true) return false
-        val reprise = service?.reesayerEchecs(vueCourante) ?: return false
-        construction = reprise
+        val resume = service?.reesayerFailures(vueCourante) ?: return false
+        construction = resume
         return true
     }
 

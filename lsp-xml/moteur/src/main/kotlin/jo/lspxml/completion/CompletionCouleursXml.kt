@@ -1,8 +1,8 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.PropositionCompletionXml
-import jo.lspxml.context.Contexte
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.ProposalCompletionXml
+import jo.lspxml.context.Context
 
 /**
  * Complétion du genre COULEUR (XP12, plan de stabilisation LSP §3.3
@@ -28,13 +28,13 @@ internal object CompletionCouleursXml {
         )
 
     /** Enfants ADMISSIBLES selon le parent (null = racine du fichier). */
-    private val ENFANTS: Map<String, List<String>> =
+    private val CHILDREN: Map<String, List<String>> =
         mapOf(
             "selector" to listOf("item"),
         )
 
     /** Colorisation d'un `item` — CE qui distingue du selector drawable. */
-    private val ATTRIBUTS_ITEM_COULEUR: List<Pair<String, String>> =
+    private val ATTRIBUTES_ITEM_COULEUR: List<Pair<String, String>> =
         listOf(
             "android:color" to "couleur de cet état (#rrggbb ou @color/…)",
             "android:alpha" to "opacité de l'état (0–1, API 26)",
@@ -44,31 +44,31 @@ internal object CompletionCouleursXml {
      * Complétion du NOM DE BALISE — `selector` en racine, `item` sous
      * le selector (X4 : autre parent = silence).
      */
-    internal fun balises(contexte: Contexte.NomDeBalise): List<PropositionCompletionXml> {
-        val parent = contexte.parent
+    internal fun balises(context: Context.NameOfBalise): List<ProposalCompletionXml> {
+        val parent = context.parent
         val admissibles =
             when {
                 parent == null -> listOf("selector")
 
-                ENFANTS.containsKey(parent.nom) -> ENFANTS.getValue(parent.nom)
+                CHILDREN.containsKey(parent.name) -> CHILDREN.getValue(parent.name)
 
                 else -> return emptyList()
             }
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in admissibles) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.BALISE,
-                        detail = BALISES[nom],
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangBalise(nom), nom),
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in admissibles) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.BALISE,
+                        detail = BALISES[name],
+                        textTri = RankingXml.keyTri(RankingXml.rankBalise(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -81,32 +81,32 @@ internal object CompletionCouleursXml {
      * chacun porte sa décision de silence X4.
      */
     @Suppress("ReturnCount")
-    internal fun attributs(contexte: Contexte.NomAttribut): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        if (CompletionXml.frappeDeDeclarationXmlns(prefixe)) {
-            return CompletionXml.attributsXmlns(prefixe)
+    internal fun attributes(context: Context.NameAttribute): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        if (CompletionXml.frappeOfDeclarationXmlns(prefix)) {
+            return CompletionXml.attributesXmlns(prefix)
         }
-        val element = contexte.element ?: return emptyList()
-        if (element.nom != "item") return emptyList()
+        val element = context.element ?: return emptyList()
+        if (element.name != "item") return emptyList()
         // Les états du selector drawable SANS android:drawable (une
         // color state list porte android:color, jamais de drawable).
-        val candidats =
-            CompletionDrawablesXml.attributsItemSelector()
-                .filter { paire -> paire.first != "android:drawable" } + ATTRIBUTS_ITEM_COULEUR
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for ((nom, detail) in candidats) {
-            if (CompletionXml.correspondancePrefixe(prefixe, nom)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.ATTRIBUT,
+        val candidates =
+            CompletionDrawablesXml.attributesItemSelector()
+                .filter { pair -> pair.first != "android:drawable" } + ATTRIBUTES_ITEM_COULEUR
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for ((name, detail) in candidates) {
+            if (CompletionXml.mappingPrefix(prefix, name)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.ATTRIBUTE,
                         detail = detail,
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangAttribut(nom), nom),
+                        textTri = RankingXml.keyTri(RankingXml.rankAttribute(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }.distinctBy { it.libelle }
+        return proposals.sortedBy { it.textTri }.distinctBy { it.label }
     }
 
     /**
@@ -115,6 +115,6 @@ internal object CompletionCouleursXml {
      * `android:color` elle-même voyage par la fusion session (le
      * contributeur général XE3 porte les références `@color/…`).
      */
-    internal fun valeurs(contexte: Contexte.Valeur): List<PropositionCompletionXml> =
-        CompletionDrawablesXml.valeurs(contexte)
+    internal fun values(context: Context.Value): List<ProposalCompletionXml> =
+        CompletionDrawablesXml.values(context)
 }

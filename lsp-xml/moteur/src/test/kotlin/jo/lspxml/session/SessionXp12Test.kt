@@ -1,7 +1,7 @@
 package jo.lspxml.session
 
 import jo.lspxml.api.CodesDiagnosticsXml
-import jo.lspxml.rules.GenreDocument
+import jo.lspxml.rules.KindDocument
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,48 +24,48 @@ class SessionXp12Test {
     private val uriTransition = "file:///projets/app/src/main/res/transition/disparait.xml"
     private val uriPolice = "file:///projets/app/src/main/res/font/roberto.xml"
 
-    private fun session(): SessionLangageXmlImpl = SessionLangageXmlImpl(jo.lspxml.parse.ParseurXml())
+    private fun session(): SessionLanguageXmlImpl = SessionLanguageXmlImpl(jo.lspxml.parse.ParseurXml())
 
     // ── Genres déduits de l'URI ────────────────────────────────────
 
     @Test
-    fun `genre — uris des familles etendues, qualifiers et conteneurs compris`() {
-        assertEquals(GenreDocument.COULEUR, GenreDocument.depuisUri("file:///a/res/color/puce.xml"))
-        assertEquals(GenreDocument.COULEUR, GenreDocument.depuisUri("file:///a/res/color-night/puce.xml"))
-        assertEquals(GenreDocument.ANIMATION, GenreDocument.depuisUri("file:///a/res/anim/pop.xml"))
-        assertEquals(GenreDocument.ANIMATION, GenreDocument.depuisUri("file:///a/res/anim-v24/pop.xml"))
-        assertEquals(GenreDocument.ANIMATEUR, GenreDocument.depuisUri("file:///a/res/animator/slide.xml"))
-        assertEquals(GenreDocument.XML_APP, GenreDocument.depuisUri("file:///a/res/xml/chemins.xml"))
-        assertEquals(GenreDocument.NAVIGATION, GenreDocument.depuisUri("file:///a/res/navigation/graphe.xml"))
-        assertEquals(GenreDocument.TRANSITION, GenreDocument.depuisUri("file:///a/res/transition/disparait.xml"))
-        assertEquals(GenreDocument.POLICE, GenreDocument.depuisUri("file:///a/res/font/roberto.xml"))
+    fun `kind — uris some familles extended, qualifiers and containers compris`() {
+        assertEquals(KindDocument.COULEUR, KindDocument.sinceUri("file:///a/res/color/puce.xml"))
+        assertEquals(KindDocument.COULEUR, KindDocument.sinceUri("file:///a/res/color-night/puce.xml"))
+        assertEquals(KindDocument.ANIMATION, KindDocument.sinceUri("file:///a/res/anim/pop.xml"))
+        assertEquals(KindDocument.ANIMATION, KindDocument.sinceUri("file:///a/res/anim-v24/pop.xml"))
+        assertEquals(KindDocument.ANIMATEUR, KindDocument.sinceUri("file:///a/res/animator/slide.xml"))
+        assertEquals(KindDocument.XML_APP, KindDocument.sinceUri("file:///a/res/xml/chemins.xml"))
+        assertEquals(KindDocument.NAVIGATION, KindDocument.sinceUri("file:///a/res/navigation/graphe.xml"))
+        assertEquals(KindDocument.TRANSITION, KindDocument.sinceUri("file:///a/res/transition/disparait.xml"))
+        assertEquals(KindDocument.POLICE, KindDocument.sinceUri("file:///a/res/font/roberto.xml"))
         // Conteneurs composites (couture XP13) et AUTRE inchangé.
         assertEquals(
-            GenreDocument.XML_APP,
-            GenreDocument.depuisUri("jar:file:///b/x.aar!/res/xml/chemins.xml"),
+            KindDocument.XML_APP,
+            KindDocument.sinceUri("jar:file:///b/x.aar!/res/xml/chemins.xml"),
         )
-        assertEquals(GenreDocument.AUTRE, GenreDocument.depuisUri("file:///a/res/truc/inconnu.xml"))
+        assertEquals(KindDocument.OTHER, KindDocument.sinceUri("file:///a/res/truc/inconnu.xml"))
     }
 
     @Test
-    fun `genre — animator AVANT anim (prefixe inclus)`() {
+    fun `kind — animator before anim (prefix inclus)`() {
         // L'ordre du when décide : sans ce garde, res/animator porterait
         // deux genres (le préfixe de animator contient anim).
         val uri = "file:///a/res/animator/x.xml"
-        assertEquals(GenreDocument.ANIMATEUR, GenreDocument.depuisUri(uri))
-        assertFalse(GenreDocument.depuisUri(uri) == GenreDocument.ANIMATION)
+        assertEquals(KindDocument.ANIMATEUR, KindDocument.sinceUri(uri))
+        assertFalse(KindDocument.sinceUri(uri) == KindDocument.ANIMATION)
     }
 
     // ── COULEUR — réutilisation du contributeur drawables ──────────
 
     @Test
-    fun `completion couleur — racine selector, item enfant, drawables ABSENTS`() {
+    fun `completion couleur — root selector, item child, drawables ABSENTS`() {
         val session = session()
-        session.ouvrirDocument(uriCouleur, "<sel")
-        assertEquals(listOf("selector"), session.completion(uriCouleur, 4).map { it.libelle })
+        session.openDocument(uriCouleur, "<sel")
+        assertEquals(listOf("selector"), session.completion(uriCouleur, 4).map { it.label })
         session.modifierDocument(uriCouleur, "<selector><")
-        val enfants = session.completion(uriCouleur, "<selector><".length).map { it.libelle }
-        assertEquals(listOf("item"), enfants)
+        val children = session.completion(uriCouleur, "<selector><".length).map { it.label }
+        assertEquals(listOf("item"), children)
         // X4 : une color list n'admet pas de shape ni de vector —
         // proposer des drawables ici serait FAUX.
         session.modifierDocument(uriCouleur, "<shape")
@@ -73,64 +73,64 @@ class SessionXp12Test {
     }
 
     @Test
-    fun `completion couleur — item colorise (android color) et etats partages`() {
+    fun `completion couleur — item colorise (android color) and states partages`() {
         val session = session()
         val source = "<selector><item "
-        session.ouvrirDocument(uriCouleur, source)
-        val attributs = session.completion(uriCouleur, source.length).map { it.libelle }
+        session.openDocument(uriCouleur, source)
+        val attributes = session.completion(uriCouleur, source.length).map { it.label }
         // La colorisation distingue du selector drawable…
-        assertTrue(attributs.contains("android:color"))
-        assertTrue(attributs.contains("android:alpha"))
+        assertTrue(attributes.contains("android:color"))
+        assertTrue(attributes.contains("android:alpha"))
         // …les états voyagent PARTAGÉS avec le contributeur drawables.
-        assertTrue(attributs.contains("android:state_pressed"))
-        assertFalse(attributs.contains("android:drawable"))
+        assertTrue(attributes.contains("android:state_pressed"))
+        assertFalse(attributes.contains("android:drawable"))
     }
 
     @Test
-    fun `diagnostics couleur — xmlns android manquant, quick-fix`() {
+    fun `diagnostics couleur — xmlns android missing, quick-fix`() {
         val session = session()
-        session.ouvrirDocument(
+        session.openDocument(
             uriCouleur,
             "<selector><item android:color=\"#fff\" android:state_pressed=\"true\"/></selector>",
         )
         val diagnostics = session.diagnostics(uriCouleur)
         assertTrue(diagnostics.any { it.code == CodesDiagnosticsXml.MANQUE_XMLNS_ANDROID })
         val diagnostic = diagnostics.first { it.code == CodesDiagnosticsXml.MANQUE_XMLNS_ANDROID }
-        assertTrue(session.correctifs(uriCouleur, diagnostic.debut).isNotEmpty())
+        assertTrue(session.quickfixes(uriCouleur, diagnostic.start).isNotEmpty())
     }
 
     // ── ANIMATION (tween) ──────────────────────────────────────────
 
     @Test
-    fun `completion animation — racines tween, enfants de set, attributs de transformation`() {
+    fun `completion animation — roots tween, children of set, attributes of transformation`() {
         val session = session()
-        session.ouvrirDocument(uriAnim, "<")
-        val racines = session.completion(uriAnim, 1).map { it.libelle }
-        assertTrue(racines.containsAll(listOf("set", "alpha", "scale", "translate", "rotate")))
+        session.openDocument(uriAnim, "<")
+        val roots = session.completion(uriAnim, 1).map { it.label }
+        assertTrue(roots.containsAll(listOf("set", "alpha", "scale", "translate", "rotate")))
         // Enfants d'un set.
         session.modifierDocument(uriAnim, "<set><")
-        val enfants = session.completion(uriAnim, 6).map { it.libelle }
-        assertTrue(enfants.containsAll(listOf("alpha", "scale", "translate", "rotate")))
+        val children = session.completion(uriAnim, 6).map { it.label }
+        assertTrue(children.containsAll(listOf("alpha", "scale", "translate", "rotate")))
         // Attributs d'une transformation.
         val source = "<translate "
         session.modifierDocument(uriAnim, source)
-        val attributs = session.completion(uriAnim, source.length).map { it.libelle }
-        assertTrue(attributs.containsAll(listOf("android:fromXDelta", "android:toYDelta", "android:duration")))
+        val attributes = session.completion(uriAnim, source.length).map { it.label }
+        assertTrue(attributes.containsAll(listOf("android:fromXDelta", "android:toYDelta", "android:duration")))
         // X4 : un parent inconnu ne propose rien.
         session.modifierDocument(uriAnim, "<machin><")
         assertTrue(session.completion(uriAnim, 9).isEmpty())
     }
 
     @Test
-    fun `completion animation — enumerations de timing et interpolateurs framework`() {
+    fun `completion animation — enumerations of timing and interpolateurs framework`() {
         val session = session()
         val source = "<set><translate android:repeatMode=\""
-        session.ouvrirDocument(uriAnim, source)
-        val valeurs = session.completion(uriAnim, source.length).map { it.libelle }
-        assertTrue(valeurs.containsAll(listOf("restart", "reverse")))
+        session.openDocument(uriAnim, source)
+        val values = session.completion(uriAnim, source.length).map { it.label }
+        assertTrue(values.containsAll(listOf("restart", "reverse")))
         val sourceInterpolateur = "<set><translate android:interpolator=\""
         session.modifierDocument(uriAnim, sourceInterpolateur)
-        val interpolateurs = session.completion(uriAnim, sourceInterpolateur.length).map { it.libelle }
+        val interpolateurs = session.completion(uriAnim, sourceInterpolateur.length).map { it.label }
         assertTrue(interpolateurs.contains("@android:anim/accelerate_interpolator"))
         assertTrue(interpolateurs.contains("@android:anim/bounce_interpolator"))
     }
@@ -138,27 +138,27 @@ class SessionXp12Test {
     // ── ANIMATEUR (propriété) ──────────────────────────────────────
 
     @Test
-    fun `completion animateur — racines propriete, objectAnimator, ordering de set`() {
+    fun `completion animateur — roots property, objectAnimator, ordering of set`() {
         val session = session()
-        session.ouvrirDocument(uriAnimateur, "<")
-        val racines = session.completion(uriAnimateur, 1).map { it.libelle }
-        assertTrue(racines.containsAll(listOf("set", "objectAnimator", "animator")))
-        assertFalse(racines.contains("alpha"))
+        session.openDocument(uriAnimateur, "<")
+        val roots = session.completion(uriAnimateur, 1).map { it.label }
+        assertTrue(roots.containsAll(listOf("set", "objectAnimator", "animator")))
+        assertFalse(roots.contains("alpha"))
         // propertyValuesHolder n'est JAMAIS racine.
-        assertFalse(racines.contains("propertyValuesHolder"))
+        assertFalse(roots.contains("propertyValuesHolder"))
         // Enfants d'un set + ordering.
         session.modifierDocument(uriAnimateur, "<set><")
-        val enfants = session.completion(uriAnimateur, "<set><".length).map { it.libelle }
-        assertTrue(enfants.containsAll(listOf("objectAnimator", "animator", "propertyValuesHolder")))
-        val sourceAttributs = "<set "
-        session.modifierDocument(uriAnimateur, sourceAttributs)
-        val attributs = session.completion(uriAnimateur, sourceAttributs.length).map { it.libelle }
-        assertTrue(attributs.contains("android:ordering"))
+        val children = session.completion(uriAnimateur, "<set><".length).map { it.label }
+        assertTrue(children.containsAll(listOf("objectAnimator", "animator", "propertyValuesHolder")))
+        val sourceAttributes = "<set "
+        session.modifierDocument(uriAnimateur, sourceAttributes)
+        val attributes = session.completion(uriAnimateur, sourceAttributes.length).map { it.label }
+        assertTrue(attributes.contains("android:ordering"))
         // Valeurs de ordering.
-        val sourceValeurs = "<set android:ordering=\""
-        session.modifierDocument(uriAnimateur, sourceValeurs)
+        val sourceValues = "<set android:ordering=\""
+        session.modifierDocument(uriAnimateur, sourceValues)
         assertTrue(
-            session.completion(uriAnimateur, sourceValeurs.length).map { it.libelle }
+            session.completion(uriAnimateur, sourceValues.length).map { it.label }
                 .containsAll(listOf("together", "sequentially")),
         )
     }
@@ -166,12 +166,12 @@ class SessionXp12Test {
     // ── XML_APP (configurations) ───────────────────────────────────
 
     @Test
-    fun `completion xml app — racines de config, attributs heterogenes`() {
+    fun `completion xml app — roots of config, attributes heterogenes`() {
         val session = session()
-        session.ouvrirDocument(uriXmlApp, "<")
-        val racines = session.completion(uriXmlApp, 1).map { it.libelle }
+        session.openDocument(uriXmlApp, "<")
+        val roots = session.completion(uriXmlApp, 1).map { it.label }
         assertTrue(
-            racines.containsAll(
+            roots.containsAll(
                 listOf(
                     "appwidget-provider", "shortcuts", "paths",
                     "network-security-config", "data-extraction-rules",
@@ -181,23 +181,23 @@ class SessionXp12Test {
         // Attributs android: d'un widget.
         val sourceWidget = "<appwidget-provider "
         session.modifierDocument(uriXmlApp, sourceWidget)
-        val attributs = session.completion(uriXmlApp, sourceWidget.length).map { it.libelle }
+        val attributes = session.completion(uriXmlApp, sourceWidget.length).map { it.label }
         assertTrue(
-            attributs.containsAll(
+            attributes.containsAll(
                 listOf("android:minWidth", "android:initialLayout", "android:updatePeriodMillis"),
             ),
         )
         // Attributs SANS namespace des chemins FileProvider.
         session.modifierDocument(uriXmlApp, "<paths><files-path ")
-        val attributsChemin = session.completion(uriXmlApp, "<paths><files-path ".length).map { it.libelle }
-        assertTrue(attributsChemin.containsAll(listOf("name", "path")))
+        val attributesPath = session.completion(uriXmlApp, "<paths><files-path ".length).map { it.label }
+        assertTrue(attributesPath.containsAll(listOf("name", "path")))
     }
 
     @Test
-    fun `completion xml app — enfants de shortcuts et config personnalisee silencieuse`() {
+    fun `completion xml app — children of shortcuts and config personnalisee quiet`() {
         val session = session()
-        session.ouvrirDocument(uriXmlApp, "<shortcuts><")
-        assertEquals(listOf("shortcut"), session.completion(uriXmlApp, "<shortcuts><".length).map { it.libelle })
+        session.openDocument(uriXmlApp, "<shortcuts><")
+        assertEquals(listOf("shortcut"), session.completion(uriXmlApp, "<shortcuts><".length).map { it.label })
         // X4 : une racine de config personnalisée n'est pas devinable.
         session.modifierDocument(uriXmlApp, "<ma-config ")
         assertTrue(session.completion(uriXmlApp, 11).isEmpty())
@@ -206,65 +206,65 @@ class SessionXp12Test {
     // ── NAVIGATION ─────────────────────────────────────────────────
 
     @Test
-    fun `completion navigation — racine, destinations, actions et arguments`() {
+    fun `completion navigation — root, destinations, actions and arguments`() {
         val session = session()
-        session.ouvrirDocument(uriNavigation, "<")
-        assertEquals(listOf("navigation"), session.completion(uriNavigation, 1).map { it.libelle })
+        session.openDocument(uriNavigation, "<")
+        assertEquals(listOf("navigation"), session.completion(uriNavigation, 1).map { it.label })
         // Enfants d'une destination fragment : action/argument/deepLink.
         val source = "<navigation><fragment><"
         session.modifierDocument(uriNavigation, source)
-        val enfants = session.completion(uriNavigation, source.length).map { it.libelle }
-        assertTrue(enfants.containsAll(listOf("action", "argument", "deepLink")))
+        val children = session.completion(uriNavigation, source.length).map { it.label }
+        assertTrue(children.containsAll(listOf("action", "argument", "deepLink")))
         // Attributs d'une action (app: destination).
         val sourceAction = "<navigation><fragment><action "
         session.modifierDocument(uriNavigation, sourceAction)
-        val attributs = session.completion(uriNavigation, sourceAction.length).map { it.libelle }
-        assertTrue(attributs.containsAll(listOf("app:destination", "app:popUpTo", "android:id")))
+        val attributes = session.completion(uriNavigation, sourceAction.length).map { it.label }
+        assertTrue(attributes.containsAll(listOf("app:destination", "app:popUpTo", "android:id")))
         // startDestination sur la racine.
-        val sourceRacine = "<navigation "
-        session.modifierDocument(uriNavigation, sourceRacine)
-        val racineAttributs = session.completion(uriNavigation, sourceRacine.length).map { it.libelle }
-        assertTrue(racineAttributs.contains("android:startDestination"))
+        val sourceRoot = "<navigation "
+        session.modifierDocument(uriNavigation, sourceRoot)
+        val rootAttributes = session.completion(uriNavigation, sourceRoot.length).map { it.label }
+        assertTrue(rootAttributes.contains("android:startDestination"))
     }
 
     // ── TRANSITION ─────────────────────────────────────────────────
 
     @Test
-    fun `completion transition — racines, enfants de set, slideEdge`() {
+    fun `completion transition — roots, children of set, slideEdge`() {
         val session = session()
-        session.ouvrirDocument(uriTransition, "<")
-        val racines = session.completion(uriTransition, 1).map { it.libelle }
-        assertTrue(racines.containsAll(listOf("transitionSet", "fade", "slide", "changeBounds")))
+        session.openDocument(uriTransition, "<")
+        val roots = session.completion(uriTransition, 1).map { it.label }
+        assertTrue(roots.containsAll(listOf("transitionSet", "fade", "slide", "changeBounds")))
         // Enfants d'un set (transitions + cibles).
         session.modifierDocument(uriTransition, "<transitionSet><")
-        val enfants = session.completion(uriTransition, "<transitionSet><".length).map { it.libelle }
-        assertTrue(enfants.containsAll(listOf("fade", "slide", "targets")))
+        val children = session.completion(uriTransition, "<transitionSet><".length).map { it.label }
+        assertTrue(children.containsAll(listOf("fade", "slide", "targets")))
         // Énumération du bord de glissement.
         val source = "<slide android:slideEdge=\""
         session.modifierDocument(uriTransition, source)
-        val valeurs = session.completion(uriTransition, source.length).map { it.libelle }
-        assertTrue(valeurs.containsAll(listOf("start", "end", "top", "bottom")))
+        val values = session.completion(uriTransition, source.length).map { it.label }
+        assertTrue(values.containsAll(listOf("start", "end", "top", "bottom")))
     }
 
     // ── POLICE ─────────────────────────────────────────────────────
 
     @Test
-    fun `completion police — famille, font, styles et graisses`() {
+    fun `completion police — famille, font, styles and graisses`() {
         val session = session()
-        session.ouvrirDocument(uriPolice, "<")
-        assertEquals(listOf("font-family"), session.completion(uriPolice, 1).map { it.libelle })
+        session.openDocument(uriPolice, "<")
+        assertEquals(listOf("font-family"), session.completion(uriPolice, 1).map { it.label })
         session.modifierDocument(uriPolice, "<font-family><")
-        assertEquals(listOf("font"), session.completion(uriPolice, "<font-family><".length).map { it.libelle })
+        assertEquals(listOf("font"), session.completion(uriPolice, "<font-family><".length).map { it.label })
         // Attributs d'un font local.
         val source = "<font-family><font "
         session.modifierDocument(uriPolice, source)
-        val attributs = session.completion(uriPolice, source.length).map { it.libelle }
-        assertTrue(attributs.containsAll(listOf("android:font", "android:fontStyle", "android:fontWeight")))
+        val attributes = session.completion(uriPolice, source.length).map { it.label }
+        assertTrue(attributes.containsAll(listOf("android:font", "android:fontStyle", "android:fontWeight")))
         // Valeurs du style.
-        val sourceValeurs = "<font-family><font android:fontStyle=\""
-        session.modifierDocument(uriPolice, sourceValeurs)
+        val sourceValues = "<font-family><font android:fontStyle=\""
+        session.modifierDocument(uriPolice, sourceValues)
         assertTrue(
-            session.completion(uriPolice, sourceValeurs.length).map { it.libelle }
+            session.completion(uriPolice, sourceValues.length).map { it.label }
                 .containsAll(listOf("normal", "italic")),
         )
     }
@@ -272,9 +272,9 @@ class SessionXp12Test {
     // ── Diagnostics transverses ────────────────────────────────────
 
     @Test
-    fun `diagnostics navigation — xmlns declare, silence des regles de genre`() {
+    fun `diagnostics navigation — xmlns declare, silence some regles of kind`() {
         val session = session()
-        session.ouvrirDocument(
+        session.openDocument(
             uriNavigation,
             "<navigation xmlns:android=\"http://schemas.android.com/apk/res/android\" " +
                 "android:startDestination=\"@+id/accueil\" />",
@@ -286,26 +286,26 @@ class SessionXp12Test {
     }
 
     @Test
-    fun `diagnostics xml app — sans namespace android, aucune alarme`() {
+    fun `diagnostics xml app — without namespace android, none alarm`() {
         val session = session()
         // FileProvider : les attributs n'ont PAS de préfixe — la règle
         // xmlns:android ne doit RIEN signaler.
-        session.ouvrirDocument(uriXmlApp, "<paths><files-path name=\"tele\" path=\"tele/\"/></paths>")
+        session.openDocument(uriXmlApp, "<paths><files-path name=\"tele\" path=\"tele/\"/></paths>")
         assertTrue(session.diagnostics(uriXmlApp).isEmpty())
     }
 
     @Test
-    fun `definitions et survol — genres etendus sans regression`() {
+    fun `definitions and hover — kinds extended without regression`() {
         val session = session()
         // Le survol reste fonctionnel sur un genre étendu (référence
         // résolue par l'index — hors classpath ici : null honnête).
         val source = "<selector xmlns:android=\"http://schemas.android.com/apk/res/android\">" +
             "<item android:color=\"@color/absente\" android:state_pressed=\"true\"/></selector>"
-        session.ouvrirDocument(uriCouleur, source)
+        session.openDocument(uriCouleur, source)
         // Pas de plantage — le contrat tolérant tient sur les genres étendus.
-        session.survol(uriCouleur, source.indexOf("absente") + 2)
+        session.hover(uriCouleur, source.indexOf("absente") + 2)
         session.diagnostics(uriCouleur)
-        session.symbolesDocument(uriCouleur)
-        session.plagesPliables(uriCouleur)
+        session.symbolsDocument(uriCouleur)
+        session.rangesPliables(uriCouleur)
     }
 }

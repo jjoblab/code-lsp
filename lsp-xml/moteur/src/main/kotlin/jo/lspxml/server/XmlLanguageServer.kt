@@ -15,17 +15,17 @@
 package jo.lspxml.server
 
 import jo.lspxml.api.ClasspathXml
-import jo.lspxml.api.CorrectifXml
+import jo.lspxml.api.QuickfixXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.EmplacementXml
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.GenreSurlignageXml
-import jo.lspxml.api.GenreSymboleXml
-import jo.lspxml.api.MoteurLangageXml
-import jo.lspxml.api.ServiceMoteurLangageXml
-import jo.lspxml.api.SessionLangageXml
-import jo.lspxml.api.SeveriteXml
-import jo.lspxml.api.SymboleDocumentXml
+import jo.lspxml.api.LocationXml
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.KindHighlightingXml
+import jo.lspxml.api.KindSymbolXml
+import jo.lspxml.api.XmlLanguageEngine
+import jo.lspxml.api.ServiceEngineLanguageXml
+import jo.lspxml.api.XmlLanguageSession
+import jo.lspxml.api.SeverityXml
+import jo.lspxml.api.SymbolDocumentXml
 import java.net.URI
 import java.nio.file.Path
 import java.util.Properties
@@ -153,7 +153,7 @@ private const val DIAGNOSTICS_DEBOUNCE_MS: Long = 100
  */
 public class XmlLanguageServer(
     private val classpathFactory: (Path?) -> ClasspathXml? = { null },
-    private val engineProvider: () -> MoteurLangageXml = { ServiceMoteurLangageXml.unique() },
+    private val engineProvider: () -> XmlLanguageEngine = { ServiceEngineLanguageXml.unique() },
 ) : LanguageServer, TextDocumentService, WorkspaceService {
 
     /** La machine à états du cycle de vie (observable par les tests). */
@@ -165,7 +165,7 @@ public class XmlLanguageServer(
 
     /** La session du moteur (construite à initialize, fermée à shutdown). */
     @Volatile
-    private var session: SessionLangageXml? = null
+    private var session: XmlLanguageSession? = null
 
     /** Mode autonome : exit() tue le processus (vrai) ou pas (faux, défaut). */
     @Volatile
@@ -239,7 +239,7 @@ public class XmlLanguageServer(
         if (classpath != null) {
             engine.definirClasspath(classpath)
         }
-        session = engine.creerSession().also { s ->
+        session = engine.createSession().also { s ->
             if (classpath != null) s.definirClasspath(classpath)
         }
 
@@ -292,7 +292,7 @@ public class XmlLanguageServer(
         if (state.current() != LifecycleState.Phase.INITIALIZED) return
         val document = params.textDocument
         documents[document.uri] = OpenDocument(document.text, document.version.toLong())
-        session?.ouvrirDocument(document.uri, document.text)
+        session?.openDocument(document.uri, document.text)
         scheduleDiagnostics(document.uri)
     }
 
@@ -320,7 +320,7 @@ public class XmlLanguageServer(
         val uri = params.textDocument.uri
         documents.remove(uri)
         foreignIndexes.remove(uri)
-        session?.fermerDocument(uri)
+        session?.closeDocument(uri)
         // Nettoyage honnête des marqueurs du client (publication vide).
         client?.publishDiagnostics(PublishDiagnosticsParams(uri, emptyList()))
     }
@@ -340,7 +340,7 @@ public class XmlLanguageServer(
             val uri = change.uri
             if (documents[uri] == null) foreignIndexes.remove(uri)
         }
-        session?.rafraichirSources()
+        session?.refreshSources()
         documents.keys.forEach(::scheduleDiagnostics)
     }
 
@@ -354,10 +354,10 @@ public class XmlLanguageServer(
         val proposals = session?.completion(uri, offsetOf(uri, position.position)) ?: emptyList()
         val items = proposals.map { proposal ->
             CompletionItem().apply {
-                label = proposal.libelle
-                kind = completionKindOf(proposal.genre)
+                label = proposal.label
+                kind = completionKindOf(proposal.kind)
                 proposal.detail?.let { detail = it }
-                sortText = proposal.texteTri
+                sortText = proposal.textTri
             }
         }
         return CompletableFuture.completedFuture(
@@ -375,11 +375,11 @@ public class XmlLanguageServer(
     override fun hover(params: HoverParams): CompletableFuture<Hover> {
         guardRequest()
         val uri = params.textDocument.uri
-        val content = session?.survol(uri, offsetOf(uri, params.position))
+        val content = session?.hover(uri, offsetOf(uri, params.position))
             ?: return CompletableFuture.completedFuture(null)
         val markup = MarkupContent()
         markup.kind = "plaintext"
-        markup.value = content.valeur
+        markup.value = content.value
         val hover = Hover()
         // Hover.contents : Either<String, Either<List<Either<String, MarkedString>>, MarkupContent>>.
         // contents : Either<List<Either<String, MarkedString>>, MarkupContent> — forme MarkupContent.
@@ -408,14 +408,14 @@ public class XmlLanguageServer(
     override fun documentHighlight(params: DocumentHighlightParams): CompletableFuture<List<DocumentHighlight>> {
         guardRequest()
         val uri = params.textDocument.uri
-        val highlights = session?.surlignagesDocument(uri, offsetOf(uri, params.position)) ?: emptyList()
+        val highlights = session?.highlightsDocument(uri, offsetOf(uri, params.position)) ?: emptyList()
         return CompletableFuture.completedFuture(
             highlights.map { highlight ->
                 DocumentHighlight(
-                    rangeOf(uri, highlight.debut, highlight.fin),
-                    when (highlight.genre) {
-                        GenreSurlignageXml.LECTURE -> DocumentHighlightKind.Read
-                        GenreSurlignageXml.ECRITURE -> DocumentHighlightKind.Write
+                    rangeOf(uri, highlight.start, highlight.end),
+                    when (highlight.kind) {
+                        KindHighlightingXml.READ -> DocumentHighlightKind.Read
+                        KindHighlightingXml.WRITE -> DocumentHighlightKind.Write
                     },
                 )
             },
@@ -429,7 +429,7 @@ public class XmlLanguageServer(
     override fun documentSymbol(params: org.eclipse.lsp4j.DocumentSymbolParams): CompletableFuture<List<Either<SymbolInformation, DocumentSymbol>>> {
         guardRequest()
         val uri = params.textDocument.uri
-        val symbols = session?.symbolesDocument(uri) ?: emptyList()
+        val symbols = session?.symbolsDocument(uri) ?: emptyList()
         return CompletableFuture.completedFuture(
             symbols.map { Either.forRight<SymbolInformation, DocumentSymbol>(symbolOf(uri, it)) },
         )
@@ -438,11 +438,11 @@ public class XmlLanguageServer(
     override fun foldingRange(params: FoldingRangeRequestParams): CompletableFuture<List<FoldingRange>> {
         guardRequest()
         val uri = params.textDocument.uri
-        val ranges = session?.plagesPliables(uri) ?: emptyList()
+        val ranges = session?.rangesPliables(uri) ?: emptyList()
         return CompletableFuture.completedFuture(
             ranges.map { foldable ->
-                val start = positionOf(uri, foldable.debut)
-                val end = positionOf(uri, foldable.fin)
+                val start = positionOf(uri, foldable.start)
+                val end = positionOf(uri, foldable.end)
                 FoldingRange(start.line, end.line)
             },
         )
@@ -452,7 +452,7 @@ public class XmlLanguageServer(
         guardRequest()
         val uri = params.textDocument.uri
         val edits = session?.formatter(uri, params.options.tabSize) ?: emptyList()
-        return CompletableFuture.completedFuture(edits.map { editOf(uri, it.debut, it.fin, it.texte) })
+        return CompletableFuture.completedFuture(edits.map { editOf(uri, it.start, it.end, it.text) })
     }
 
     override fun rangeFormatting(params: org.eclipse.lsp4j.DocumentRangeFormattingParams): CompletableFuture<List<TextEdit>> {
@@ -461,7 +461,7 @@ public class XmlLanguageServer(
         val start = offsetOf(uri, params.range.start)
         val end = offsetOf(uri, params.range.end)
         val edits = session?.formatter(uri, start, end, params.options.tabSize) ?: emptyList()
-        return CompletableFuture.completedFuture(edits.map { editOf(uri, it.debut, it.fin, it.texte) })
+        return CompletableFuture.completedFuture(edits.map { editOf(uri, it.start, it.end, it.text) })
     }
 
     override fun selectionRange(params: SelectionRangeParams): CompletableFuture<List<SelectionRange>> {
@@ -472,9 +472,9 @@ public class XmlLanguageServer(
             chains.map { chain ->
                 // Le plus PROFOND d'abord : chaque maillon englobe le suivant.
                 var parent: SelectionRange? = null
-                for (link in chain.plages.asReversed()) {
+                for (link in chain.ranges.asReversed()) {
                     val selection = SelectionRange()
-                    selection.range = rangeOf(uri, link.debut, link.fin)
+                    selection.range = rangeOf(uri, link.start, link.end)
                     parent?.let { selection.parent = it }
                     parent = selection
                 }
@@ -486,13 +486,13 @@ public class XmlLanguageServer(
     override fun linkedEditingRange(params: org.eclipse.lsp4j.LinkedEditingRangeParams): CompletableFuture<org.eclipse.lsp4j.LinkedEditingRanges> {
         guardRequest()
         val uri = params.textDocument.uri
-        val linked = session?.plagesLiees(uri, offsetOf(uri, params.position))
+        val linked = session?.rangesLiees(uri, offsetOf(uri, params.position))
             ?: return CompletableFuture.completedFuture(null)
         return CompletableFuture.completedFuture(
             org.eclipse.lsp4j.LinkedEditingRanges(
                 listOf(
-                    rangeOf(uri, linked.ouvrante.debut, linked.ouvrante.fin),
-                    rangeOf(uri, linked.fermante.debut, linked.fermante.fin),
+                    rangeOf(uri, linked.opening.start, linked.opening.end),
+                    rangeOf(uri, linked.closing.start, linked.closing.end),
                 ),
             ),
         )
@@ -505,11 +505,11 @@ public class XmlLanguageServer(
     override fun prepareRename(params: PrepareRenameParams): CompletableFuture<Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior>> {
         guardRequest()
         val uri = params.textDocument.uri
-        val renamable = session?.plageRenommable(uri, offsetOf(uri, params.position))
+        val renamable = session?.rangeRenamable(uri, offsetOf(uri, params.position))
             ?: return CompletableFuture.completedFuture(null)
         return CompletableFuture.completedFuture(
             Either3.forSecond(
-                PrepareRenameResult(rangeOf(uri, renamable.plage.debut, renamable.plage.fin), renamable.placeholder),
+                PrepareRenameResult(rangeOf(uri, renamable.range.start, renamable.range.end), renamable.placeholder),
             ),
         )
     }
@@ -517,12 +517,12 @@ public class XmlLanguageServer(
     override fun rename(params: RenameParams): CompletableFuture<WorkspaceEdit> {
         guardRequest()
         val uri = params.textDocument.uri
-        val places = session?.renommage(uri, offsetOf(uri, params.position)) ?: emptyList()
+        val places = session?.rename(uri, offsetOf(uri, params.position)) ?: emptyList()
         val changes = mutableMapOf<String, List<TextEdit>>()
         for (place in places) {
             changes.merge(
                 place.uri,
-                listOf(editOf(place.uri, place.debut, place.fin, params.newName)),
+                listOf(editOf(place.uri, place.start, place.end, params.newName)),
                 List<TextEdit>::plus,
             )
         }
@@ -540,7 +540,7 @@ public class XmlLanguageServer(
             .ifEmpty { listOfNotNull(params.range?.start) }
         val actions = mutableListOf<Either<Command, CodeAction>>()
         for (anchor in anchors) {
-            val fixes = session?.correctifs(uri, offsetOf(uri, anchor)) ?: continue
+            val fixes = session?.quickfixes(uri, offsetOf(uri, anchor)) ?: continue
             for (fix in fixes) {
                 actions.add(Either.forRight(codeActionOf(uri, fix)))
             }
@@ -559,7 +559,7 @@ public class XmlLanguageServer(
         return CompletableFuture.completedFuture(
             colors.map { color ->
                 ColorInformation(
-                    rangeOf(uri, color.debut, color.fin),
+                    rangeOf(uri, color.start, color.end),
                     Color(color.rouge, color.vert, color.bleu, color.alpha),
                 )
             },
@@ -571,7 +571,7 @@ public class XmlLanguageServer(
         val uri = params.textDocument.uri
         val start = offsetOf(uri, params.range.start)
         val end = offsetOf(uri, params.range.end)
-        val channels = jo.lspxml.api.CanauxCouleurXml(
+        val channels = jo.lspxml.api.ChannelsCouleurXml(
             params.color.red,
             params.color.green,
             params.color.blue,
@@ -581,8 +581,8 @@ public class XmlLanguageServer(
         return CompletableFuture.completedFuture(
             presentations.map { presentation ->
                 ColorPresentation().apply {
-                    label = presentation.libelle
-                    textEdit = editOf(uri, presentation.debut, presentation.fin, presentation.libelle)
+                    label = presentation.label
+                    textEdit = editOf(uri, presentation.start, presentation.end, presentation.label)
                 }
             },
         )
@@ -625,8 +625,8 @@ public class XmlLanguageServer(
      * disque (cache, invalidé par didChangeWatchedFiles) ; illisible, la
      * plage dégénère honnêtement en (0,0)–(0,0) plutôt qu'un faux offset.
      */
-    private fun locationOf(place: EmplacementXml): Location =
-        Location(place.uri, rangeInFile(place.uri, place.debut, place.fin))
+    private fun locationOf(place: LocationXml): Location =
+        Location(place.uri, rangeInFile(place.uri, place.start, place.end))
 
     /** La plage LSP dans un fichier QUELCONQUE (ouvert ou lu au disque). */
     private fun rangeInFile(uri: String, start: Int, end: Int): Range {
@@ -653,54 +653,54 @@ public class XmlLanguageServer(
     private fun diagnosticOf(uri: String, diagnostic: DiagnosticXml): Diagnostic {
         val result = Diagnostic()
         result.code = Either.forLeft<String, Int>(diagnostic.code)
-        result.severity = when (diagnostic.severite) {
-            SeveriteXml.ERREUR -> DiagnosticSeverity.Error
-            SeveriteXml.AVERTISSEMENT -> DiagnosticSeverity.Warning
+        result.severity = when (diagnostic.severity) {
+            SeverityXml.ERROR -> DiagnosticSeverity.Error
+            SeverityXml.WARNING -> DiagnosticSeverity.Warning
         }
         result.message = diagnostic.message
-        result.range = rangeOf(uri, diagnostic.debut, diagnostic.fin)
+        result.range = rangeOf(uri, diagnostic.start, diagnostic.end)
         return result
     }
 
     /** Le symbole de document LSP (hiérarchique, récursif). */
-    private fun symbolOf(uri: String, symbol: SymboleDocumentXml): DocumentSymbol = DocumentSymbol().apply {
-        name = symbol.nom
+    private fun symbolOf(uri: String, symbol: SymbolDocumentXml): DocumentSymbol = DocumentSymbol().apply {
+        name = symbol.name
         symbol.detail?.let { detail = it }
-        kind = symbolKindOf(symbol.genre)
-        range = rangeOf(uri, symbol.debutPlage, symbol.finPlage)
-        selectionRange = rangeOf(uri, symbol.debutSelection, symbol.finSelection)
-        children = symbol.enfants.map { symbolOf(uri, it) }
+        kind = symbolKindOf(symbol.kind)
+        range = rangeOf(uri, symbol.startRange, symbol.endRange)
+        selectionRange = rangeOf(uri, symbol.startSelection, symbol.endSelection)
+        children = symbol.children.map { symbolOf(uri, it) }
     }
 
     /** Le kind LSP d'un genre de symbole moteur (couverture complète de l'énumération). */
-    private fun symbolKindOf(kind: GenreSymboleXml): SymbolKind = when (kind) {
-        GenreSymboleXml.RACINE -> SymbolKind.File
-        GenreSymboleXml.VUE -> SymbolKind.Class
-        GenreSymboleXml.CONTENEUR -> SymbolKind.Class
-        GenreSymboleXml.INCLUSION -> SymbolKind.Module
-        GenreSymboleXml.ENTREE_VALEURS -> SymbolKind.Variable
-        GenreSymboleXml.STYLE -> SymbolKind.Interface
-        GenreSymboleXml.ITEM -> SymbolKind.Field
-        GenreSymboleXml.AUTRE -> SymbolKind.Field
+    private fun symbolKindOf(kind: KindSymbolXml): SymbolKind = when (kind) {
+        KindSymbolXml.ROOT -> SymbolKind.File
+        KindSymbolXml.VIEW -> SymbolKind.Class
+        KindSymbolXml.CONTAINER -> SymbolKind.Class
+        KindSymbolXml.INCLUSION -> SymbolKind.Module
+        KindSymbolXml.ENTRY_VALUES -> SymbolKind.Variable
+        KindSymbolXml.STYLE -> SymbolKind.Interface
+        KindSymbolXml.ITEM -> SymbolKind.Field
+        KindSymbolXml.OTHER -> SymbolKind.Field
     }
 
     /** Le kind LSP d'un genre de complétion moteur (couverture complète). */
-    private fun completionKindOf(kind: GenreCompletionXml): CompletionItemKind = when (kind) {
-        GenreCompletionXml.BALISE -> CompletionItemKind.Class
-        GenreCompletionXml.ATTRIBUT -> CompletionItemKind.Property
-        GenreCompletionXml.VALEUR_ENUM -> CompletionItemKind.EnumMember
-        GenreCompletionXml.VALEUR_FANION -> CompletionItemKind.EnumMember
-        GenreCompletionXml.REFERENCE -> CompletionItemKind.Reference
-        GenreCompletionXml.ENTREE_VALEURS -> CompletionItemKind.Variable
-        GenreCompletionXml.STYLE -> CompletionItemKind.Class
+    private fun completionKindOf(kind: KindCompletionXml): CompletionItemKind = when (kind) {
+        KindCompletionXml.BALISE -> CompletionItemKind.Class
+        KindCompletionXml.ATTRIBUTE -> CompletionItemKind.Property
+        KindCompletionXml.VALUE_ENUM -> CompletionItemKind.EnumMember
+        KindCompletionXml.VALUE_FANION -> CompletionItemKind.EnumMember
+        KindCompletionXml.REFERENCE -> CompletionItemKind.Reference
+        KindCompletionXml.ENTRY_VALUES -> CompletionItemKind.Variable
+        KindCompletionXml.STYLE -> CompletionItemKind.Class
     }
 
     /** L'action de code LSP d'un correctif moteur (éditions DANS le fichier courant). */
-    private fun codeActionOf(uri: String, fix: CorrectifXml): CodeAction {
+    private fun codeActionOf(uri: String, fix: QuickfixXml): CodeAction {
         val edit = WorkspaceEdit()
-        edit.changes = mapOf(uri to fix.editions.map { editOf(uri, it.debut, it.fin, it.texte) })
+        edit.changes = mapOf(uri to fix.edits.map { editOf(uri, it.start, it.end, it.text) })
         return CodeAction().apply {
-            title = fix.titre
+            title = fix.title
             kind = CodeActionKind.QuickFix
             this.edit = edit
         }

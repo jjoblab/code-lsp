@@ -150,15 +150,15 @@ class SessionLspReglagesTest {
     @Test
     fun `viderCache refuse pendant une indexation - dispatcher gele`() {
         val (root, fixture, jar) = fixtureDe("refus")
-        val executeur =
+        val executor =
             java.util.concurrent.Executors
                 .newSingleThreadExecutor()
         val lock = java.util.concurrent.CountDownLatch(1)
         // Le SEUL fil du dispatcher est OCCUPÉ à attendre le verrou : la
         // coroutine de construction lancée ensuite reste EN FILE — active,
         // jamais exécutée. Aucune course avec la vitesse de la machine.
-        executeur.submit { lock.await() }
-        val gele = executeur.asCoroutineDispatcher()
+        executor.submit { lock.await() }
+        val gele = executor.asCoroutineDispatcher()
         val session =
             SessionLsp(
                 rootProject = root.toFile(),
@@ -177,7 +177,7 @@ class SessionLspReglagesTest {
 
         lock.countDown()
         session.close()
-        executeur.shutdownNow()
+        executor.shutdownNow()
     }
 
     // ── Capacités par langage ───────────────────────────────────────────

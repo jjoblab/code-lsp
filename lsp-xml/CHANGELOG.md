@@ -6,6 +6,20 @@
 > reprise vivent dans l'historique de l'ancien dépôt (archivé et rendu
 > privé). Format : **Ajouté / Modifié / Corrigé**.
 
+## 2.0.0 — renommage anglais des identifiants (04/12/2026, lot L3 du plan docs/PLAN-RENOMMAGE-ANGLAIS.md)
+
+- **CHANGEMENT CASSANT — identifiants API en ANGLAIS** (règle
+  propriétaire : seuls commentaires/KDoc restent français) : pivots MoteurLangageXml→XmlLanguageEngine, MoteurXmlMaison→XmlEngineInHouse, SessionLangageXml→XmlLanguageSession ;
+  membres, paramètres, variables et tests renommés par dictionnaire ;
+  paquets renommés (plis→folds, protocole→protocol…, préfixe de paquet
+  STABLE) ; descripteur SPI ServiceLoader RENOMMÉ en conséquence.
+- **Intacts** : le VENDOR (grammaire + parseur généré — tiers épinglé,
+  jamais renommé), le comportement mesuré (suite du module verte),
+  corpus de tests, messages/diagnostics français.
+- Consommateurs in-repo (`lsp-host`) : carte exacte propagée ;
+  consommateurs EXTERNES : migration par la refonte (2.0.0).
+
+
 ## 04/12/2026 — étape « autonomie des serveurs » (branche refonte/autonomie-serveurs, version du dépôt 1.16.0)
 
 - **Ajouté** : le serveur est **autonome et complet** — couche protocole

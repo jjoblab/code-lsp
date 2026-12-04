@@ -7,10 +7,10 @@ import jo.codeide.lsp.model.ProjetLsp
 import jo.codeide.lsp.model.TypeModuleLsp
 import jo.lspxml.api.ClasspathXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.MoteurLangageXml
-import jo.lspxml.api.SessionLangageXml
-import jo.lspxml.api.SeveriteXml
-import jo.lspxml.api.VueNomsXml
+import jo.lspxml.api.XmlLanguageEngine
+import jo.lspxml.api.XmlLanguageSession
+import jo.lspxml.api.SeverityXml
+import jo.lspxml.api.ViewNamesXml
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -32,14 +32,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 class SessionLspXmlTest {
     /** Dossier temporaire des racines de projet (Jupiter). */
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     // ── Cycle de vie ───────────────────────────────────────────────────
 
     @Test
     fun `shutdown - la session moteur est refermee et decomptee`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("vie"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("vie"), engine)
         val server = facade.server()
         server.shutdown().join()
         assertEquals(1, engine.sessionsFermees)
@@ -51,7 +51,7 @@ class SessionLspXmlTest {
     @Test
     fun `close rattrape les connexions jamais arretees`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("rattrapage"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("rattrapage"), engine)
         facade.server()
         facade.server()
         facade.close()
@@ -63,14 +63,14 @@ class SessionLspXmlTest {
 
     @Test
     fun `serveur apres close - erreur explicite`() {
-        val facade = SessionLspXml(dossierTemp.resolve("apres-close"), MoteurFactice())
+        val facade = SessionLspXml(directoryTemp.resolve("apres-close"), MoteurFactice())
         facade.close()
         assertThrows(IllegalStateException::class.java) { facade.server() }
     }
 
     @Test
     fun `definition - extension xml routee et transport in-process`() {
-        val facade = SessionLspXml(dossierTemp.resolve("definitions"), MoteurFactice())
+        val facade = SessionLspXml(directoryTemp.resolve("definitions"), MoteurFactice())
         try {
             val definition = facade.definition()
             assertEquals("xml", definition.ext)
@@ -87,11 +87,11 @@ class SessionLspXmlTest {
     @Test
     fun `appliquerModele - pousse le classpath aux sessions vivantes ET futures`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("push"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("push"), engine)
         facade.server() // session vivante, non refermée
-        val root = dossierTemp.resolve("src").apply { mkdirs() }
-        val view = VueNomsFactice()
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, listOf(moduleSimple(root)), "projet"), view)
+        val root = directoryTemp.resolve("src").apply { mkdirs() }
+        val view = ViewNamesFake()
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, listOf(moduleSimple(root)), "projet"), view)
         // Session VIVANTE nourrie.
         val classpath =
             engine.sessions
@@ -99,8 +99,8 @@ class SessionLspXmlTest {
                 .classpathsRecus
                 .single()
         assertEquals(listOf(root), classpath.rootsSources)
-        assertEquals(view, classpath.vueNoms)
-        assertNull(classpath.dossierPlateforme)
+        assertEquals(view, classpath.viewNames)
+        assertNull(classpath.directoryPlateforme)
         // Session FUTURE née nourrie.
         facade.server()
         assertEquals(2, engine.sessions.size)
@@ -111,18 +111,18 @@ class SessionLspXmlTest {
     @Test
     fun `appliquerModele - plateforme = PARENT du androidJar du module actif`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("plateforme"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("plateforme"), engine)
         facade.server()
-        val plateforme = dossierTemp.resolve("platforms/android-37.2")
+        val plateforme = directoryTemp.resolve("platforms/android-37.2")
         val androidJar =
             plateforme.resolve("android.jar").apply {
                 plateforme.mkdirs()
                 writeBytes(byteArrayOf(1))
             }
-        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        val root = directoryTemp.resolve("src").apply { mkdirs() }
         facade.appliquerModele(
             ProjetLsp(
-                dossierTemp.path,
+                directoryTemp.path,
                 listOf(module(emptyList(), androidJar.path, ignore = false, root = root)),
                 "projet",
             ),
@@ -134,7 +134,7 @@ class SessionLspXmlTest {
                 .single()
                 .classpathsRecus
                 .single()
-                .dossierPlateforme,
+                .directoryPlateforme,
         )
         facade.close()
     }
@@ -142,14 +142,14 @@ class SessionLspXmlTest {
     @Test
     fun `appliquerModele - module ignore ecarte, plateforme absente filtree`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("filtres"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("filtres"), engine)
         facade.server()
-        val androidJarAbsent = dossierTemp.resolve("ou/android.jar")
-        val racineApp = dossierTemp.resolve("app").apply { mkdirs() }
-        val racineIgnoree = dossierTemp.resolve("brouillard").apply { mkdirs() }
+        val androidJarAbsent = directoryTemp.resolve("ou/android.jar")
+        val racineApp = directoryTemp.resolve("app").apply { mkdirs() }
+        val racineIgnoree = directoryTemp.resolve("brouillard").apply { mkdirs() }
         facade.appliquerModele(
             ProjetLsp(
-                dossierTemp.path,
+                directoryTemp.path,
                 listOf(
                     module(emptyList(), androidJarAbsent.path, ignore = false, root = racineApp),
                     module(emptyList(), null, ignore = true, root = racineIgnoree),
@@ -163,7 +163,7 @@ class SessionLspXmlTest {
                 .single()
                 .classpathsRecus
                 .single()
-        assertNull(classpath.dossierPlateforme, "android.jar inexistant : sans plateforme")
+        assertNull(classpath.directoryPlateforme, "android.jar inexistant : sans plateforme")
         assertEquals(listOf(racineApp), classpath.rootsSources, "le module ignoré ne contribue pas")
         facade.close()
     }
@@ -171,12 +171,12 @@ class SessionLspXmlTest {
     @Test
     fun `poussee et fermeture defaillantes - la facade absorbe (journal honnete)`() {
         val engine = MoteurFautif()
-        val facade = SessionLspXml(dossierTemp.resolve("fautif"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("fautif"), engine)
         facade.server()
-        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        val root = directoryTemp.resolve("src").apply { mkdirs() }
         // La poussée lève : la façade journalise et POURSUIT (jamais
         // d'exception vers l'appelant, le régime dégradé est contractuel).
-        facade.appliquerModele(ProjetLsp(dossierTemp.path, listOf(moduleSimple(root)), "projet"), null)
+        facade.appliquerModele(ProjetLsp(directoryTemp.path, listOf(moduleSimple(root)), "projet"), null)
         assertEquals(1, engine.sessionsCrees)
         // La fermeture de session lève aussi : absorbée de la même façon.
         facade.close()
@@ -186,23 +186,23 @@ class SessionLspXmlTest {
     @Test
     fun `appliquerModele - les AAR des dependances alimentent racinesAar (P3)`() {
         val engine = MoteurFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("aars"), engine)
+        val facade = SessionLspXml(directoryTemp.resolve("aars"), engine)
         facade.server()
-        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        val root = directoryTemp.resolve("src").apply { mkdirs() }
         val aar =
-            dossierTemp.resolve("libs/material-1.12.0.aar").apply {
+            directoryTemp.resolve("libs/material-1.12.0.aar").apply {
                 parentFile?.mkdirs()
                 writeBytes(byteArrayOf(1))
             }
-        val aarAbsent = dossierTemp.resolve("cache/absent.aar")
+        val aarAbsent = directoryTemp.resolve("cache/absent.aar")
         val moduleAar =
             module(
                 entries =
                     listOf(
                         entry(aar.path, aar = aar.path),
-                        entry(dossierTemp.resolve("cache/jar1.jar").path, aar = aar.path), // doublon
-                        entry(dossierTemp.resolve("cache/jar2.jar").path, aar = aarAbsent.path), // disparu
-                        entry(dossierTemp.resolve("cache/jar3.jar").path, aar = null), // pas d'AAR
+                        entry(directoryTemp.resolve("cache/jar1.jar").path, aar = aar.path), // doublon
+                        entry(directoryTemp.resolve("cache/jar2.jar").path, aar = aarAbsent.path), // disparu
+                        entry(directoryTemp.resolve("cache/jar3.jar").path, aar = null), // pas d'AAR
                     ),
                 androidJar = null,
                 ignore = false,
@@ -210,13 +210,13 @@ class SessionLspXmlTest {
             )
         val moduleIgnoreAussi =
             module(
-                entries = listOf(entry(dossierTemp.resolve("cache/jar4.jar").path, aar = aar.path)),
+                entries = listOf(entry(directoryTemp.resolve("cache/jar4.jar").path, aar = aar.path)),
                 androidJar = null,
                 ignore = true,
                 root = root,
             )
         facade.appliquerModele(
-            ProjetLsp(dossierTemp.path, listOf(moduleAar, moduleIgnoreAussi), "projet"),
+            ProjetLsp(directoryTemp.path, listOf(moduleAar, moduleIgnoreAussi), "projet"),
             null,
         )
         val classpath =
@@ -226,7 +226,7 @@ class SessionLspXmlTest {
                 .single()
         assertEquals(
             listOf(aar),
-            classpath.racinesAar,
+            classpath.rootsAar,
             "AAR existant unique — doublons, disparus et modules ignorés exclus",
         )
         facade.close()
@@ -276,16 +276,16 @@ class SessionLspXmlTest {
             androidJar = androidJar,
             ignore = ignore,
             raisonIgnore = if (ignore) "variante non résolue" else null,
-            avertissements = emptyList(),
+            warnings = emptyList(),
             fingerprint = "module-${root.name}",
         )
 
     /** Moteur FACTICE (cycle de vie isolé) : sessions comptées. */
-    private class MoteurFactice : MoteurLangageXml {
+    private class MoteurFactice : XmlLanguageEngine {
         public val sessions: CopyOnWriteArrayList<SessionFactice> = CopyOnWriteArrayList()
 
         public val sessionsFermees: Int
-            get() = sessions.count { it.fermee }
+            get() = sessions.count { it.closed }
 
         override val identifiant: String = "moteur-factice"
 
@@ -293,15 +293,15 @@ class SessionLspXmlTest {
 
         override val versionMinimaleApp: String = "0.0.0"
 
-        override fun analyserSource(text: CharSequence): jo.lspxml.parse.DocumentXml =
+        override fun analyzeSource(text: CharSequence): jo.lspxml.parse.DocumentXml =
             jo.lspxml.parse.DocumentXml(null, emptyList(), emptyList(), emptyList(), text.length)
 
-        override fun creerSession(): SessionLangageXml = SessionFactice().also { sessions.add(it) }
+        override fun createSession(): XmlLanguageSession = SessionFactice().also { sessions.add(it) }
     }
 
     /** Session factice : journalise, ne lève jamais. */
-    private class SessionFactice : SessionLangageXml {
-        public var fermee: Boolean = false
+    private class SessionFactice : XmlLanguageSession {
+        public var closed: Boolean = false
 
         /** Classpaths reçus via definirClasspath (tests de poussée XE1). */
         public val classpathsRecus: CopyOnWriteArrayList<ClasspathXml> = CopyOnWriteArrayList()
@@ -330,7 +330,7 @@ class SessionLspXmlTest {
             listOf(
                 DiagnosticXml(
                     code = "xml.test",
-                    severity = SeveriteXml.ERROR,
+                    severity = SeverityXml.ERROR,
                     message = "factice",
                     start = 0,
                     end = 1,
@@ -342,7 +342,7 @@ class SessionLspXmlTest {
         }
 
         override fun close() {
-            fermee = true
+            closed = true
         }
     }
 
@@ -351,7 +351,7 @@ class SessionLspXmlTest {
      * la fermeture — la façade doit absorber les deux (journal honnête,
      * jamais d'exception vers l'appelant).
      */
-    private class MoteurFautif : MoteurLangageXml {
+    private class MoteurFautif : XmlLanguageEngine {
         public val sessions: CopyOnWriteArrayList<SessionFautive> = CopyOnWriteArrayList()
 
         public val sessionsCrees: Int
@@ -363,14 +363,14 @@ class SessionLspXmlTest {
 
         override val versionMinimaleApp: String = "0.0.0"
 
-        override fun analyserSource(text: CharSequence): jo.lspxml.parse.DocumentXml =
+        override fun analyzeSource(text: CharSequence): jo.lspxml.parse.DocumentXml =
             jo.lspxml.parse.DocumentXml(null, emptyList(), emptyList(), emptyList(), text.length)
 
-        override fun creerSession(): SessionLangageXml = SessionFautive().also { sessions.add(it) }
+        override fun createSession(): XmlLanguageSession = SessionFautive().also { sessions.add(it) }
     }
 
     /** Session qui lève sur definirClasspath et sur close. */
-    private class SessionFautive : SessionLangageXml {
+    private class SessionFautive : XmlLanguageSession {
         override val nombreDocuments: Int = 0
 
         override fun openDocument(
@@ -400,8 +400,8 @@ class SessionLspXmlTest {
     }
 
     /** Vue de noms factice (identité pour l'assertion de poussée). */
-    private class VueNomsFactice : VueNomsXml {
-        override fun nomsCommencantPar(
+    private class ViewNamesFake : ViewNamesXml {
+        override fun namesCommencantPer(
             prefix: String,
             limit: Int,
         ): List<String> = emptyList()

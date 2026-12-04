@@ -2,8 +2,8 @@ package jo.codeide.lsp.host
 
 import jo.codeide.lsp.java.CompilationEnvironment
 import jo.codeide.lsp.java.protocol.JavaLanguageServer
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
-import jo.lspxml.api.SessionLangageXml
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.lspxml.api.XmlLanguageSession
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.TextDocumentSyncKind
@@ -65,7 +65,7 @@ class CapacitesLspPariteTest {
 
     @Test
     fun `kotlin - table = capacites reelles du serveur`() {
-        val server = ServeurLangageKotlin()
+        val server = ServerLanguageKotlin()
         val capabilities = capaciteReelles(server)
         assertEquals(
             CapacitesAnnoncees.capabilities(LangageLsp.KOTLIN) - CapaciteLsp.DIAGNOSTICS,
@@ -77,7 +77,7 @@ class CapacitesLspPariteTest {
 
     @Test
     fun `xml - table = capacites reelles du serveur`() {
-        val server = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
+        val server = XmlLanguageServer(proxyPassif(XmlLanguageSession::class.java), "version-test")
         val capabilities = capaciteReelles(server)
         assertEquals(
             CapacitesAnnoncees.capabilities(LangageLsp.XML) - CapaciteLsp.DIAGNOSTICS,
@@ -105,7 +105,7 @@ class CapacitesLspPariteTest {
 
     @Test
     fun `kotlin - table COMPLETE des capacites annoncees (L0)`() {
-        val server = ServeurLangageKotlin()
+        val server = ServerLanguageKotlin()
         val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_KOTLIN,
@@ -119,7 +119,7 @@ class CapacitesLspPariteTest {
 
     @Test
     fun `xml - table COMPLETE des capacites annoncees (L0)`() {
-        val server = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
+        val server = XmlLanguageServer(proxyPassif(XmlLanguageSession::class.java), "version-test")
         val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_XML,

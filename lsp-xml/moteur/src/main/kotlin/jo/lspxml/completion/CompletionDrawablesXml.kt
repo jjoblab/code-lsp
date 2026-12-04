@@ -1,8 +1,8 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.PropositionCompletionXml
-import jo.lspxml.context.Contexte
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.ProposalCompletionXml
+import jo.lspxml.context.Context
 
 /**
  * Complétion du genre DRAWABLE (XE5, LSP_XML.md §4.3 — « drawables :
@@ -21,7 +21,7 @@ import jo.lspxml.context.Contexte
  */
 internal object CompletionDrawablesXml {
     /** Balises RACINES d'un drawable XML (nom → détail). */
-    private val BALISES_RACINES: Map<String, String> =
+    private val BALISES_ROOTS: Map<String, String> =
         mapOf(
             "shape" to "drawable de forme (corners, gradient, solid, stroke)",
             "selector" to "liste d'états (state_pressed…)",
@@ -45,7 +45,7 @@ internal object CompletionDrawablesXml {
         listOf("shape", "selector", "vector", "layer-list", "ripple", "inset")
 
     /** Enfants ADMISSIBLES selon le parent (null = racine du fichier). */
-    private val ENFANTS: Map<String, List<String>> =
+    private val CHILDREN: Map<String, List<String>> =
         mapOf(
             "shape" to listOf("corners", "gradient", "solid", "stroke", "padding", "size"),
             "vector" to listOf("group", "path", "clip-path"),
@@ -62,16 +62,16 @@ internal object CompletionDrawablesXml {
             "adaptive-icon" to listOf("background", "foreground", "monochrome"),
             // Enveloppes et calques : le drawable enfant vit
             // DIRECTEMENT (pas de <item> intermédiaire).
-            "inset" to BALISES_RACINES.keys.toList(),
-            "clip" to BALISES_RACINES.keys.toList(),
-            "scale" to BALISES_RACINES.keys.toList(),
-            "rotate" to BALISES_RACINES.keys.toList(),
-            "bitmap" to BALISES_RACINES.keys.toList(),
-            "item" to BALISES_RACINES.keys.toList(),
+            "inset" to BALISES_ROOTS.keys.toList(),
+            "clip" to BALISES_ROOTS.keys.toList(),
+            "scale" to BALISES_ROOTS.keys.toList(),
+            "rotate" to BALISES_ROOTS.keys.toList(),
+            "bitmap" to BALISES_ROOTS.keys.toList(),
+            "item" to BALISES_ROOTS.keys.toList(),
         )
 
     /** Détails des balises ENFANTS (absentes des racines). */
-    private val DETAILS_ENFANTS: Map<String, String> =
+    private val DETAILS_CHILDREN: Map<String, String> =
         mapOf(
             "corners" to "rayons des coins (shape)",
             "gradient" to "dégradé (startColor, endColor…)",
@@ -90,7 +90,7 @@ internal object CompletionDrawablesXml {
         )
 
     /** Attributs PAR BALISE (nom complet → détail court). */
-    private val ATTRIBUTS: Map<String, List<Pair<String, String>>> =
+    private val ATTRIBUTES: Map<String, List<Pair<String, String>>> =
         mapOf(
             "shape" to listOf(
                 "android:shape" to "forme : rectangle, oval, line, ring",
@@ -241,7 +241,7 @@ internal object CompletionDrawablesXml {
         )
 
     /** Attributs d'un `item` SELON son parent (états, calques, frames). */
-    private fun attributsItem(parent: String?): List<Pair<String, String>> =
+    private fun attributesItem(parent: String?): List<Pair<String, String>> =
         when (parent) {
             "selector" -> listOf(
                 "android:drawable" to "drawable de cet état",
@@ -287,7 +287,7 @@ internal object CompletionDrawablesXml {
      * de COULEUR — XP12 : le contributeur couleurs le réutilise, la
      * donnée ne vit qu'ici).
      */
-    internal fun attributsItemSelector(): List<Pair<String, String>> = attributsItem("selector")
+    internal fun attributesItemSelector(): List<Pair<String, String>> = attributesItem("selector")
 
     /** Énumérations des attributs CONNUS (nom local → valeurs). */
     private val ENUMERATIONS: Map<String, List<String>> =
@@ -316,36 +316,36 @@ internal object CompletionDrawablesXml {
      * Complétion du NOM DE BALISE — racines sans parent, ENFANTS du
      * parent connu (X4 : parent inconnu = silence).
      */
-    internal fun balises(contexte: Contexte.NomDeBalise): List<PropositionCompletionXml> {
-        val parent = contexte.parent
+    internal fun balises(context: Context.NameOfBalise): List<ProposalCompletionXml> {
+        val parent = context.parent
         val admissibles =
             when {
-                parent == null -> BALISES_RACINES.keys.toList()
+                parent == null -> BALISES_ROOTS.keys.toList()
 
-                ENFANTS.containsKey(parent.nom) -> ENFANTS.getValue(parent.nom)
+                CHILDREN.containsKey(parent.name) -> CHILDREN.getValue(parent.name)
 
                 else -> return emptyList()
             }
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in admissibles) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.BALISE,
-                        detail = BALISES_RACINES[nom] ?: DETAILS_ENFANTS[nom],
-                        texteTri =
-                            ClassementXml.cleTri(
-                                BALISES_FREQUENTES.indexOf(nom).takeIf { it >= 0 }
-                                    ?: ClassementXml.rangBalise(nom),
-                                nom,
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in admissibles) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.BALISE,
+                        detail = BALISES_ROOTS[name] ?: DETAILS_CHILDREN[name],
+                        textTri =
+                            RankingXml.keyTri(
+                                BALISES_FREQUENTES.indexOf(name).takeIf { it >= 0 }
+                                    ?: RankingXml.rankBalise(name),
+                                name,
                             ),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -357,32 +357,32 @@ internal object CompletionDrawablesXml {
      * inconnu) — chacun porte sa décision de silence X4.
      */
     @Suppress("ReturnCount")
-    internal fun attributs(contexte: Contexte.NomAttribut): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        if (CompletionXml.frappeDeDeclarationXmlns(prefixe)) {
-            return CompletionXml.attributsXmlns(prefixe)
+    internal fun attributes(context: Context.NameAttribute): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        if (CompletionXml.frappeOfDeclarationXmlns(prefix)) {
+            return CompletionXml.attributesXmlns(prefix)
         }
-        val element = contexte.element ?: return emptyList()
-        val candidats =
-            if (element.nom == "item" && element.parent != null) {
-                attributsItem(element.parent!!.nom)
+        val element = context.element ?: return emptyList()
+        val candidates =
+            if (element.name == "item" && element.parent != null) {
+                attributesItem(element.parent!!.name)
             } else {
-                ATTRIBUTS[element.nom] ?: return emptyList()
+                ATTRIBUTES[element.name] ?: return emptyList()
             }
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for ((nom, detail) in candidats) {
-            if (CompletionXml.correspondancePrefixe(prefixe, nom)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.ATTRIBUT,
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for ((name, detail) in candidates) {
+            if (CompletionXml.mappingPrefix(prefix, name)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.ATTRIBUTE,
                         detail = detail,
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangAttribut(nom), nom),
+                        textTri = RankingXml.keyTri(RankingXml.rankAttribute(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -390,17 +390,17 @@ internal object CompletionDrawablesXml {
      * contributeur VALUES général apporte les références `@…` et les
      * énumérations du catalogue : la SESSION fusionne et dédoublonne).
      */
-    internal fun valeurs(contexte: Contexte.Valeur): List<PropositionCompletionXml> {
-        val valeurs = ENUMERATIONS[contexte.attribut.substringAfter(':')] ?: return emptyList()
-        val prefixe = contexte.prefixeTape
-        return valeurs
-            .filter { prefixe.isEmpty() || it.startsWith(prefixe) }
-            .map { nom ->
-                PropositionCompletionXml(
-                    libelle = nom,
-                    genre = GenreCompletionXml.VALEUR_ENUM,
+    internal fun values(context: Context.Value): List<ProposalCompletionXml> {
+        val values = ENUMERATIONS[context.attribute.substringAfter(':')] ?: return emptyList()
+        val prefix = context.prefixTape
+        return values
+            .filter { prefix.isEmpty() || it.startsWith(prefix) }
+            .map { name ->
+                ProposalCompletionXml(
+                    label = name,
+                    kind = KindCompletionXml.VALUE_ENUM,
                     detail = "enum",
-                    texteTri = ClassementXml.cleTri(ClassementXml.RANG_VALEUR, nom),
+                    textTri = RankingXml.keyTri(RankingXml.RANK_VALUE, name),
                 )
             }
     }

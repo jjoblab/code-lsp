@@ -4,7 +4,7 @@ import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SondesIndexPack
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -101,7 +101,7 @@ class ExperienceU4GradleE2ETest {
 
     /** Client espion minimal (même contrat que les suites précédentes). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -109,7 +109,7 @@ class ExperienceU4GradleE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -200,7 +200,7 @@ class ExperienceU4GradleE2ETest {
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.connect(espion)
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
@@ -222,7 +222,7 @@ class ExperienceU4GradleE2ETest {
         val diagnosticsParScript = linkedMapOf<File, List<org.eclipse.lsp4j.Diagnostic>>()
         for (file in files) {
             val uri = file.toURI().toString()
-            val derniers = espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            val derniers = espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
             diagnosticsParScript[file] = derniers
             System.out.println("--- ${file.relativeTo(project).path} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
@@ -418,7 +418,7 @@ class ExperienceU4GradleE2ETest {
 
     /** Sonde de complétion à [position] — rend la liste d'items offerts. */
     private fun sonderCompletion(
-        server: ServeurLangageKotlin,
+        server: ServerLanguageKotlin,
         file: File,
         position: Position,
         label: String,

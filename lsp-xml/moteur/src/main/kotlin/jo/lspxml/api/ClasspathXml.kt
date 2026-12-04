@@ -45,10 +45,10 @@ import java.io.File
  *           (projet + framework seuls, le régime historique).
  */
 public data class ClasspathXml(
-    public val dossierPlateforme: File?,
-    public val racinesSources: List<File>,
-    public val vueNoms: VueNomsXml?,
-    public val racinesAar: List<File> = emptyList(),
+    public val directoryPlateforme: File?,
+    public val rootsSources: List<File>,
+    public val viewNames: ViewNamesXml?,
+    public val rootsAar: List<File> = emptyList(),
 )
 
 /**
@@ -58,11 +58,11 @@ public data class ClasspathXml(
  * minimal de `VueClasspathKotlin` réduit à la question qui fonde la
  * couture X4 : « une classe portant ce nom simple existe-t-elle ? »).
  */
-public interface VueNomsXml {
+public interface ViewNamesXml {
     /**
      * FQCN des classes dont le nom simple commence par [prefixe]
      * (limite bornée, ordre de l'index) ; liste VIDE sans candidat ou
      * index non prêt — JAMAIS d'exception vers le moteur (D3).
      */
-    public fun nomsCommencantPar(prefixe: String, limite: Int): List<String>
+    public fun namesCommencantPer(prefix: String, limit: Int): List<String>
 }

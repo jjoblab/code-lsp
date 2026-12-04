@@ -119,6 +119,19 @@ cette conversation en fait foi) :
 
 ## 7. Journal du chantier
 
+- **04/12/2026 (lots L2 + L3 du plan de renommage)** — lsp-kotlin (323
+  fichiers : pivots KotlinLanguageEngineService/ KotlinLanguageEngineCore/
+  KotlinLanguageSession, paquets plis→folds et protocole→protocol, bancs
+  banc→bench + mainClass .kts alignés, VENDOR intact) et lsp-xml (106
+  fichiers : XmlLanguageEngine/ XmlEngineInHouse/ XmlLanguageSession, SPI
+  renommés, paquets plis→folds et symboles→symbols, paquet source
+  resources couvert). Corrections d'outil : backticks Kotlin bornés à la
+  ligne (un backtick de KDoc n'engloutit plus la suite), filtre corpus
+  affiné (paquet source resources ≠ ressources de données), mots manquants
+  (noyau, parite, qualite, appareil, grammaire, typage…). Suites
+  677/677 kotlin, xml, java, socle — toutes vertes ; dists 2.0.0 fumées
+  vertes ; digeste re-signée.
+
 - **04/12/2026 (lot L1 du plan de renommage)** — lsp-java intégralement
   renommé en anglais (482 fichiers, 15 paquets, pivots API verrouillés,
   version 2.0.0 — changement cassant assumé par la refonte) via l'outil

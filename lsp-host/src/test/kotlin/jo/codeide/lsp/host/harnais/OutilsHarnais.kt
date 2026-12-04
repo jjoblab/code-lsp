@@ -62,10 +62,10 @@ public object OutilsHarnais {
         run {
             var directory = File(System.getProperty("user.dir").orEmpty())
             repeat(8) {
-                val proprietes = File(directory, "local.properties")
-                if (proprietes.isFile) {
+                val properties = File(directory, "local.properties")
+                if (properties.isFile) {
                     val sdk =
-                        proprietes
+                        properties
                             .readLines()
                             .firstOrNull { it.startsWith("sdk.dir=") }
                             ?.substringAfter("=")
@@ -541,7 +541,7 @@ public object OutilsHarnais {
     }
 
     /** Décalage d'une position LSP (UTF-16) — miroir de test, tolérant aux excursions. */
-    public fun decalageDe(
+    public fun offsetOf(
         text: String,
         position: Position,
     ): Int {
@@ -571,8 +571,8 @@ public object OutilsHarnais {
             edits
                 .map { edit ->
                     Edit(
-                        decalageDe(text, edit.range.start),
-                        decalageDe(text, edit.range.end),
+                        offsetOf(text, edit.range.start),
+                        offsetOf(text, edit.range.end),
                         edit.newText,
                     )
                 }.sortedByDescending { it.start }
@@ -588,8 +588,8 @@ public object OutilsHarnais {
         text: String,
         range: Range,
     ): IntRange {
-        val start = decalageDe(text, range.start)
-        val end = decalageDe(text, range.end)
+        val start = offsetOf(text, range.start)
+        val end = offsetOf(text, range.end)
         return positionOf(text, start).line..positionOf(text, end.let { if (it > start) it - 1 else it }).line
     }
 

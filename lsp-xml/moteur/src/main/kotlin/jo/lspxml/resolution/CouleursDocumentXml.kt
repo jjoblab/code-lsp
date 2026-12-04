@@ -4,7 +4,7 @@ import jo.lspxml.api.CouleurDocumentXml
 import jo.lspxml.api.PresentationCouleurXml
 import jo.lspxml.parse.DocumentXml
 import jo.lspxml.parse.XmlElement
-import jo.lspxml.resources.IndexRessources
+import jo.lspxml.resources.IndexResources
 import java.io.File
 
 /**
@@ -39,18 +39,18 @@ internal object CouleursDocumentXml {
      */
     internal fun couleurs(
         document: DocumentXml,
-        index: IndexRessources,
+        index: IndexResources,
     ): List<CouleurDocumentXml> {
-        val resultats = mutableListOf<CouleurDocumentXml>()
-        for (element in elementsDe(document)) {
-            for (attribut in element.attributs) {
-                val valeur = attribut.valeur ?: continue
-                val plage = attribut.plageValeur ?: continue
-                couleurLitterale(valeur, plage)?.let { resultats.add(it) }
-                resultats.addAll(couleursReference(valeur, plage, index))
+        val results = mutableListOf<CouleurDocumentXml>()
+        for (element in elementsOf(document)) {
+            for (attribute in element.attributes) {
+                val value = attribute.value ?: continue
+                val range = attribute.rangeValue ?: continue
+                couleurLitterale(value, range)?.let { results.add(it) }
+                results.addAll(couleursReference(value, range, index))
             }
         }
-        return resultats.sortedBy { couleur -> couleur.debut }
+        return results.sortedBy { couleur -> couleur.start }
     }
 
     /**
@@ -61,23 +61,23 @@ internal object CouleursDocumentXml {
     internal fun presentation(
         couleur: CouleurDocumentXml,
     ): PresentationCouleurXml {
-        val libelle = libelleDe(couleur)
+        val label = labelOf(couleur)
         return PresentationCouleurXml(
-            debut = couleur.debut,
-            fin = couleur.fin,
-            libelle = libelle,
+            start = couleur.start,
+            end = couleur.end,
+            label = label,
         )
     }
 
     /** Libellé canonique `#RRGGBB` (opaque) ou `#AARRGGBB`. */
-    private fun libelleDe(couleur: CouleurDocumentXml): String {
-        fun octet(valeur: Double): String =
-            Math.round(valeur * 255.0).toInt().toString(16).padStart(2, '0')
-        val rvb = octet(couleur.rouge) + octet(couleur.vert) + octet(couleur.bleu)
+    private fun labelOf(couleur: CouleurDocumentXml): String {
+        fun byte(value: Double): String =
+            Math.round(value * 255.0).toInt().toString(16).padStart(2, '0')
+        val rvb = byte(couleur.rouge) + byte(couleur.vert) + byte(couleur.bleu)
         return if (couleur.alpha >= 1.0) {
             "#$rvb"
         } else {
-            "#" + octet(couleur.alpha) + rvb
+            "#" + byte(couleur.alpha) + rvb
         }
     }
 
@@ -92,63 +92,63 @@ internal object CouleursDocumentXml {
      */
     @Suppress("ReturnCount")
     private fun couleurLitterale(
-        valeur: String,
-        plage: jo.lspxml.parse.Plage,
+        value: String,
+        range: jo.lspxml.parse.TextRange,
     ): CouleurDocumentXml? {
-        if (!valeur.startsWith("#")) return null
-        val hex = valeur.substring(1)
+        if (!value.startsWith("#")) return null
+        val hex = value.substring(1)
         if (!hex.matches(FORME_HEXA)) {
             return null
         }
         return when (hex.length) {
             3 -> CouleurDocumentXml(
-                debut = plage.debut + 1,
-                fin = plage.fin,
-                rouge = canal(hex[0], hex[0]),
-                vert = canal(hex[1], hex[1]),
-                bleu = canal(hex[2], hex[2]),
+                start = range.start + 1,
+                end = range.end,
+                rouge = channel(hex[0], hex[0]),
+                vert = channel(hex[1], hex[1]),
+                bleu = channel(hex[2], hex[2]),
                 alpha = 1.0,
             )
-            4 -> couleurDeCanalSimple(plage, hex)
+            4 -> couleurOfChannelSimple(range, hex)
             6 -> CouleurDocumentXml(
-                debut = plage.debut + 1,
-                fin = plage.fin,
-                rouge = canal(hex[0], hex[1]),
-                vert = canal(hex[2], hex[3]),
-                bleu = canal(hex[4], hex[5]),
+                start = range.start + 1,
+                end = range.end,
+                rouge = channel(hex[0], hex[1]),
+                vert = channel(hex[2], hex[3]),
+                bleu = channel(hex[4], hex[5]),
                 alpha = 1.0,
             )
             8 -> CouleurDocumentXml(
-                debut = plage.debut + 1,
-                fin = plage.fin,
-                rouge = canal(hex[2], hex[3]),
-                vert = canal(hex[4], hex[5]),
-                bleu = canal(hex[6], hex[7]),
-                alpha = canal(hex[0], hex[1]),
+                start = range.start + 1,
+                end = range.end,
+                rouge = channel(hex[2], hex[3]),
+                vert = channel(hex[4], hex[5]),
+                bleu = channel(hex[6], hex[7]),
+                alpha = channel(hex[0], hex[1]),
             )
             else -> null
         }
     }
 
     /** `#ARGB` : quatre nibbles (canal simple). */
-    private fun couleurDeCanalSimple(
-        plage: jo.lspxml.parse.Plage,
+    private fun couleurOfChannelSimple(
+        range: jo.lspxml.parse.TextRange,
         hex: String,
     ): CouleurDocumentXml =
         CouleurDocumentXml(
-            debut = plage.debut + 1,
-            fin = plage.fin,
-            rouge = canal(hex[1], hex[1]),
-            vert = canal(hex[2], hex[2]),
-            bleu = canal(hex[3], hex[3]),
-            alpha = canal(hex[0], hex[0]),
+            start = range.start + 1,
+            end = range.end,
+            rouge = channel(hex[1], hex[1]),
+            vert = channel(hex[2], hex[2]),
+            bleu = channel(hex[3], hex[3]),
+            alpha = channel(hex[0], hex[0]),
         )
 
     /** Canal 0..1 d'une paire de nibbles hexadécimaux. */
-    private fun canal(
-        haut: Char,
-        bas: Char,
-    ): Double = ((Character.digit(haut, 16) * 16 + Character.digit(bas, 16)) / 255.0)
+    private fun channel(
+        high: Char,
+        low: Char,
+    ): Double = ((Character.digit(high, 16) * 16 + Character.digit(low, 16)) / 255.0)
 
     /**
      * Références `@color/nom` de la valeur — résolues par l'index
@@ -164,29 +164,29 @@ internal object CouleursDocumentXml {
      */
     @Suppress("ReturnCount", "SwallowedException")
     private fun couleursReference(
-        valeur: String,
-        plage: jo.lspxml.parse.Plage,
-        index: IndexRessources,
+        value: String,
+        range: jo.lspxml.parse.TextRange,
+        index: IndexResources,
     ): List<CouleurDocumentXml> {
-        if (!valeur.startsWith("@color/")) return emptyList()
-        val nom = valeur.removePrefix("@color/")
-        if (nom.isEmpty()) return emptyList()
-        val declarants = index.declarantsDe("color", nom)
-        for (declarant in declarants) {
-            if (declarant.plage == jo.lspxml.parse.Plage(0, 0)) continue
-            val texte =
+        if (!value.startsWith("@color/")) return emptyList()
+        val name = value.removePrefix("@color/")
+        if (name.isEmpty()) return emptyList()
+        val declarants = index.declarantsOf("color", name)
+        for (declaring in declarants) {
+            if (declaring.range == jo.lspxml.parse.TextRange(0, 0)) continue
+            val text =
                 try {
-                    declarant.fichier.readText()
+                    declaring.file.readText()
                 } catch (t: Throwable) {
                     continue // illisible : référence non résolue (D3)
                 }
             // La valeur du déclarant : l'élément <color name="nom">.
-            val couleur = parseurCouleurDe(texte, nom) ?: continue
-            val plageNom = valeur.length - nom.length + plage.debut
+            val couleur = parseurCouleurOf(text, name) ?: continue
+            val rangeName = value.length - name.length + range.start
             return listOf(
                 CouleurDocumentXml(
-                    debut = plageNom,
-                    fin = plageNom + nom.length,
+                    start = rangeName,
+                    end = rangeName + name.length,
                     rouge = couleur.substringBefore(',').toDouble() / 255.0,
                     vert = couleur.substringAfter(',').substringBefore(',').toDouble() / 255.0,
                     bleu = couleur.substringAfterLast(',').toDouble() / 255.0,
@@ -201,12 +201,12 @@ internal object CouleursDocumentXml {
      * Littéral hexadécimal du déclarant `<color name="[nom]">#…</color>`
      * — renvoie « r,g,b » en octets DÉCIMAUX ; `null` sans littéral.
      */
-    private fun parseurCouleurDe(
-        texte: String,
-        nom: String,
+    private fun parseurCouleurOf(
+        text: String,
+        name: String,
     ): String? {
-        val regex = Regex("<color\\s+name=\"$nom\"\\s*>\\s*(#[0-9a-fA-F]+)\\s*</color>")
-        val littéral = regex.find(texte)?.groupValues?.get(1) ?: return null
+        val regex = Regex("<color\\s+name=\"$name\"\\s*>\\s*(#[0-9a-fA-F]+)\\s*</color>")
+        val littéral = regex.find(text)?.groupValues?.get(1) ?: return null
         val hex = littéral.removePrefix("#")
         return when (hex.length) {
             6 ->
@@ -225,6 +225,6 @@ internal object CouleursDocumentXml {
     }
 
     /** Tous les éléments du document, en FLUX plat (miroir session). */
-    private fun elementsDe(document: DocumentXml): Sequence<XmlElement> =
-        document.racines.asSequence().flatMap { sequenceOf(it) + it.descendants().asSequence() }
+    private fun elementsOf(document: DocumentXml): Sequence<XmlElement> =
+        document.roots.asSequence().flatMap { sequenceOf(it) + it.descendants().asSequence() }
 }

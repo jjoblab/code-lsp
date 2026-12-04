@@ -2,7 +2,7 @@ package jo.lspxml.rules
 
 import jo.lspxml.api.CodesDiagnosticsXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SeverityXml
 import jo.lspxml.parse.DocumentXml
 import jo.lspxml.parse.XmlElement
 
@@ -17,20 +17,20 @@ internal object ReglesGeneriques {
      * par un même élément (XML interdit, aapt rejette) — marqueur sur
      * le nom du SECOND porteur (et suivants).
      */
-    internal fun regleAttributDuplique(
+    internal fun regleAttributeDuplicated(
         element: XmlElement,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
         val vus = mutableSetOf<String>()
-        for (attribut in element.attributs) {
-            if (!vus.add(attribut.nom)) {
+        for (attribute in element.attributes) {
+            if (!vus.add(attribute.name)) {
                 diagnostics.add(
                     DiagnosticXml(
-                        code = CodesDiagnosticsXml.ATTRIBUT_DUPLIQUE,
-                        severite = SeveriteXml.ERREUR,
-                        message = "attribut « ${attribut.nom} » déjà posé sur « ${element.nom} »",
-                        debut = attribut.plageNom.debut,
-                        fin = attribut.plageNom.fin,
+                        code = CodesDiagnosticsXml.ATTRIBUTE_DUPLICATED,
+                        severity = SeverityXml.ERROR,
+                        message = "attribut « ${attribute.name} » déjà posé sur « ${element.name} »",
+                        start = attribute.rangeName.start,
+                        end = attribute.rangeName.end,
                     ),
                 )
             }
@@ -43,32 +43,32 @@ internal object ReglesGeneriques {
      * ([jo.lspxml.parse.longueurEntiteLegale]), le registre exact
      * appartient à aapt.
      */
-    internal fun regleEntitesValeurs(
+    internal fun regleEntitiesValues(
         element: XmlElement,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        for (attribut in element.attributs) {
-            sonderValeurAttribut(attribut, diagnostics)
+        for (attribute in element.attributes) {
+            sonderValueAttribute(attribute, diagnostics)
         }
     }
 
     /** Sonne la valeur d'UN attribut (esperluettes non échappées). */
-    private fun sonderValeurAttribut(
-        attribut: jo.lspxml.parse.XmlAttribut,
+    private fun sonderValueAttribute(
+        attribute: jo.lspxml.parse.XmlAttribute,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        val brute = attribut.valeurBrute ?: return
-        val plage = attribut.plageValeur ?: return
-        for (curseur in brute.indices) {
-            val illegal = brute[curseur] == '&' && longueurEntite(brute, curseur) == 0
+        val brute = attribute.valueBrute ?: return
+        val range = attribute.rangeValue ?: return
+        for (cursor in brute.indices) {
+            val illegal = brute[cursor] == '&' && lengthEntity(brute, cursor) == 0
             if (illegal) {
                 diagnostics.add(
                     DiagnosticXml(
-                        code = CodesDiagnosticsXml.ENTITE_INVALIDE,
-                        severite = SeveriteXml.ERREUR,
-                        message = "esperluette non échappée dans la valeur de « ${attribut.nom} »",
-                        debut = plage.debut + curseur,
-                        fin = plage.debut + curseur + 1,
+                        code = CodesDiagnosticsXml.ENTITY_INVALID,
+                        severity = SeverityXml.ERROR,
+                        message = "esperluette non échappée dans la valeur de « ${attribute.name} »",
+                        start = range.start + cursor,
+                        end = range.start + cursor + 1,
                     ),
                 )
             }
@@ -80,19 +80,19 @@ internal object ReglesGeneriques {
      * sections textuelles — plages NOTÉES PAR LE PARSEUR (zéro re-scan,
      * le DOM porte déjà le verdict).
      */
-    internal fun regleEntitesTexte(
+    internal fun regleEntitiesText(
         document: DocumentXml,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
-        for (section in document.sectionsTexte) {
+        for (section in document.sectionsText) {
             for (esperluette in section.esperluettes) {
                 diagnostics.add(
                     DiagnosticXml(
-                        code = CodesDiagnosticsXml.ENTITE_INVALIDE,
-                        severite = SeveriteXml.ERREUR,
+                        code = CodesDiagnosticsXml.ENTITY_INVALID,
+                        severity = SeverityXml.ERROR,
                         message = "esperluette non échappée (écrire « &amp; »)",
-                        debut = esperluette.debut,
-                        fin = esperluette.fin,
+                        start = esperluette.start,
+                        end = esperluette.end,
                     ),
                 )
             }
@@ -100,8 +100,8 @@ internal object ReglesGeneriques {
     }
 
     /** Esperluette à [curseur] : entité LÉGALE ? (forme seule, X4). */
-    private fun longueurEntite(
+    private fun lengthEntity(
         brute: String,
-        curseur: Int,
-    ): Int = jo.lspxml.parse.longueurEntiteLegale(brute, curseur)
+        cursor: Int,
+    ): Int = jo.lspxml.parse.lengthEntityLegale(brute, cursor)
 }

@@ -18,9 +18,9 @@ class ParseurXmlTest {
     // ── Document sain ──────────────────────────────────────────────
 
     @Test
-    fun `document sain — arbre complet sans recouvrement`() {
+    fun `document sain — tree complet without recouvrement`() {
         val document =
-            parseur.analyser(
+            parseur.analyze(
                 """<?xml version="1.0"?>
                 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
                     android:layout_width="match_parent">
@@ -28,246 +28,246 @@ class ParseurXmlTest {
                     <Button>Ok</Button>
                 </LinearLayout>""",
             )
-        assertEquals("LinearLayout", document.racine?.nom)
-        assertEquals(2, document.racine?.enfants?.size)
+        assertEquals("LinearLayout", document.root?.name)
+        assertEquals(2, document.root?.children?.size)
         assertEquals(0, document.recuperations.size)
-        val textView = document.racine?.enfants?.get(0)
-        assertTrue(textView?.autoFermante == true)
-        assertEquals("@string/hello", textView?.valeurDe("android:text"))
-        val bouton = document.racine?.enfants?.get(1)
-        assertEquals("Button", bouton?.nom)
-        assertNotNull(bouton?.plageFermante)
-        assertTrue(bouton?.estFermee == true)
+        val textView = document.root?.children?.get(0)
+        assertTrue(textView?.autoClosing == true)
+        assertEquals("@string/hello", textView?.valueOf("android:text"))
+        val bouton = document.root?.children?.get(1)
+        assertEquals("Button", bouton?.name)
+        assertNotNull(bouton?.rangeClosing)
+        assertTrue(bouton?.isClosed == true)
     }
 
     @Test
-    fun `entites decodees dans les valeurs`() {
-        val document = parseur.analyser("""<a v="Tom &amp; Jerry &lt;3 &#65;" />""")
-        assertEquals("Tom & Jerry <3 A", document.racine?.valeurDe("v"))
+    fun `entities decodees in all values`() {
+        val document = parseur.analyze("""<a v="Tom &amp; Jerry &lt;3 &#65;" />""")
+        assertEquals("Tom & Jerry <3 A", document.root?.valueOf("v"))
     }
 
     @Test
-    fun `attributs sans valeur et quotes simples`() {
-        val document = parseur.analyser("""<root outils='x' nuage />""")
-        assertEquals("x", document.racine?.attribut("outils")?.valeur)
-        assertNull(document.racine?.attribut("nuage")?.valeur)
-        assertEquals(2, document.racine?.attributs?.size)
+    fun `attributes without value and quotes simples`() {
+        val document = parseur.analyze("""<root outils='x' nuage />""")
+        assertEquals("x", document.root?.attribute("outils")?.value)
+        assertNull(document.root?.attribute("nuage")?.value)
+        assertEquals(2, document.root?.attributes?.size)
     }
 
     @Test
-    fun `prefixe et locale des attributs`() {
-        val document = parseur.analyser("""<r xmlns:tools="u" android:id="@+id/x" />""")
-        val xmlns = document.racine?.attribut("xmlns:tools")
-        assertEquals("xmlns", xmlns?.prefixe)
+    fun `prefix and locale some attributes`() {
+        val document = parseur.analyze("""<r xmlns:tools="u" android:id="@+id/x" />""")
+        val xmlns = document.root?.attribute("xmlns:tools")
+        assertEquals("xmlns", xmlns?.prefix)
         assertEquals("tools", xmlns?.locale)
-        assertTrue(xmlns?.estXmlns == true)
-        assertEquals("tools", xmlns?.prefixeDeclare)
-        val id = document.racine?.attribut("android:id")
-        assertEquals("android", id?.prefixe)
+        assertTrue(xmlns?.isXmlns == true)
+        assertEquals("tools", xmlns?.prefixDeclare)
+        val id = document.root?.attribute("android:id")
+        assertEquals("android", id?.prefix)
         assertEquals("id", id?.locale)
     }
 
     @Test
-    fun `parents et ancetres relies dans l'arbre`() {
-        val document = parseur.analyser("<a><b><c/></b></a>")
-        val a = document.racine!!
-        val b = a.enfants.single()
-        val c = b.enfants.single()
+    fun `parents and ancestors relies in l'tree`() {
+        val document = parseur.analyze("<a><b><c/></b></a>")
+        val a = document.root!!
+        val b = a.children.single()
+        val c = b.children.single()
         assertEquals(b, c.parent)
-        assertEquals(listOf(a), b.ancetres())
-        assertEquals(listOf(b, a), c.ancetres())
+        assertEquals(listOf(a), b.ancestors())
+        assertEquals(listOf(b, a), c.ancestors())
         // Ordre du document : b précède c.
         assertEquals(listOf<XmlElement>(b, c), a.descendants())
     }
 
     @Test
-    fun `CDATA commentaires PI et DOCTYPE consommes sans bruit`() {
+    fun `CDATA comments PI and DOCTYPE consommes without bruit`() {
         val document =
-            parseur.analyser(
+            parseur.analyze(
                 "<r><!-- un commentaire --><![CDATA[<raw>& ]]><?pi data?>" +
                     "<!DOCTYPE r><e/></r>",
             )
-        assertEquals("r", document.racine?.nom)
-        assertEquals(1, document.racine?.enfants?.size)
+        assertEquals("r", document.root?.name)
+        assertEquals(1, document.root?.children?.size)
         assertEquals(0, document.recuperations.size)
     }
 
     @Test
-    fun `texte vide et sans balise`() {
-        assertEquals(0, parseur.analyser("").recuperations.size)
-        assertNull(parseur.analyser("du texte seul").racine)
-        assertNull(parseur.analyser("").racine)
-        assertEquals(0, parseur.analyser("").racines.size)
+    fun `text vide and without balise`() {
+        assertEquals(0, parseur.analyze("").recuperations.size)
+        assertNull(parseur.analyze("du texte seul").root)
+        assertNull(parseur.analyze("").root)
+        assertEquals(0, parseur.analyze("").roots.size)
     }
 
     // ── Balise non fermée ──────────────────────────────────────────
 
     @Test
-    fun `balise non fermee — diagnostic sur son nom`() {
-        val document = parseur.analyser("<a><b></b>")
+    fun `balise non closed — diagnostic on son name`() {
+        val document = parseur.analyze("<a><b></b>")
         assertEquals(1, document.recuperations.size)
         val recuperation = document.recuperations.single()
         assertEquals("xml.tagNonFermee", recuperation.code)
         // Le marqueur porte sur le NOM de la balise ouverte.
-        assertEquals(document.racine?.plageNom, recuperation.plage)
+        assertEquals(document.root?.rangeName, recuperation.range)
     }
 
     @Test
-    fun `balise en edition — aucun marqueur a chaud`() {
+    fun `balise en edit — none marker a hot`() {
         // Le `>` n'est pas encore tapé : l'élément existe (complétion),
         // AUCUN diagnostic ne descend SOUS LE CURSEUR (guillemet en
         // cours, balise b en édition) ; l'ANCÊTRE ouvert, lui, porte
         // son marqueur — il se dissipe à la refermeture (contrat de la
         // spec, seul l'élément en édition est exempté).
-        val document = parseur.analyser("<a><b attr=\"va")
+        val document = parseur.analyze("<a><b attr=\"va")
         val codes = document.recuperations.map { it.code }
         assertTrue(codes.contains("xml.tagNonFermee"))
         assertTrue(!codes.contains("xml.guillemetNonFerme"))
-        val a = document.racine!!
-        assertEquals("a", a.nom)
-        val b = a.enfants.single()
-        assertTrue(b.enEdition)
-        assertEquals("va", b.valeurDe("attr"))
-        assertNull(b.plageFermante)
+        val a = document.root!!
+        assertEquals("a", a.name)
+        val b = a.children.single()
+        assertTrue(b.enEdit)
+        assertEquals("va", b.valueOf("attr"))
+        assertNull(b.rangeClosing)
     }
 
     // ── Fermantes ──────────────────────────────────────────────────
 
     @Test
-    fun `fermante orpheline — ignoree avec diagnostic`() {
-        val document = parseur.analyser("<a></b></a>")
+    fun `closing orpheline — ignoree with diagnostic`() {
+        val document = parseur.analyze("<a></b></a>")
         val codes = document.recuperations.map { it.code }
         assertTrue(codes.contains("xml.tagOrpheline"))
-        assertEquals("a", document.racine?.nom)
+        assertEquals("a", document.root?.name)
         // L'arbre vit : la fermante parasite n'a rien cassé.
-        assertTrue(document.racine?.estFermee == true)
+        assertTrue(document.root?.isClosed == true)
     }
 
     @Test
-    fun `fermante incoherente — intermediaires refermes implicitement`() {
-        val document = parseur.analyser("<a><b><c></a>")
+    fun `closing incoherente — intermediaires refermes implicitement`() {
+        val document = parseur.analyze("<a><b><c></a>")
         val codes = document.recuperations.map { it.code }
         assertTrue(codes.contains("xml.tagFermanteIncoherente"))
-        val a = document.racine!!
-        assertEquals("a", a.nom)
+        val a = document.root!!
+        assertEquals("a", a.name)
         // b et c refermés IMPLICITEMENT par </a> — l'arbre est complet.
-        assertEquals("b", a.enfants.single().nom)
-        assertEquals("c", a.enfants.single().enfants.single().nom)
+        assertEquals("b", a.children.single().name)
+        assertEquals("c", a.children.single().children.single().name)
     }
 
     @Test
-    fun `fermante orpheline sur pile vide`() {
-        val document = parseur.analyser("</seul>")
+    fun `closing orpheline on stack vide`() {
+        val document = parseur.analyze("</seul>")
         assertEquals(1, document.recuperations.size)
         assertEquals("xml.tagOrpheline", document.recuperations.single().code)
-        assertNull(document.racine)
+        assertNull(document.root)
     }
 
     // ── Guillemets et valeurs ──────────────────────────────────────
 
     @Test
-    fun `guillemet non referme — valeur jusqu'au chevron suivant`() {
+    fun `quote non referme — value jusqu'au chevron following`() {
         // La valeur s'arrête au prochain `<` (le `>` de la balise est
         // englouti — la balise est cassée de toute façon), la balise
         // devient EN ÉDITION (pas de second marqueur en cascade).
-        val document = parseur.analyser("<a x=\"1><b/></a>")
+        val document = parseur.analyze("<a x=\"1><b/></a>")
         val codes = document.recuperations.map { it.code }
         assertTrue(codes.contains("xml.guillemetNonFerme"))
-        assertEquals("1>", document.racine?.valeurDe("x"))
+        assertEquals("1>", document.root?.valueOf("x"))
         // L'élément suivant vit quand même dans l'arbre.
-        assertTrue(document.racine?.enfants?.single()?.nom == "b")
+        assertTrue(document.root?.children?.single()?.name == "b")
     }
 
     @Test
-    fun `guillemet en frappe a la fin du texte — aucun marqueur`() {
+    fun `quote en frappe a the end of text — none marker`() {
         // Fin de texte = guillemet qui VA se refermer : silence (X1,
         // aucun marqueur à chaud), l'élément existe pour la complétion.
-        val document = parseur.analyser("<a x=\"va")
+        val document = parseur.analyze("<a x=\"va")
         assertEquals(0, document.recuperations.size)
-        assertEquals("va", document.racine?.valeurDe("x"))
-        assertTrue(document.racine?.enEdition == true)
+        assertEquals("va", document.root?.valueOf("x"))
+        assertTrue(document.root?.enEdit == true)
     }
 
     @Test
-    fun `valeur non quotée — tolérée silencieusement`() {
-        val document = parseur.analyser("<a x=1 />")
-        assertEquals("1", document.racine?.valeurDe("x"))
+    fun `value non quotée — tolérée silencieusement`() {
+        val document = parseur.analyze("<a x=1 />")
+        assertEquals("1", document.root?.valueOf("x"))
         assertEquals(0, document.recuperations.size)
     }
 
     // ── Esperluettes ───────────────────────────────────────────────
 
     @Test
-    fun `esperluettes brutes notees par section`() {
-        val document = parseur.analyser("<r>Tom & Jerry &amp; Anna</r>")
-        val sections = document.sectionsTexte.filter { it.esperluettes.isNotEmpty() }
+    fun `esperluettes brutes notees per section`() {
+        val document = parseur.analyze("<r>Tom & Jerry &amp; Anna</r>")
+        val sections = document.sectionsText.filter { it.esperluettes.isNotEmpty() }
         assertEquals(1, sections.size)
         // Une seule esperluette brute : celle de « Tom & Jerry ».
         assertEquals(1, sections.single().esperluettes.size)
     }
 
     @Test
-    fun `entites numeriques et nommees valides dans le texte`() {
-        val document = parseur.analyser("<r>&#65;&#x42;&amp;ok</r>")
-        val sections = document.sectionsTexte.filter { it.esperluettes.isNotEmpty() }
+    fun `entities numeriques and nommees valides in the text`() {
+        val document = parseur.analyze("<r>&#65;&#x42;&amp;ok</r>")
+        val sections = document.sectionsText.filter { it.esperluettes.isNotEmpty() }
         assertEquals(0, sections.size)
     }
 
     @Test
-    fun `esperluette en fin de frappe — notee mais non bloquante`() {
-        val document = parseur.analyser("<r>a &")
+    fun `esperluette en end of frappe — notee mais non bloquante`() {
+        val document = parseur.analyze("<r>a &")
         // Pas d'exception, l'esperluette seule est notée.
-        assertEquals(1, document.sectionsTexte.count { it.esperluettes.isNotEmpty() })
+        assertEquals(1, document.sectionsText.count { it.esperluettes.isNotEmpty() })
     }
 
     // ── Racines multiples et reprise ───────────────────────────────
 
     @Test
-    fun `racines soeurs — racine premiere, toutes visibles`() {
-        val document = parseur.analyser("<a/><b/>")
-        assertEquals(2, document.racines.size)
-        assertEquals("a", document.racine?.nom)
-        assertEquals("b", document.racines[1].nom)
+    fun `roots soeurs — root first, all visible`() {
+        val document = parseur.analyze("<a/><b/>")
+        assertEquals(2, document.roots.size)
+        assertEquals("a", document.root?.name)
+        assertEquals("b", document.roots[1].name)
     }
 
     @Test
-    fun `plages coherentes avec la source`() {
+    fun `ranges coherentes with the source`() {
         val source = "<LinearLayout><Button /></LinearLayout>"
-        val document = parseur.analyser(source)
-        val racine = document.racine!!
-        assertEquals("<LinearLayout>", source.substring(racine.plageOuvrante.debut, racine.plageOuvrante.fin))
-        assertEquals("</LinearLayout>", source.substring(racine.plageFermante!!.debut, racine.plageFermante!!.fin))
-        val bouton = racine.enfants.single()
-        assertEquals("<Button />", source.substring(bouton.plageOuvrante.debut, bouton.plageOuvrante.fin))
-        assertEquals("Button", source.substring(bouton.plageNom.debut, bouton.plageNom.fin))
+        val document = parseur.analyze(source)
+        val root = document.root!!
+        assertEquals("<LinearLayout>", source.substring(root.rangeOpening.start, root.rangeOpening.end))
+        assertEquals("</LinearLayout>", source.substring(root.rangeClosing!!.start, root.rangeClosing!!.end))
+        val bouton = root.children.single()
+        assertEquals("<Button />", source.substring(bouton.rangeOpening.start, bouton.rangeOpening.end))
+        assertEquals("Button", source.substring(bouton.rangeName.start, bouton.rangeName.end))
     }
 
     @Test
-    fun `tag pleinement qualifie conserve tel quel`() {
+    fun `tag pleinement qualifie conserve tel which`() {
         val document =
-            parseur.analyser("<androidx.constraintlayout.widget.ConstraintLayout />")
+            parseur.analyze("<androidx.constraintlayout.widget.ConstraintLayout />")
         assertEquals(
             "androidx.constraintlayout.widget.ConstraintLayout",
-            document.racine?.nom,
+            document.root?.name,
         )
     }
 
     @Test
-    fun `chevron isole dans le texte — conserve sans diagnostic`() {
-        val document = parseur.analyser("<r>1 < 2</r>")
+    fun `chevron isole in the text — conserve without diagnostic`() {
+        val document = parseur.analyze("<r>1 < 2</r>")
         // Conservatoire X4 : le `<` isolé est hors périmètre XE1.
         assertEquals(0, document.recuperations.size)
-        assertEquals("r", document.racine?.nom)
+        assertEquals("r", document.root?.name)
     }
 
     @Test
-    fun `document profond — pile entierement refermee a la fin`() {
-        val document = parseur.analyser("<a><b><c><d></b>")
+    fun `document profond — stack entierement refermee a the end`() {
+        val document = parseur.analyze("<a><b><c><d></b>")
         val codes = document.recuperations.map { it.code }
         // </b> referme implicitement c et d ; a reste ouvert → tagNonFermee.
         assertTrue(codes.contains("xml.tagFermanteIncoherente"))
         assertTrue(codes.contains("xml.tagNonFermee"))
-        val a = document.racine!!
-        assertEquals("d", a.enfants.single().enfants.single().enfants.single().nom)
+        val a = document.root!!
+        assertEquals("d", a.children.single().children.single().children.single().name)
     }
 }

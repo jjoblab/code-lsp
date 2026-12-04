@@ -1,11 +1,11 @@
 package jo.lspxml.resolution
 
 import jo.lspxml.api.ContenuSurvoleXml
-import jo.lspxml.api.EmplacementXml
-import jo.lspxml.catalog.CataloguePlateforme
-import jo.lspxml.parse.Plage
+import jo.lspxml.api.LocationXml
+import jo.lspxml.catalog.CatalogPlateforme
+import jo.lspxml.parse.TextRange
 import jo.lspxml.parse.XmlElement
-import jo.lspxml.resources.IndexRessources
+import jo.lspxml.resources.IndexResources
 
 /**
  * RÉSOLUTION des références de ressources (XE3, décision X5) —
@@ -24,15 +24,15 @@ public object ReferencesXml {
         /** Type visé (`string`, `layout`, `attr`…). */
         public val type: String,
         /** Nom visé (SANS le type). */
-        public val nom: String,
+        public val name: String,
         /** Référence FRAMEWORK (`@android:…`) ? */
         public val framework: Boolean,
         /** Référence DÉCLARANTE (`@+id/…`) ? */
-        public val declarante: Boolean,
+        public val declaring: Boolean,
         /** Attribut de STYLE (`?attr/…`) ? */
-        public val attributStyle: Boolean,
+        public val attributeStyle: Boolean,
         /** Plage du NOM dans la source (le marqueur va sur le nom). */
-        public val plageNom: Plage,
+        public val rangeName: TextRange,
     )
 
     /**
@@ -47,96 +47,96 @@ public object ReferencesXml {
      * format.
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LoopWithTooManyJumpStatements")
-    public fun referenceSous(
-        valeur: String,
-        decalage: Int,
-        plageValeur: Plage,
+    public fun referenceSub(
+        value: String,
+        offset: Int,
+        rangeValue: TextRange,
     ): Reference? {
-        val borne = decalage.coerceIn(0, valeur.length)
+        val bound = offset.coerceIn(0, value.length)
         // Trouver le début de la référence : dernier @/? pertinent.
-        var debut = -1
+        var start = -1
         var framework = false
-        var declarante = false
-        var attributStyle = false
-        for (indice in borne downTo 0) {
-            val c = valeur.getOrNull(indice) ?: continue
+        var declaring = false
+        var attributeStyle = false
+        for (index in bound downTo 0) {
+            val c = value.getOrNull(index) ?: continue
             if (c == '@' || c == '?') {
-                debut = indice
-                attributStyle = c == '?'
+                start = index
+                attributeStyle = c == '?'
                 break
             }
             // Le nom ne contient ni espace ni chevron : on remonte
             // tant qu'on est DANS la référence.
             if (c.isWhitespace()) break
         }
-        if (debut < 0) return null
-        var curseur = debut + 1
-        if (valeur.getOrNull(curseur) == '+') {
-            declarante = true
-            curseur += 1
+        if (start < 0) return null
+        var cursor = start + 1
+        if (value.getOrNull(cursor) == '+') {
+            declaring = true
+            cursor += 1
         }
-        if (valeur.startsWith("android:", curseur)) {
+        if (value.startsWith("android:", cursor)) {
             framework = true
-            curseur += "android:".length
-        } else if (valeur.getOrNull(curseur) == '*') {
+            cursor += "android:".length
+        } else if (value.getOrNull(cursor) == '*') {
             // `@*android:…` (privée) : même régime que le framework.
             framework = true
-            curseur += 1
-            if (valeur.startsWith("android:", curseur)) {
-                curseur += "android:".length
+            cursor += 1
+            if (value.startsWith("android:", cursor)) {
+                cursor += "android:".length
             }
         }
-        if (attributStyle) {
+        if (attributeStyle) {
             // `?attr/nom` (et la forme courte héritée `?nom`).
-            if (valeur.startsWith("attr/", curseur)) curseur += "attr/".length
-            val debutNom = curseur
-            while (curseur < valeur.length && !estFinNom(valeur[curseur])) curseur += 1
-            if (curseur <= debutNom) return null
+            if (value.startsWith("attr/", cursor)) cursor += "attr/".length
+            val startName = cursor
+            while (cursor < value.length && !isEndName(value[cursor])) cursor += 1
+            if (cursor <= startName) return null
             return Reference(
                 type = "attr",
-                nom = valeur.substring(debutNom, curseur),
+                name = value.substring(startName, cursor),
                 framework = framework,
-                declarante = false,
-                attributStyle = true,
-                plageNom = Plage(plageValeur.debut + debutNom, plageValeur.debut + curseur),
+                declaring = false,
+                attributeStyle = true,
+                rangeName = TextRange(rangeValue.start + startName, rangeValue.start + cursor),
             )
         }
         // `@type/nom` : le type jusqu'au `/`.
-        val separant = valeur.indexOf('/', curseur)
+        val separant = value.indexOf('/', cursor)
         if (separant < 0) return null
-        val type = valeur.substring(curseur, separant)
+        val type = value.substring(cursor, separant)
         if (type.isEmpty()) return null
-        var fin = separant + 1
-        while (fin < valeur.length && !estFinNom(valeur[fin])) fin += 1
-        if (fin <= separant + 1) return null
+        var end = separant + 1
+        while (end < value.length && !isEndName(value[end])) end += 1
+        if (end <= separant + 1) return null
         return Reference(
             type = type,
-            nom = valeur.substring(separant + 1, fin),
+            name = value.substring(separant + 1, end),
             framework = framework,
-            declarante = declarante,
-            attributStyle = false,
-            plageNom = Plage(plageValeur.debut + separant + 1, plageValeur.debut + fin),
+            declaring = declaring,
+            attributeStyle = false,
+            rangeName = TextRange(rangeValue.start + separant + 1, rangeValue.start + end),
         )
     }
 
     /** Caractère qui TERMINE un nom de ressource dans une valeur. */
-    private fun estFinNom(c: Char): Boolean = c.isWhitespace() || c == ',' || c == '|'
+    private fun isEndName(c: Char): Boolean = c.isWhitespace() || c == ',' || c == '|'
 
     // ── Résolution ─────────────────────────────────────────────────
 
     /** Le nom existe-t-il dans le PROJET (index chaud) ? */
-    private fun dansProjet(
-        index: IndexRessources,
+    private fun inProject(
+        index: IndexResources,
         type: String,
-        nom: String,
-    ): Boolean = index.resoudre(type, nom) != null
+        name: String,
+    ): Boolean = index.resolve(type, name) != null
 
     /** Le nom existe-t-il dans le FRAMEWORK (catalogue chargé) ? */
-    private fun dansFramework(
-        catalogue: CataloguePlateforme?,
+    private fun inFramework(
+        catalog: CatalogPlateforme?,
         type: String,
-        nom: String,
-    ): Boolean = catalogue?.ressourcesFramework?.get(type)?.contains(nom) == true
+        name: String,
+    ): Boolean = catalog?.resourcesFramework?.get(type)?.contains(name) == true
 
     /**
      * Une référence est-elle RÉSOLUE ? Garde X4 : une référence
@@ -145,33 +145,33 @@ public object ReferencesXml {
      * signale que ce qu'elle SAIT manquer). P3 : l'INDEX BIBLIOTHÈQUE
      * (AAR des dépendances) complète projet et framework.
      */
-    internal fun estResolue(
+    internal fun isResolved(
         reference: Reference,
-        index: IndexRessources,
-        catalogue: CataloguePlateforme?,
+        index: IndexResources,
+        catalog: CatalogPlateforme?,
     ): Boolean =
         when {
-            reference.declarante -> true
-            reference.framework -> !catalogueEstCharge(catalogue) ||
-                dansFramework(catalogue, reference.type, reference.nom)
+            reference.declaring -> true
+            reference.framework -> !catalogIsCharge(catalog) ||
+                inFramework(catalog, reference.type, reference.name)
 
-            index.estChaud -> dansProjet(index, reference.type, reference.nom) ||
-                dansLib(index, reference.type, reference.nom) ||
-                (catalogueEstCharge(catalogue) && dansFramework(catalogue, reference.type, reference.nom))
+            index.isHot -> inProject(index, reference.type, reference.name) ||
+                inLib(index, reference.type, reference.name) ||
+                (catalogIsCharge(catalog) && inFramework(catalog, reference.type, reference.name))
 
             else -> true // index froid : silence (dumb mode)
         }
 
     /** Le nom existe-t-il dans les BIBLIOTHÈQUES (AAR indexées) ? */
-    private fun dansLib(
-        index: IndexRessources,
+    private fun inLib(
+        index: IndexResources,
         type: String,
-        nom: String,
-    ): Boolean = index.resoudreLib(type, nom) != null
+        name: String,
+    ): Boolean = index.resolveLib(type, name) != null
 
     /** Le catalogue porte-t-il les ressources framework ? */
-    private fun catalogueEstCharge(catalogue: CataloguePlateforme?): Boolean =
-        catalogue != null && catalogue.ressourcesFramework.isNotEmpty()
+    private fun catalogIsCharge(catalog: CatalogPlateforme?): Boolean =
+        catalog != null && catalog.resourcesFramework.isNotEmpty()
 
     /**
      * SURVOL d'une référence — `string « hello » — projet,
@@ -180,32 +180,32 @@ public object ReferencesXml {
      * framework android` ; `null` si rien n'est résolu (sous-rapport
      * honnête).
      */
-    internal fun survol(
+    internal fun hover(
         reference: Reference,
-        index: IndexRessources,
+        index: IndexResources,
     ): ContenuSurvoleXml? {
-        if (reference.declarante) {
-            return ContenuSurvoleXml("${reference.type} « ${reference.nom} » — déclaré ici (@+)")
+        if (reference.declaring) {
+            return ContenuSurvoleXml("${reference.type} « ${reference.name} » — déclaré ici (@+)")
         }
-        val declaration = index.resoudre(reference.type, reference.nom)
+        val declaration = index.resolve(reference.type, reference.name)
         return when {
             declaration != null ->
                 ContenuSurvoleXml(
-                    "${reference.type} « ${reference.nom} » — projet, ${declaration.fichier.name}",
+                    "${reference.type} « ${reference.name} » — projet, ${declaration.file.name}",
                 )
 
             // XP6 : si l'index est froid (dumb mode), on NE MENT PAS —
             // retourner null (sous-rapport honnête) au lieu d'affirmer
             // "framework android" pour une ressource projet non indexée.
-            reference.framework -> ContenuSurvoleXml("${reference.type} « ${reference.nom} » — framework android")
-            !index.estChaud -> null
+            reference.framework -> ContenuSurvoleXml("${reference.type} « ${reference.name} » — framework android")
+            !index.isHot -> null
             // P3 : le nom vit dans une DÉPENDANCE (AAR) — détail = nom
             // du conteneur déclarant.
             else ->
-                index.resoudreLib(reference.type, reference.nom)?.let { cheminAar ->
+                index.resolveLib(reference.type, reference.name)?.let { pathAar ->
                     ContenuSurvoleXml(
-                        "${reference.type} « ${reference.nom} » — bibliothèque, " +
-                            "${java.io.File(cheminAar).name}",
+                        "${reference.type} « ${reference.name} » — bibliothèque, " +
+                            "${java.io.File(pathAar).name}",
                     )
                 }
         }
@@ -220,34 +220,34 @@ public object ReferencesXml {
      */
     internal fun definitions(
         reference: Reference,
-        index: IndexRessources,
-    ): List<EmplacementXml> {
+        index: IndexResources,
+    ): List<LocationXml> {
         val declaration =
-            if (reference.framework || reference.declarante) {
+            if (reference.framework || reference.declaring) {
                 null
             } else {
-                index.resoudre(reference.type, reference.nom)
+                index.resolve(reference.type, reference.name)
             }
-        return declaration?.let { declarationProjet ->
+        return declaration?.let { declarationProject ->
             listOf(
-                EmplacementXml(
-                    uri = "file://${declarationProjet.fichier.absolutePath}",
-                    debut = declarationProjet.plage.debut,
-                    fin = declarationProjet.plage.fin,
+                LocationXml(
+                    uri = "file://${declarationProject.file.absolutePath}",
+                    start = declarationProject.range.start,
+                    end = declarationProject.range.end,
                 ),
             )
         } ?: emptyList()
     }
     /** Cherche l'attribut portant une valeur de référence à [decalage]. */
-    internal fun attributPortant(
+    internal fun attributePortant(
         element: XmlElement,
-        decalage: Int,
-    ): jo.lspxml.parse.XmlAttribut? =
-        element.attributs.firstOrNull { attribut ->
-            val plage = attribut.plageValeur
-            val valeur = attribut.valeur
-            plage != null && valeur != null &&
-                decalage > plage.debut && decalage <= plage.fin &&
-                (valeur.startsWith("@") || valeur.startsWith("?"))
+        offset: Int,
+    ): jo.lspxml.parse.XmlAttribute? =
+        element.attributes.firstOrNull { attribute ->
+            val range = attribute.rangeValue
+            val value = attribute.value
+            range != null && value != null &&
+                offset > range.start && offset <= range.end &&
+                (value.startsWith("@") || value.startsWith("?"))
         }
 }

@@ -100,13 +100,13 @@ public object ServeurStdioJava {
     public fun main(args: Array<String>) {
         val root = File(System.getenv("HARNAIS_RACINE") ?: error("HARNAIS_RACINE requis"))
         val androidJar = System.getenv("HARNAIS_ANDROID_JAR")?.let(::File)?.takeIf { it.isFile }
-        val dossierIndex = System.getenv("HARNAIS_INDEX")?.let(::File)
+        val directoryIndex = System.getenv("HARNAIS_INDEX")?.let(::File)
 
         // ── Chaîne de production : SessionLsp (routeur D6 posé) ────────
         val session =
             SessionLsp(
                 rootProject = root,
-                stockageIndex = dossierIndex ?: File(root, "index"),
+                stockageIndex = directoryIndex ?: File(root, "index"),
                 jdkHome = File(System.getProperty("java.home").orEmpty()).toPath(),
                 androidJar = androidJar,
             )

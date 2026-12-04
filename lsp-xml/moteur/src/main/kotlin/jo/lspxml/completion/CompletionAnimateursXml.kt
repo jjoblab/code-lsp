@@ -1,8 +1,8 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.PropositionCompletionXml
-import jo.lspxml.context.Contexte
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.ProposalCompletionXml
+import jo.lspxml.context.Context
 
 /**
  * Complétion du genre ANIMATEUR (XP12, plan de stabilisation LSP
@@ -31,14 +31,14 @@ internal object CompletionAnimateursXml {
         )
 
     /** Enfants ADMISSIBLES selon le parent (null = racine du fichier). */
-    private val ENFANTS: Map<String, List<String>> =
+    private val CHILDREN: Map<String, List<String>> =
         mapOf(
             "set" to listOf("set", "objectAnimator", "animator", "propertyValuesHolder"),
             "objectAnimator" to listOf("propertyValuesHolder"),
         )
 
     /** Attributs COMMUNS de timing (set exclu — ordering le remplace). */
-    private val ATTRIBUTS_COMMUNS: List<Pair<String, String>> =
+    private val ATTRIBUTES_COMMUNS: List<Pair<String, String>> =
         listOf(
             "android:duration" to "durée (ms)",
             "android:startOffset" to "décalage avant démarrage (ms)",
@@ -48,7 +48,7 @@ internal object CompletionAnimateursXml {
         )
 
     /** Attributs PAR BALISE (spécifiques — communs ajoutés au rendu). */
-    private val ATTRIBUTS_SPECIFIQUES: Map<String, List<Pair<String, String>>> =
+    private val ATTRIBUTES_SPECIFIQUES: Map<String, List<Pair<String, String>>> =
         mapOf(
             "set" to listOf(
                 "android:ordering" to "ordre des enfants : together, sequentially",
@@ -99,31 +99,31 @@ internal object CompletionAnimateursXml {
      * parent connu (X4 : autre parent = silence, propertyValuesHolder
      * jamais racine).
      */
-    internal fun balises(contexte: Contexte.NomDeBalise): List<PropositionCompletionXml> {
-        val parent = contexte.parent
+    internal fun balises(context: Context.NameOfBalise): List<ProposalCompletionXml> {
+        val parent = context.parent
         val admissibles =
             when {
                 parent == null -> listOf("set", "objectAnimator", "animator")
 
-                ENFANTS.containsKey(parent.nom) -> ENFANTS.getValue(parent.nom)
+                CHILDREN.containsKey(parent.name) -> CHILDREN.getValue(parent.name)
 
                 else -> return emptyList()
             }
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in admissibles) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.BALISE,
-                        detail = BALISES[nom],
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangBalise(nom), nom),
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in admissibles) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.BALISE,
+                        detail = BALISES[name],
+                        textTri = RankingXml.keyTri(RankingXml.rankBalise(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -135,28 +135,28 @@ internal object CompletionAnimateursXml {
      * chacun porte sa décision de silence X4.
      */
     @Suppress("ReturnCount")
-    internal fun attributs(contexte: Contexte.NomAttribut): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        if (CompletionXml.frappeDeDeclarationXmlns(prefixe)) {
-            return CompletionXml.attributsXmlns(prefixe)
+    internal fun attributes(context: Context.NameAttribute): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        if (CompletionXml.frappeOfDeclarationXmlns(prefix)) {
+            return CompletionXml.attributesXmlns(prefix)
         }
-        val element = contexte.element ?: return emptyList()
-        val specifiques = ATTRIBUTS_SPECIFIQUES[element.nom] ?: return emptyList()
-        val candidats = specifiques + ATTRIBUTS_COMMUNS
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for ((nom, detail) in candidats) {
-            if (CompletionXml.correspondancePrefixe(prefixe, nom)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.ATTRIBUT,
+        val element = context.element ?: return emptyList()
+        val specifiques = ATTRIBUTES_SPECIFIQUES[element.name] ?: return emptyList()
+        val candidates = specifiques + ATTRIBUTES_COMMUNS
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for ((name, detail) in candidates) {
+            if (CompletionXml.mappingPrefix(prefix, name)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.ATTRIBUTE,
                         detail = detail,
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangAttribut(nom), nom),
+                        textTri = RankingXml.keyTri(RankingXml.rankAttribute(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }.distinctBy { it.libelle }
+        return proposals.sortedBy { it.textTri }.distinctBy { it.label }
     }
 
     /**
@@ -165,36 +165,36 @@ internal object CompletionAnimateursXml {
      * `android:interpolator` (le contributeur général XE3 complète
      * avec les références `@animator/…` du projet).
      */
-    internal fun valeurs(contexte: Contexte.Valeur): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        if (contexte.attribut.substringAfter(':') == "interpolator") {
+    internal fun values(context: Context.Value): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        if (context.attribute.substringAfter(':') == "interpolator") {
             for (reference in INTERPOLATEURS) {
-                if (prefixe.isEmpty() || reference.startsWith(prefixe)) {
-                    propositions.add(
-                        PropositionCompletionXml(
-                            libelle = reference,
-                            genre = GenreCompletionXml.REFERENCE,
+                if (prefix.isEmpty() || reference.startsWith(prefix)) {
+                    proposals.add(
+                        ProposalCompletionXml(
+                            label = reference,
+                            kind = KindCompletionXml.REFERENCE,
                             detail = "interpolateur framework",
-                            texteTri = ClassementXml.cleTri(ClassementXml.RANG_REFERENCE_FW, reference),
+                            textTri = RankingXml.keyTri(RankingXml.RANK_REFERENCE_FW, reference),
                         ),
                     )
                 }
             }
         }
-        val enumerations = ENUMERATIONS[contexte.attribut.substringAfter(':')] ?: return propositions
-        for (valeur in enumerations) {
-            if (prefixe.isEmpty() || valeur.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = valeur,
-                        genre = GenreCompletionXml.VALEUR_ENUM,
+        val enumerations = ENUMERATIONS[context.attribute.substringAfter(':')] ?: return proposals
+        for (value in enumerations) {
+            if (prefix.isEmpty() || value.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = value,
+                        kind = KindCompletionXml.VALUE_ENUM,
                         detail = "enum",
-                        texteTri = ClassementXml.cleTri(ClassementXml.RANG_VALEUR, valeur),
+                        textTri = RankingXml.keyTri(RankingXml.RANK_VALUE, value),
                     ),
                 )
             }
         }
-        return propositions
+        return proposals
     }
 }

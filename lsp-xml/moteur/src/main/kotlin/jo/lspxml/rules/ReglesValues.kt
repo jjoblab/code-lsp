@@ -2,7 +2,7 @@ package jo.lspxml.rules
 
 import jo.lspxml.api.CodesDiagnosticsXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SeverityXml
 import jo.lspxml.parse.XmlElement
 
 /**
@@ -15,7 +15,7 @@ internal object ReglesValues {
      * ressources simples ; `item` n'est jamais de premier niveau et
      * vit sous style/plurals — exclu, conservatoire).
      */
-    private val ENTREES_NOMMEES: Set<String> =
+    private val ENTRIES_NOMMEES: Set<String> =
         setOf(
             "string", "plurals", "color", "dimen", "style", "integer",
             "bool", "array", "string-array", "integer-array",
@@ -26,22 +26,22 @@ internal object ReglesValues {
      * `xml.entreeSansNom` : entrée de premier niveau de `res/values`
      * (enfant de `<resources>`) sans attribut `name`.
      */
-    internal fun regleEntreeSansNom(
+    internal fun regleEntryWithoutName(
         element: XmlElement,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
         val exigee =
-            element.parent?.nom == "resources" &&
-                element.nom in ENTREES_NOMMEES &&
-                element.attribut("name") == null
+            element.parent?.name == "resources" &&
+                element.name in ENTRIES_NOMMEES &&
+                element.attribute("name") == null
         if (exigee) {
             diagnostics.add(
                 DiagnosticXml(
-                    code = CodesDiagnosticsXml.ENTREE_SANS_NOM,
-                    severite = SeveriteXml.ERREUR,
-                    message = "entrée « ${element.nom} » sans attribut name (ressource innommable)",
-                    debut = element.plageNom.debut,
-                    fin = element.plageNom.fin,
+                    code = CodesDiagnosticsXml.ENTRY_WITHOUT_NAME,
+                    severity = SeverityXml.ERROR,
+                    message = "entrée « ${element.name} » sans attribut name (ressource innommable)",
+                    start = element.rangeName.start,
+                    end = element.rangeName.end,
                 ),
             )
         }
@@ -54,28 +54,28 @@ internal object ReglesValues {
      * DISTINCTES pour aapt (conservatoire, jamais de faux positif).
      * Marqueur sur le nom de la SECONDE entrée.
      */
-    internal fun regleNomsDupliques(
-        contextes: List<Contexte>,
+    internal fun regleNamesDupliques(
+        contexts: List<Context>,
         diagnostics: MutableList<DiagnosticXml>,
     ) {
         val vus = mutableMapOf<Pair<String, String>, XmlElement>()
-        for (contexte in contextes) {
-            val element = contexte.element
-            val nom = contexte.nomEntree
-            if (element.parent?.nom == "resources" && nom != null) {
-                val cle = element.nom to nom
-                if (vus.containsKey(cle)) {
+        for (context in contexts) {
+            val element = context.element
+            val name = context.nameEntry
+            if (element.parent?.name == "resources" && name != null) {
+                val key = element.name to name
+                if (vus.containsKey(key)) {
                     diagnostics.add(
                         DiagnosticXml(
-                            code = CodesDiagnosticsXml.NOM_DUPLIQUE,
-                            severite = SeveriteXml.ERREUR,
-                            message = "« ${element.nom} » nommé « $nom » déjà déclaré dans ce fichier",
-                            debut = element.plageNom.debut,
-                            fin = element.plageNom.fin,
+                            code = CodesDiagnosticsXml.NAME_DUPLICATED,
+                            severity = SeverityXml.ERROR,
+                            message = "« ${element.name} » nommé « $name » déjà déclaré dans ce fichier",
+                            start = element.rangeName.start,
+                            end = element.rangeName.end,
                         ),
                     )
                 } else {
-                    vus[cle] = element
+                    vus[key] = element
                 }
             }
         }

@@ -11,11 +11,11 @@ package jo.lspxml.parse
  */
 
 /** Plage de texte (décalages de caractères, fin exclusive). */
-public data class Plage(
+public data class TextRange(
     /** Décalage de début (inclus). */
-    public val debut: Int,
+    public val start: Int,
     /** Décalage de fin (exclusif). */
-    public val fin: Int,
+    public val end: Int,
 )
 
 /**
@@ -34,25 +34,25 @@ public data class Plage(
  *           sans valeur) ; pour une valeur non refermée (frappe en
  *           cours) : jusqu'au point de reprise.
  */
-public data class XmlAttribut(
-    public val nom: String,
-    public val prefixe: String?,
+public data class XmlAttribute(
+    public val name: String,
+    public val prefix: String?,
     public val locale: String,
-    public val valeur: String?,
-    public val valeurBrute: String?,
-    public val plageNom: Plage,
-    public val plageValeur: Plage?,
+    public val value: String?,
+    public val valueBrute: String?,
+    public val rangeName: TextRange,
+    public val rangeValue: TextRange?,
 ) {
     /** L'attribut est-il une déclaration d'espace de noms (`xmlns…`)? */
-    public val estXmlns: Boolean
-        get() = prefixe == "xmlns" || (prefixe == null && locale == "xmlns")
+    public val isXmlns: Boolean
+        get() = prefix == "xmlns" || (prefix == null && locale == "xmlns")
 
     /** Préfixe DÉCLARÉ par cet attribut xmlns (`tools`, `android`…). */
-    public val prefixeDeclare: String?
+    public val prefixDeclare: String?
         get() =
             when {
-                prefixe == "xmlns" -> locale
-                prefixe == null && locale == "xmlns" -> ""
+                prefix == "xmlns" -> locale
+                prefix == null && locale == "xmlns" -> ""
                 else -> null
             }
 
@@ -61,22 +61,22 @@ public data class XmlAttribut(
          * Construit un attribut depuis son nom brut (scission
          * préfixe/locale à la première étiquette de deux-points).
          */
-        public fun deNomBrut(
-            nom: String,
-            valeur: String?,
-            valeurBrute: String?,
-            plageNom: Plage,
-            plageValeur: Plage?,
-        ): XmlAttribut {
-            val deuxPoints = nom.indexOf(':')
-            return XmlAttribut(
-                nom = nom,
-                prefixe = if (deuxPoints > 0) nom.substring(0, deuxPoints) else null,
-                locale = if (deuxPoints > 0) nom.substring(deuxPoints + 1) else nom,
-                valeur = valeur,
-                valeurBrute = valeurBrute,
-                plageNom = plageNom,
-                plageValeur = plageValeur,
+        public fun ofNameRaw(
+            name: String,
+            value: String?,
+            valueBrute: String?,
+            rangeName: TextRange,
+            rangeValue: TextRange?,
+        ): XmlAttribute {
+            val twoPoints = name.indexOf(':')
+            return XmlAttribute(
+                name = name,
+                prefix = if (twoPoints > 0) name.substring(0, twoPoints) else null,
+                locale = if (twoPoints > 0) name.substring(twoPoints + 1) else name,
+                value = value,
+                valueBrute = valueBrute,
+                rangeName = rangeName,
+                rangeValue = rangeValue,
             )
         }
     }
@@ -115,53 +115,53 @@ public data class XmlAttribut(
  */
 @Suppress("LongParameterList")
 public class XmlElement(
-    public val nom: String,
-    public val attributs: List<XmlAttribut>,
-    public val enfants: List<XmlElement>,
+    public val name: String,
+    public val attributes: List<XmlAttribute>,
+    public val children: List<XmlElement>,
     public val parent: XmlElement?,
-    public val autoFermante: Boolean,
-    public val enEdition: Boolean,
-    public val plageNom: Plage,
-    public val plageOuvrante: Plage,
-    public val plageFermante: Plage?,
+    public val autoClosing: Boolean,
+    public val enEdit: Boolean,
+    public val rangeName: TextRange,
+    public val rangeOpening: TextRange,
+    public val rangeClosing: TextRange?,
 ) {
     /** Attribut par nom complet (`android:id`) — premier porteur. */
-    public fun attribut(nom: String): XmlAttribut? = attributs.firstOrNull { it.nom == nom }
+    public fun attribute(name: String): XmlAttribute? = attributes.firstOrNull { it.name == name }
 
     /** Valeur d'un attribut par nom complet (`null` si absent). */
-    public fun valeurDe(nom: String): String? = attribut(nom)?.valeur
+    public fun valueOf(name: String): String? = attribute(name)?.value
 
     /**
      * Valeur de `android:xxx` par nom local (`id` → `android:id` — le
      * préfixe Android est le régime nominal des ressources).
      */
-    public fun valeurAndroid(nomLocal: String): String? = attribut("android:$nomLocal")?.valeur
+    public fun valueAndroid(nameLocal: String): String? = attribute("android:$nameLocal")?.value
 
     /** L'élément est-il fermé (par `</nom>` ou auto-fermante) ? */
-    public val estFermee: Boolean get() = autoFermante || plageFermante != null
+    public val isClosed: Boolean get() = autoClosing || rangeClosing != null
 
     /** Descendants en PROFONDEUR D'ABORD (self exclu), ordre du document. */
     public fun descendants(): List<XmlElement> {
-        val resultat = mutableListOf<XmlElement>()
-        fun visiter(element: XmlElement) {
-            element.enfants.forEach { enfant ->
-                resultat.add(enfant)
-                visiter(enfant)
+        val result = mutableListOf<XmlElement>()
+        fun visit(element: XmlElement) {
+            element.children.forEach { child ->
+                result.add(child)
+                visit(child)
             }
         }
-        visiter(this)
-        return resultat
+        visit(this)
+        return result
     }
 
     /** Chaîne des ancêtres (parent → racine). */
-    public fun ancetres(): List<XmlElement> {
-        val resultat = mutableListOf<XmlElement>()
-        var courant = parent
-        while (courant != null) {
-            resultat.add(courant)
-            courant = courant.parent
+    public fun ancestors(): List<XmlElement> {
+        val result = mutableListOf<XmlElement>()
+        var current = parent
+        while (current != null) {
+            result.add(current)
+            current = current.parent
         }
-        return resultat
+        return result
     }
 }
 
@@ -186,11 +186,11 @@ public class XmlElement(
  * @property longueur longueur du texte analysé (bornage des plages).
  */
 public data class DocumentXml(
-    public val racine: XmlElement?,
-    public val racines: List<XmlElement>,
-    public val sectionsTexte: List<SectionTexte>,
+    public val root: XmlElement?,
+    public val roots: List<XmlElement>,
+    public val sectionsText: List<SectionText>,
     public val recuperations: List<RecuperationParseur>,
-    public val longueur: Int,
+    public val length: Int,
 ) {
     /**
      * Section de texte entre balises (le contenu n'est pas conservé :
@@ -201,9 +201,9 @@ public data class DocumentXml(
      *           XML n'a AUCUNE esperluette légale non échappée
      *           (`&nom;`, `&#…;` et `&#x…;` seules).
      */
-    public data class SectionTexte(
-        public val plage: Plage,
-        public val esperluettes: List<Plage>,
+    public data class SectionText(
+        public val range: TextRange,
+        public val esperluettes: List<TextRange>,
     )
 }
 
@@ -219,5 +219,5 @@ public data class DocumentXml(
 public data class RecuperationParseur(
     public val code: String,
     public val message: String,
-    public val plage: Plage,
+    public val range: TextRange,
 )

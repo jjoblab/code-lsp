@@ -1,9 +1,9 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.catalog.CataloguePlateforme
-import jo.lspxml.context.Contexte
-import jo.lspxml.context.ContexteCurseur
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.catalog.CatalogPlateforme
+import jo.lspxml.context.Context
+import jo.lspxml.context.ContextCursor
 import jo.lspxml.parse.ParseurXml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,14 +21,14 @@ import java.io.File
  */
 class CompletionXmlTest {
     @get:Rule
-    public val dossierTemp: TemporaryFolder = TemporaryFolder()
+    public val directoryTemp: TemporaryFolder = TemporaryFolder()
 
     private val parseur = ParseurXml()
 
     /** Catalogue fixture (même montage que CataloguePlateformeTest). */
-    private fun catalogue(): CataloguePlateforme? {
-        val dossier = dossierTemp.newFolder("plateforme")
-        val data = dossier.resolve("data").apply { mkdirs() }
+    private fun catalog(): CatalogPlateforme? {
+        val directory = directoryTemp.newFolder("plateforme")
+        val data = directory.resolve("data").apply { mkdirs() }
         data.resolve("widgets.txt").writeText(
             """
             Wandroid.widget.TextView android.view.View java.lang.Object
@@ -37,8 +37,8 @@ class CompletionXmlTest {
             Wandroid.view.ViewGroup android.view.View java.lang.Object
             """.trimIndent(),
         )
-        val valeurs = data.resolve("res/values").apply { mkdirs() }
-        valeurs.resolve("attrs.xml").writeText(
+        val values = data.resolve("res/values").apply { mkdirs() }
+        values.resolve("attrs.xml").writeText(
             """
             <resources>
                 <declare-styleable name="View">
@@ -63,154 +63,154 @@ class CompletionXmlTest {
             </resources>
             """.trimIndent(),
         )
-        return CataloguePlateforme.charger(dossier)
+        return CatalogPlateforme.load(directory)
     }
 
     /** Contexte d'attribut pour un texte/élément. */
-    private fun contexteAttribut(
+    private fun contextAttribute(
         source: String,
-        decalage: Int,
-    ): Contexte.NomAttribut =
-        ContexteCurseur.analyser(source, decalage, parseur.analyser(source)) as Contexte.NomAttribut
+        offset: Int,
+    ): Context.NameAttribute =
+        ContextCursor.analyze(source, offset, parseur.analyze(source)) as Context.NameAttribute
 
-    private fun contexteBalise(
+    private fun contextBalise(
         source: String,
-        decalage: Int,
-    ): Contexte.NomDeBalise =
-        ContexteCurseur.analyser(source, decalage, parseur.analyser(source)) as Contexte.NomDeBalise
+        offset: Int,
+    ): Context.NameOfBalise =
+        ContextCursor.analyze(source, offset, parseur.analyze(source)) as Context.NameOfBalise
 
     // ── Balises ────────────────────────────────────────────────────
 
     @Test
-    fun `balises — vues du catalogue + spéciales, classement fréquentes`() {
-        val catalogue = catalogue()
-        val propositions = CompletionXml.balises(contexteBalise("<LinearLayout><", 15), catalogue)
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("TextView"))
-        assertTrue(libelles.contains("Button"))
-        assertTrue(libelles.contains("LinearLayout"))
-        assertTrue(libelles.contains("merge"))
-        assertTrue(libelles.contains("include"))
+    fun `balises — views of catalog + spéciales, ranking fréquentes`() {
+        val catalog = catalog()
+        val proposals = CompletionXml.balises(contextBalise("<LinearLayout><", 15), catalog)
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("TextView"))
+        assertTrue(labels.contains("Button"))
+        assertTrue(labels.contains("LinearLayout"))
+        assertTrue(labels.contains("merge"))
+        assertTrue(labels.contains("include"))
         // Une balise du catalogue porte son FQCN en détail.
-        val textView = propositions.single { it.libelle == "TextView" }
+        val textView = proposals.single { it.label == "TextView" }
         assertEquals("android.widget.TextView", textView.detail)
-        assertEquals(GenreCompletionXml.BALISE, textView.genre)
+        assertEquals(KindCompletionXml.BALISE, textView.kind)
         // Tri par la clé (croissant).
-        assertTrue(propositions.map { it.texteTri }.zipWithNext().all { (a, b) -> a <= b })
+        assertTrue(proposals.map { it.textTri }.zipWithNext().all { (a, b) -> a <= b })
     }
 
     @Test
-    fun `balises — préfixe filtre`() {
-        val propositions =
-            CompletionXml.balises(contexteBalise("<Text", 5), catalogue())
-        assertTrue(propositions.isNotEmpty())
-        assertTrue(propositions.all { it.libelle.startsWith("Text") })
+    fun `balises — préfixe filter`() {
+        val proposals =
+            CompletionXml.balises(contextBalise("<Text", 5), catalog())
+        assertTrue(proposals.isNotEmpty())
+        assertTrue(proposals.all { it.label.startsWith("Text") })
     }
 
     @Test
-    fun `balises — sans catalogue, silence honnête`() {
-        assertTrue(CompletionXml.balises(contexteBalise("<", 1), null).isEmpty())
+    fun `balises — without catalog, silence honest`() {
+        assertTrue(CompletionXml.balises(contextBalise("<", 1), null).isEmpty())
     }
 
     // ── Attributs ──────────────────────────────────────────────────
 
     @Test
-    fun `attributs — chaîne de classes + layout du parent + tools`() {
+    fun `attributes — chain of classes + layout of parent + tools`() {
         // Button DANS LinearLayout : attrs de Button/TextView/View +
         // layout_* du PARENT (LinearLayout_Layout : layout_weight).
-        val texte = "<LinearLayout><Button "
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("android:text"))
-        assertTrue(libelles.contains("android:id"))
-        assertTrue(libelles.contains("android:tag"))
-        assertTrue(libelles.contains("android:layout_width"))
-        assertTrue(libelles.contains("android:layout_height"))
-        assertTrue(libelles.contains("android:layout_weight"))
-        assertTrue(libelles.contains("android:layout_margin"))
-        assertTrue(libelles.any { it.startsWith("tools:") })
+        val text = "<LinearLayout><Button "
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("android:text"))
+        assertTrue(labels.contains("android:id"))
+        assertTrue(labels.contains("android:tag"))
+        assertTrue(labels.contains("android:layout_width"))
+        assertTrue(labels.contains("android:layout_height"))
+        assertTrue(labels.contains("android:layout_weight"))
+        assertTrue(labels.contains("android:layout_margin"))
+        assertTrue(labels.any { it.startsWith("tools:") })
     }
 
     @Test
-    fun `attributs — racine sans parent, layout universels seuls`() {
+    fun `attributes — root without parent, layout universels seuls`() {
         // TextView en RACINE : pas de parent → ViewGroup_Layout +
         // MarginLayout, SANS layout_weight ( LinearLayout_Layout).
-        val texte = "<TextView "
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("android:layout_width"))
-        assertTrue(libelles.contains("android:layout_margin"))
-        assertTrue(!libelles.contains("android:layout_weight"))
-        assertTrue(libelles.contains("android:text"))
+        val text = "<TextView "
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("android:layout_width"))
+        assertTrue(labels.contains("android:layout_margin"))
+        assertTrue(!labels.contains("android:layout_weight"))
+        assertTrue(labels.contains("android:text"))
     }
 
     @Test
-    fun `attributs — préfixe avec deux-points filtre l'espace de noms`() {
-        val texte = "<Button android:"
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        assertTrue(propositions.isNotEmpty())
-        assertTrue(propositions.all { it.libelle.startsWith("android:") })
-        assertTrue(!propositions.any { it.libelle.startsWith("tools:") })
+    fun `attributes — préfixe with two-points filter l'space of names`() {
+        val text = "<Button android:"
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        assertTrue(proposals.isNotEmpty())
+        assertTrue(proposals.all { it.label.startsWith("android:") })
+        assertTrue(!proposals.any { it.label.startsWith("tools:") })
     }
 
     @Test
-    fun `attributs — préfixe local sans deux-points`() {
+    fun `attributes — préfixe local without two-points`() {
         // `te` → android:text (nom local), pas android:tag.
-        val texte = "<Button te"
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("android:text"))
-        assertTrue(!libelles.contains("android:tag"))
+        val text = "<Button te"
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("android:text"))
+        assertTrue(!labels.contains("android:tag"))
     }
 
     @Test
-    fun `attributs — détail porte le format`() {
+    fun `attributes — détail gate the format`() {
         val source = "<Button "
-        val propositions = CompletionXml.attributs(contexteAttribut(source, source.length), catalogue())
-        val attrTexte = propositions.single { it.libelle == "android:text" }
-        assertEquals("format: string", attrTexte.detail)
-        val layoutWidth = propositions.single { it.libelle == "android:layout_width" }
+        val proposals = CompletionXml.attributes(contextAttribute(source, source.length), catalog())
+        val attrText = proposals.single { it.label == "android:text" }
+        assertEquals("format: string", attrText.detail)
+        val layoutWidth = proposals.single { it.label == "android:layout_width" }
         assertEquals("enum: match_parent", layoutWidth.detail)
     }
 
     @Test
-    fun `attributs — classement id puis layout puis courant`() {
-        val texte = "<LinearLayout><Button "
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        assertTrue(propositions.map { it.texteTri }.zipWithNext().all { (a, b) -> a <= b })
-        assertEquals("android:id", propositions.first().libelle)
+    fun `attributes — ranking id then layout then current`() {
+        val text = "<LinearLayout><Button "
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        assertTrue(proposals.map { it.textTri }.zipWithNext().all { (a, b) -> a <= b })
+        assertEquals("android:id", proposals.first().label)
     }
 
     @Test
-    fun `xmlns en frappe — déclarations proposees`() {
-        val texte = "<LinearLayout xmln"
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("xmlns:android"))
-        assertTrue(libelles.contains("xmlns:tools"))
-        assertTrue(libelles.contains("xmlns:app"))
+    fun `xmlns en frappe — déclarations offered`() {
+        val text = "<LinearLayout xmln"
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("xmlns:android"))
+        assertTrue(labels.contains("xmlns:tools"))
+        assertTrue(labels.contains("xmlns:app"))
         assertEquals(
             "http://schemas.android.com/apk/res/android",
-            propositions.single { it.libelle == "xmlns:android" }.detail,
+            proposals.single { it.label == "xmlns:android" }.detail,
         )
     }
 
     @Test
-    fun `attributs — élément inconnu du catalogue, View en repli`() {
+    fun `attributes — élément unknown of catalog, View en fallback`() {
         // Vue PERSONNALISÉE inconnue : les attrs de View restent
         // proposables (toute vue Android EST une View — aapt le sait).
-        val texte = "<MonBouton "
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), catalogue())
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.contains("android:id"))
-        assertTrue(!libelles.contains("android:text"))
+        val text = "<MonBouton "
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), catalog())
+        val labels = proposals.map { it.label }
+        assertTrue(labels.contains("android:id"))
+        assertTrue(!labels.contains("android:text"))
     }
 
     @Test
-    fun `attributs — sans catalogue, tools seuls`() {
-        val texte = "<Button "
-        val propositions = CompletionXml.attributs(contexteAttribut(texte, texte.length), null)
-        assertTrue(propositions.isNotEmpty())
-        assertTrue(propositions.all { it.libelle.startsWith("tools:") })
+    fun `attributes — without catalog, tools seuls`() {
+        val text = "<Button "
+        val proposals = CompletionXml.attributes(contextAttribute(text, text.length), null)
+        assertTrue(proposals.isNotEmpty())
+        assertTrue(proposals.all { it.label.startsWith("tools:") })
     }
 }

@@ -1,6 +1,6 @@
 package jo.lspxml.format
 
-import jo.lspxml.api.EditionXml
+import jo.lspxml.api.EditXml
 import jo.lspxml.parse.DocumentXml
 import jo.lspxml.parse.XmlElement
 
@@ -48,9 +48,9 @@ internal object FormatXml {
     @Suppress("ReturnCount")
 internal fun editer(
         document: DocumentXml,
-        texte: CharSequence,
+        text: CharSequence,
         tailleIndentation: Int,
-    ): List<EditionXml> = editer(document, texte, tailleIndentation, 0, texte.length)
+    ): List<EditXml> = editer(document, text, tailleIndentation, 0, text.length)
 
     /**
      * Éditions de ré-indentation BORNÉES à la PLAGE [debutPlage, finPlage)
@@ -63,55 +63,55 @@ internal fun editer(
     @Suppress("ReturnCount")
     internal fun editer(
         document: DocumentXml,
-        texte: CharSequence,
+        text: CharSequence,
         tailleIndentation: Int,
-        debutPlage: Int,
-        finPlage: Int,
-    ): List<EditionXml> {
+        startRange: Int,
+        endRange: Int,
+    ): List<EditXml> {
         // Refus honnête : arbre incomplet ou réparé — profondeur non
         // prouvable. Plage vide : rien à servir.
-        if (document.recuperations.isNotEmpty() || debutPlage >= finPlage) return emptyList()
-        val elements = elementsDe(document)
-        if (elements.any { !it.estFermee }) return emptyList()
+        if (document.recuperations.isNotEmpty() || startRange >= endRange) return emptyList()
+        val elements = elementsOf(document)
+        if (elements.any { !it.isClosed }) return emptyList()
 
-        val analyse = Analyse(elements)
-        val editions = mutableListOf<EditionXml>()
-        var debutLigne = 0
-        val longueur = texte.length
-        while (debutLigne < longueur) {
-            val finLigne =
-                texte.indexOf('\n', debutLigne).let { if (it < 0) longueur else it }
+        val analysis = Analysis(elements)
+        val edits = mutableListOf<EditXml>()
+        var startLine = 0
+        val length = text.length
+        while (startLine < length) {
+            val endLine =
+                text.indexOf('\n', startLine).let { if (it < 0) length else it }
             // La ligne INTERSECTE la plage demandée ? (le client
             // sélectionne par lignes — une ligne à cheval sur une
             // borne est candidate.)
-            if (debutLigne < finPlage && finLigne > debutPlage) {
-                val cible = analyse.niveauDe(texte, debutLigne, finLigne)
-                if (cible != null) {
-                    ajouterEditionSiDecalee(texte, debutLigne, cible, tailleIndentation, editions)
+            if (startLine < endRange && endLine > startRange) {
+                val target = analysis.levelOf(text, startLine, endLine)
+                if (target != null) {
+                    addEditSiDecalee(text, startLine, target, tailleIndentation, edits)
                 }
             }
-            debutLigne = finLigne + 1
+            startLine = endLine + 1
         }
-        return editions
+        return edits
     }
 
     /** Édition du SEUL blanc de tête, si la ligne est décalée. */
-    private fun ajouterEditionSiDecalee(
-        texte: CharSequence,
-        debutLigne: Int,
-        niveau: Int,
+    private fun addEditSiDecalee(
+        text: CharSequence,
+        startLine: Int,
+        level: Int,
         tailleIndentation: Int,
-        editions: MutableList<EditionXml>,
+        edits: MutableList<EditXml>,
     ) {
-        var premier = debutLigne
-        while (premier < texte.length && texte[premier].isWhitespace() && texte[premier] != '\n') {
-            premier += 1
+        var first = startLine
+        while (first < text.length && text[first].isWhitespace() && text[first] != '\n') {
+            first += 1
         }
-        val cible = " ".repeat(niveau.coerceAtLeast(0) * tailleIndentation)
+        val target = " ".repeat(level.coerceAtLeast(0) * tailleIndentation)
         // Déjà juste : aucune édition (une édition à l'identique serait
         // du bruit pour l'éditeur — un TextEdit sans effet).
-        if (texte.substring(debutLigne, premier) == cible) return
-        editions.add(EditionXml(debutLigne, premier, cible))
+        if (text.substring(startLine, first) == target) return
+        edits.add(EditXml(startLine, first, target))
     }
 
     /**
@@ -120,22 +120,22 @@ internal fun editer(
      * O(éléments) au pire (documents cibles ≤ 1 500 lignes : budget
      * largement tenu).
      */
-    private class Analyse(
+    private class Analysis(
         elements: List<XmlElement>,
     ) {
         /** Ouvrante début → élément (classification (a)). */
-        private val ouvranteParDebut = HashMap<Int, XmlElement>()
+        private val openingPerStart = HashMap<Int, XmlElement>()
 
         /** Fermante début → élément (classification (b)). */
-        private val fermanteParDebut = HashMap<Int, XmlElement>()
+        private val closingPerStart = HashMap<Int, XmlElement>()
 
         /** Tous les éléments (classifications (c) et (d)). */
         private val elements: List<XmlElement> = elements
 
         init {
             for (element in elements) {
-                ouvranteParDebut[element.plageOuvrante.debut] = element
-                element.plageFermante?.let { fermanteParDebut[it.debut] = element }
+                openingPerStart[element.rangeOpening.start] = element
+                element.rangeClosing?.let { closingPerStart[it.start] = element }
             }
         }
 
@@ -144,29 +144,29 @@ internal fun editer(
          * [finLigne]) — `null` pour une ligne blanche (aucune édition)
          * ou hors arbre (texte avant/après racine : niveau 0 rendu).
          */
-        fun niveauDe(
-            texte: CharSequence,
-            debutLigne: Int,
-            finLigne: Int,
+        fun levelOf(
+            text: CharSequence,
+            startLine: Int,
+            endLine: Int,
         ): Int? {
-            var premier = debutLigne
-            while (premier < finLigne && texte[premier].isWhitespace()) premier += 1
-            if (premier >= finLigne) return null // ligne blanche : le vide ne bouge pas
+            var first = startLine
+            while (first < endLine && text[first].isWhitespace()) first += 1
+            if (first >= endLine) return null // ligne blanche : le vide ne bouge pas
 
-            val continuant = elementContinuant(premier)
+            val continuant = elementContinuant(first)
             return when {
                 // (a) la ligne OUVRE une balise — profondeur de l'élément.
-                ouvranteParDebut[premier] != null ->
-                    ancetresDe(ouvranteParDebut[premier]!!)
+                openingPerStart[first] != null ->
+                    ancestorsOf(openingPerStart[first]!!)
                 // (b) la ligne FERME — profondeur de l'élément fermé.
-                fermanteParDebut[premier] != null ->
-                    ancetresDe(fermanteParDebut[premier]!!)
+                closingPerStart[first] != null ->
+                    ancestorsOf(closingPerStart[first]!!)
                 // (c) continuation d'une balise multi-ligne (attribut
                 // aligné SOUS l'ouvrante — un niveau plus profond).
-                continuant != null -> ancetresDe(continuant) + 1
+                continuant != null -> ancestorsOf(continuant) + 1
                 // (d) contenu (texte/commentaire/CDATA/PI) — nombre
                 // d'éléments FERMÉS englobant strictement la position.
-                else -> contenuProfondeur(premier)
+                else -> contenuDepth(first)
             }
         }
 
@@ -177,7 +177,7 @@ internal fun editer(
          */
         private fun elementContinuant(position: Int): XmlElement? =
             elements.firstOrNull { element ->
-                position > element.plageOuvrante.debut && position < element.plageOuvrante.fin
+                position > element.rangeOpening.start && position < element.rangeOpening.end
             }
 
         /**
@@ -186,26 +186,26 @@ internal fun editer(
          * après — le texte DANS un élément compte cet élément ; un
          * élément dont la fermante commence ICI est classé (b)).
          */
-        private fun contenuProfondeur(position: Int): Int =
+        private fun contenuDepth(position: Int): Int =
             elements.count { element ->
-                !element.autoFermante && element.plageFermante != null &&
-                    element.plageOuvrante.fin <= position &&
-                    element.plageFermante!!.debut >= position
+                !element.autoClosing && element.rangeClosing != null &&
+                    element.rangeOpening.end <= position &&
+                    element.rangeClosing!!.start >= position
             }
 
         /** Nombre d'ancêtres d'un élément (la racine est au niveau 0). */
-        private fun ancetresDe(element: XmlElement): Int {
-            var niveau = 0
-            var courant: XmlElement? = element.parent
-            while (courant != null) {
-                niveau += 1
-                courant = courant.parent
+        private fun ancestorsOf(element: XmlElement): Int {
+            var level = 0
+            var current: XmlElement? = element.parent
+            while (current != null) {
+                level += 1
+                current = current.parent
             }
-            return niveau
+            return level
         }
     }
 
     /** Tous les éléments du document, en FLUX plat (miroir session). */
-    private fun elementsDe(document: DocumentXml): List<XmlElement> =
-        document.racines.flatMap { listOf(it) + it.descendants() }
+    private fun elementsOf(document: DocumentXml): List<XmlElement> =
+        document.roots.flatMap { listOf(it) + it.descendants() }
 }

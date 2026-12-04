@@ -125,7 +125,7 @@ class SurveillantFichiersHoteTest {
     @Test
     fun `boucle - destination reçoit les événements, tour fautif ne casse pas`() {
         val s = SurveillantFichiersHote(project, periodeMs = 50L)
-        val recus = mutableListOf<DidChangeWatchedFilesParams>()
+        val received = mutableListOf<DidChangeWatchedFilesParams>()
         var fautif = true
         val scope = CoroutineScope(Dispatchers.Default)
         val job =
@@ -134,7 +134,7 @@ class SurveillantFichiersHoteTest {
                     fautif = false
                     error("destination fautive au premier tour (test)")
                 }
-                recus.add(params)
+                received.add(params)
             }
         // Premier fichier : la destination reçoit puis LÈVE (tour fautif —
         // événement perdu, baseline déjà avancée : sémantique documentée).
@@ -148,7 +148,7 @@ class SurveillantFichiersHoteTest {
         File(project, "src/Tardif2.java").apply { writeText("class T2 {}\n") }
         Thread.sleep(300)
         scope.cancel()
-        assertTrue(recus.isNotEmpty(), "la boucle a survécu et pousse les événements suivants")
+        assertTrue(received.isNotEmpty(), "la boucle a survécu et pousse les événements suivants")
         assertTrue(job.isCancelled || job.isCompleted)
     }
 }

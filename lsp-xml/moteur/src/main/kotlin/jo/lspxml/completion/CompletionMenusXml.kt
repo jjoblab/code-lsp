@@ -1,8 +1,8 @@
 package jo.lspxml.completion
 
-import jo.lspxml.api.GenreCompletionXml
-import jo.lspxml.api.PropositionCompletionXml
-import jo.lspxml.context.Contexte
+import jo.lspxml.api.KindCompletionXml
+import jo.lspxml.api.ProposalCompletionXml
+import jo.lspxml.context.Context
 
 /**
  * Complétion du genre MENU (XE5, LSP_XML.md §4.3 — « menus : mêmes
@@ -27,7 +27,7 @@ internal object CompletionMenusXml {
         )
 
     /** Enfants ADMISSIBLES selon le parent (null = racine du fichier). */
-    private val ENFANTS: Map<String, List<String>> =
+    private val CHILDREN: Map<String, List<String>> =
         mapOf(
             "menu" to listOf("item", "group"),
             "group" to listOf("item"),
@@ -35,7 +35,7 @@ internal object CompletionMenusXml {
         )
 
     /** Attributs PAR BALISE (nom complet → détail court). */
-    private val ATTRIBUTS: Map<String, List<Pair<String, String>>> =
+    private val ATTRIBUTES: Map<String, List<Pair<String, String>>> =
         mapOf(
             "item" to listOf(
                 "android:id" to "identifiant (@+id/…)",
@@ -70,7 +70,7 @@ internal object CompletionMenusXml {
         )
 
     /** Attributs d'abord (le candidat probable en tête de palette). */
-    private val ATTRIBUTS_FREQUENTS: List<String> =
+    private val ATTRIBUTES_FREQUENTS: List<String> =
         listOf(
             "android:id", "android:title", "android:icon",
             "android:showAsAction", "app:showAsAction",
@@ -98,31 +98,31 @@ internal object CompletionMenusXml {
      * Complétion du NOM DE BALISE — `menu` en racine, ENFANTS du
      * parent connu (X4 : parent inconnu = silence).
      */
-    internal fun balises(contexte: Contexte.NomDeBalise): List<PropositionCompletionXml> {
-        val parent = contexte.parent
+    internal fun balises(context: Context.NameOfBalise): List<ProposalCompletionXml> {
+        val parent = context.parent
         val admissibles =
             when {
                 parent == null -> listOf("menu")
 
-                ENFANTS.containsKey(parent.nom) -> ENFANTS.getValue(parent.nom)
+                CHILDREN.containsKey(parent.name) -> CHILDREN.getValue(parent.name)
 
                 else -> return emptyList()
             }
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in admissibles) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.BALISE,
-                        detail = BALISES[nom],
-                        texteTri = ClassementXml.cleTri(ClassementXml.rangBalise(nom), nom),
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in admissibles) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.BALISE,
+                        detail = BALISES[name],
+                        textTri = RankingXml.keyTri(RankingXml.rankBalise(name), name),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -135,32 +135,32 @@ internal object CompletionMenusXml {
      * racine sans attributs) — chacun porte sa décision de silence X4.
      */
     @Suppress("ReturnCount")
-    internal fun attributs(contexte: Contexte.NomAttribut): List<PropositionCompletionXml> {
-        val prefixe = contexte.prefixeTape
-        if (CompletionXml.frappeDeDeclarationXmlns(prefixe)) {
-            return CompletionXml.attributsXmlns(prefixe)
+    internal fun attributes(context: Context.NameAttribute): List<ProposalCompletionXml> {
+        val prefix = context.prefixTape
+        if (CompletionXml.frappeOfDeclarationXmlns(prefix)) {
+            return CompletionXml.attributesXmlns(prefix)
         }
-        val element = contexte.element ?: return emptyList()
-        val candidats = ATTRIBUTS[element.nom] ?: return emptyList()
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for ((nom, detail) in candidats) {
-            if (CompletionXml.correspondancePrefixe(prefixe, nom)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.ATTRIBUT,
+        val element = context.element ?: return emptyList()
+        val candidates = ATTRIBUTES[element.name] ?: return emptyList()
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for ((name, detail) in candidates) {
+            if (CompletionXml.mappingPrefix(prefix, name)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.ATTRIBUTE,
                         detail = detail,
-                        texteTri =
-                            ClassementXml.cleTri(
-                                ATTRIBUTS_FREQUENTS.indexOf(nom).takeIf { it >= 0 }
-                                    ?: ClassementXml.rangAttribut(nom),
-                                nom,
+                        textTri =
+                            RankingXml.keyTri(
+                                ATTRIBUTES_FREQUENTS.indexOf(name).takeIf { it >= 0 }
+                                    ?: RankingXml.rankAttribute(name),
+                                name,
                             ),
                     ),
                 )
             }
         }
-        return propositions.sortedBy { it.texteTri }
+        return proposals.sortedBy { it.textTri }
     }
 
     /**
@@ -169,34 +169,34 @@ internal object CompletionMenusXml {
      * VALUES général apporte les références `@…` (icônes, titres) et
      * les énumérations du catalogue : la SESSION fusionne.
      */
-    internal fun valeurs(contexte: Contexte.Valeur): List<PropositionCompletionXml> {
-        val local = contexte.attribut.substringAfter(':')
-        val prefixe = contexte.prefixeTape
-        val propositions = mutableListOf<PropositionCompletionXml>()
-        for (nom in FANIONS[local] ?: emptyList()) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.VALEUR_FANION,
+    internal fun values(context: Context.Value): List<ProposalCompletionXml> {
+        val local = context.attribute.substringAfter(':')
+        val prefix = context.prefixTape
+        val proposals = mutableListOf<ProposalCompletionXml>()
+        for (name in FANIONS[local] ?: emptyList()) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.VALUE_FANION,
                         detail = "flag (combinables par |)",
-                        texteTri = ClassementXml.cleTri(ClassementXml.RANG_VALEUR, nom),
+                        textTri = RankingXml.keyTri(RankingXml.RANK_VALUE, name),
                     ),
                 )
             }
         }
-        for (nom in ENUMERATIONS[local] ?: emptyList()) {
-            if (prefixe.isEmpty() || nom.startsWith(prefixe)) {
-                propositions.add(
-                    PropositionCompletionXml(
-                        libelle = nom,
-                        genre = GenreCompletionXml.VALEUR_ENUM,
+        for (name in ENUMERATIONS[local] ?: emptyList()) {
+            if (prefix.isEmpty() || name.startsWith(prefix)) {
+                proposals.add(
+                    ProposalCompletionXml(
+                        label = name,
+                        kind = KindCompletionXml.VALUE_ENUM,
                         detail = "enum",
-                        texteTri = ClassementXml.cleTri(ClassementXml.RANG_VALEUR, nom),
+                        textTri = RankingXml.keyTri(RankingXml.RANK_VALUE, name),
                     ),
                 )
             }
         }
-        return propositions
+        return proposals
     }
 }

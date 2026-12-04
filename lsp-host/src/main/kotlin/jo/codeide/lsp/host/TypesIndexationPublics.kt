@@ -11,13 +11,13 @@ public enum class PhaseDetailleeIndexation {
     INITIAL,
 
     /** Indexation des bibliothèques et SDK (jars du classpath). */
-    BIBLIOTHEQUES,
+    LIBRARIES,
 
     /** Ré-analyse des fichiers sources du projet (`.java` etc.). */
     SOURCES,
 
     /** Phase inconnue ou non applicable (phase PRET/PARTIEL/ERREUR). */
-    AUCUNE,
+    NONE,
 }
 
 /**
@@ -26,10 +26,10 @@ public enum class PhaseDetailleeIndexation {
  */
 public enum class EtatEntreeTravailIndexation {
     /** En attente de traitement (pas encore commencée). */
-    EN_ATTENTE,
+    EN_WAIT,
 
     /** En cours de traitement (entrée active). */
-    ACTIF,
+    ACTIVE,
 
     /** Terminée avec succès (entrée indexée ou reprise valide). */
     TERMINE,
@@ -66,7 +66,7 @@ public data class BreakdownIndexeurIndexation(
     public val identifiant: String,
     public val label: String,
     public val millisecondesCumulees: Long,
-    public val nombreEntrees: Int,
+    public val nombreEntries: Int,
 )
 
 /**
@@ -77,7 +77,7 @@ public data class BreakdownIndexeurIndexation(
  * @property sourcesMs durée de la phase sources (ms).
  */
 public data class DureesPhasesIndexation(
-    public val bibliothequesMs: Long,
+    public val librariesMs: Long,
     public val sourcesMs: Long,
 )
 
@@ -95,12 +95,12 @@ public data class DureesPhasesIndexation(
  * @property horodatageMs horodatage du passage (epoch UTC, ms).
  */
 public data class BilanDernierPassageIndexation(
-    public val dureeMs: Long,
+    public val durationMs: Long,
     public val artefactsTotal: Int,
     public val artefactsRepris: Int,
     public val artefactsReconstruits: Int,
-    public val fichiersParcourus: Int,
-    public val fichiersReanalyses: Int,
+    public val filesParcourus: Int,
+    public val filesReanalyses: Int,
     public val indexeurPlusCouteux: String?,
     public val horodatageMs: Long,
 )

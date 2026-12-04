@@ -2,7 +2,7 @@ package jo.lspxml.session
 
 import jo.lspxml.api.ClasspathXml
 import jo.lspxml.api.CodesDiagnosticsXml
-import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SeverityXml
 import jo.lspxml.parse.ParseurXml
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -22,27 +22,27 @@ import org.junit.rules.TemporaryFolder
  */
 class SessionP3Test {
     @get:Rule
-    public val dossierTemp: TemporaryFolder = TemporaryFolder()
+    public val directoryTemp: TemporaryFolder = TemporaryFolder()
 
     private val uriLayout = "file:///projets/app/src/main/res/layout/main.xml"
     private val uriValues = "file:///projets/app/src/main/res/values/styles.xml"
 
     /** Layout minimal avec xmlns:android (les règles de structure taisent). */
-    private fun layout(valeur: String): String =
+    private fun layout(value: String): String =
         "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" " +
-            "android:text=\"$valeur\"/>"
+            "android:text=\"$value\"/>"
 
     /** Session nourrie d'une racine projet (strings.xml) ET d'un AAR Material fictif. */
-    private fun sessionNourrie(corrompreAar: Boolean = false): SessionLangageXmlImpl {
-        val racine = dossierTemp.newFolder("src")
-        racine.resolve("res/values").apply { mkdirs() }
+    private fun sessionNourrie(corrompreAar: Boolean = false): SessionLanguageXmlImpl {
+        val root = directoryTemp.newFolder("src")
+        root.resolve("res/values").apply { mkdirs() }
             .resolve("strings.xml")
             .writeText("<resources><string name=\"app_nom\">CodeIDE</string></resources>")
-        val aar = dossierTemp.newFolder("libs").resolve("material-1.12.0.aar")
+        val aar = directoryTemp.newFolder("libs").resolve("material-1.12.0.aar")
         if (corrompreAar) {
             aar.writeBytes(byteArrayOf(9, 8, 7, 6)) // PAS un ZIP
         } else {
-            val valeurs =
+            val values =
                 "<resources>" +
                     "<style name=\"Theme.Material3.DayNight\" parent=\"android:Theme.Material\"/>" +
                     "<attr name=\"material_btn\" format=\"reference\"/>" +
@@ -50,17 +50,17 @@ class SessionP3Test {
                     "</resources>"
             ZipOutputStream(aar.outputStream()).use { zip ->
                 zip.putNextEntry(java.util.zip.ZipEntry("res/values/values.xml"))
-                zip.write(valeurs.toByteArray())
+                zip.write(values.toByteArray())
                 zip.closeEntry()
             }
         }
-        val session = SessionLangageXmlImpl(ParseurXml())
+        val session = SessionLanguageXmlImpl(ParseurXml())
         session.definirClasspath(
             ClasspathXml(
-                dossierPlateforme = null,
-                racinesSources = listOf(racine),
-                vueNoms = null,
-                racinesAar = listOf(aar),
+                directoryPlateforme = null,
+                rootsSources = listOf(root),
+                viewNames = null,
+                rootsAar = listOf(aar),
             ),
         )
         return session
@@ -69,105 +69,105 @@ class SessionP3Test {
     // ── Résolution (fin du faux positif XP1) ───────────────────────
 
     @Test
-    fun `reference lib — material resolu, inconnu projet en ERREUR legitime`() {
+    fun `reference lib — material resolved, unknown project en error legitime`() {
         val session = sessionNourrie()
-        session.ouvrirDocument(uriLayout, layout("@style/Theme.Material3.DayNight"))
+        session.openDocument(uriLayout, layout("@style/Theme.Material3.DayNight"))
         assertTrue(
             "une référence de DÉPENDANCE indexée n'est plus signalée",
-            session.diagnostics(uriLayout).none { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLUE },
+            session.diagnostics(uriLayout).none { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLVED },
         )
         // Le PROJET et la BIBLIOTHÈQUE se valent : app_nom (projet) OK aussi.
         session.modifierDocument(uriLayout, layout("@string/app_nom"))
-        assertTrue(session.diagnostics(uriLayout).none { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLUE })
+        assertTrue(session.diagnostics(uriLayout).none { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLVED })
         // L'inconnu des TROIS sources est un VRAI positif — ERREUR.
         session.modifierDocument(uriLayout, layout("@string/inconnu"))
-        val diagnostic = session.diagnostics(uriLayout).single { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLUE }
-        assertEquals(SeveriteXml.ERREUR, diagnostic.severite)
+        val diagnostic = session.diagnostics(uriLayout).single { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLVED }
+        assertEquals(SeverityXml.ERROR, diagnostic.severity)
         assertTrue(diagnostic.message.contains("bibliothèques"))
     }
 
     @Test
-    fun `doute — aar corrompu, la gravite redescend en AVERTISSEMENT`() {
+    fun `doute — aar corrompu, the gravite redescend en warning`() {
         val session = sessionNourrie(corrompreAar = true)
-        session.ouvrirDocument(uriLayout, layout("@string/inconnu"))
-        val diagnostic = session.diagnostics(uriLayout).single { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLUE }
-        assertEquals(SeveriteXml.AVERTISSEMENT, diagnostic.severite)
+        session.openDocument(uriLayout, layout("@string/inconnu"))
+        val diagnostic = session.diagnostics(uriLayout).single { it.code == CodesDiagnosticsXml.REFERENCE_NON_RESOLVED }
+        assertEquals(SeverityXml.WARNING, diagnostic.severity)
     }
 
     // ── Survol (détail bibliothèque) ───────────────────────────────
 
     @Test
-    fun `survol — projet, bibliothèque, inconnu`() {
+    fun `hover — project, bibliothèque, unknown`() {
         val session = sessionNourrie()
-        session.ouvrirDocument(uriLayout, layout("@string/app_nom"))
-        val sourceProjet = layout("@string/app_nom")
+        session.openDocument(uriLayout, layout("@string/app_nom"))
+        val sourceProject = layout("@string/app_nom")
         assertEquals(
             "string « app_nom » — projet, strings.xml",
-            session.survol(uriLayout, sourceProjet.indexOf("app_nom") + 2)?.valeur,
+            session.hover(uriLayout, sourceProject.indexOf("app_nom") + 2)?.value,
         )
         val sourceLib = layout("@style/Theme.Material3.DayNight")
         session.modifierDocument(uriLayout, sourceLib)
         assertEquals(
             "style « Theme.Material3.DayNight » — bibliothèque, material-1.12.0.aar",
-            session.survol(uriLayout, sourceLib.indexOf("DayNight") + 2)?.valeur,
+            session.hover(uriLayout, sourceLib.indexOf("DayNight") + 2)?.value,
         )
-        val sourceInconnu = layout("@string/inconnu")
-        session.modifierDocument(uriLayout, sourceInconnu)
+        val sourceUnknown = layout("@string/inconnu")
+        session.modifierDocument(uriLayout, sourceUnknown)
         assertEquals(
             null,
-            session.survol(uriLayout, sourceInconnu.indexOf("inconnu") + 2)?.valeur,
+            session.hover(uriLayout, sourceUnknown.indexOf("inconnu") + 2)?.value,
         )
     }
 
     // ── Complétion (styles/attrs des dépendances) ──────────────────
 
     @Test
-    fun `completion — types, noms et attrs de bibliothèque`() {
+    fun `completion — types, names and attrs of bibliothèque`() {
         val session = sessionNourrie()
         // @sty : le TYPE style vient de la BIBLIOTHÈQUE (aucun style projet).
         val sourceTypes = layout("@sty")
-        session.ouvrirDocument(uriLayout, sourceTypes)
+        session.openDocument(uriLayout, sourceTypes)
         val types = session.completion(uriLayout, sourceTypes.indexOf("@sty") + 4)
-        assertTrue(types.any { it.libelle == "@style/" && it.detail?.contains("bibliothèques") == true })
+        assertTrue(types.any { it.label == "@style/" && it.detail?.contains("bibliothèques") == true })
         // @style/Th : le NOM de la dépendance est proposé.
-        val sourceNoms = layout("@style/Th")
-        session.modifierDocument(uriLayout, sourceNoms)
-        val noms = session.completion(uriLayout, sourceNoms.indexOf("@style/Th") + 9)
-        assertTrue(noms.any { it.libelle == "@style/Theme.Material3.DayNight" && it.detail == "bibliothèque" })
+        val sourceNames = layout("@style/Th")
+        session.modifierDocument(uriLayout, sourceNames)
+        val names = session.completion(uriLayout, sourceNames.indexOf("@style/Th") + 9)
+        assertTrue(names.any { it.label == "@style/Theme.Material3.DayNight" && it.detail == "bibliothèque" })
         // ?attr/mate : les attrs de la dépendance (styleable compris).
         val sourceAttr = layout("?attr/mate")
         session.modifierDocument(uriLayout, sourceAttr)
         val attrs =
             session
                 .completion(uriLayout, sourceAttr.indexOf("?attr/mate") + 10)
-                .map { it.libelle }
+                .map { it.label }
         assertTrue(attrs.contains("?attr/material_btn"))
         assertTrue(attrs.contains("?attr/material_shape"))
     }
 
     @Test
-    fun `completion parent — styles de bibliothèque proposés`() {
+    fun `completion parent — styles of bibliothèque proposés`() {
         val session = sessionNourrie()
         val source = "<resources><style name=\"App\" parent=\"Theme.Mate\"/></resources>"
-        session.ouvrirDocument(uriValues, source)
-        val propositions =
+        session.openDocument(uriValues, source)
+        val proposals =
             session
                 .completion(uriValues, source.indexOf("Theme.Mate") + "Theme.Mate".length)
-                .map { it.libelle }
+                .map { it.label }
         assertTrue(
             "le thème Material de la dépendance apparaît dans parent=",
-            propositions.contains("Theme.Material3.DayNight"),
+            proposals.contains("Theme.Material3.DayNight"),
         )
     }
 
     // ── Définitions (projet seul — D3 : pas de saut dans une archive) ─
 
     @Test
-    fun `definitions — projet seul, bibliothèque sans saut`() {
+    fun `definitions — project sole, bibliothèque without jump`() {
         val session = sessionNourrie()
-        val sourceProjet = layout("@string/app_nom")
-        session.ouvrirDocument(uriLayout, sourceProjet)
-        assertEquals(1, session.definitions(uriLayout, sourceProjet.indexOf("app_nom") + 2).size)
+        val sourceProject = layout("@string/app_nom")
+        session.openDocument(uriLayout, sourceProject)
+        assertEquals(1, session.definitions(uriLayout, sourceProject.indexOf("app_nom") + 2).size)
         val sourceLib = layout("@style/Theme.Material3.DayNight")
         session.modifierDocument(uriLayout, sourceLib)
         assertTrue(

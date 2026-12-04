@@ -3,7 +3,7 @@ package jo.codeide.lsp.host.harnais
 import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -51,7 +51,7 @@ public object ServeurStdio {
         val root = File(System.getenv("HARNAIS_RACINE") ?: error("HARNAIS_RACINE requis"))
         val stdlib = System.getenv("HARNAIS_STDLIB")?.let(::File)?.takeIf { it.isFile }
         val androidJar = System.getenv("HARNAIS_ANDROID_JAR")?.let(::File)?.takeIf { it.isFile }
-        val dossierIndex = System.getenv("HARNAIS_INDEX")?.let(::File)
+        val directoryIndex = System.getenv("HARNAIS_INDEX")?.let(::File)
         val dossierIndexKotlin = System.getenv("HARNAIS_INDEX_KOTLIN")?.let(::File)
         val sources = File(root, "src").apply { mkdirs() }
 
@@ -59,7 +59,7 @@ public object ServeurStdio {
         val sessionJava =
             SessionLsp(
                 rootProject = root,
-                stockageIndex = dossierIndex ?: File(root, "index"),
+                stockageIndex = directoryIndex ?: File(root, "index"),
             )
         // Classpath miroir de la production : stdlib + PLATEFORME
         // (CodeIDE nourrit toujours l'union jars + android.jar).
@@ -92,7 +92,7 @@ public object ServeurStdio {
         val facadeKotlin =
             SessionLspKotlin(
                 rootProject = root,
-                dossierIndex = dossierIndexKotlin,
+                directoryIndex = dossierIndexKotlin,
                 sessionJava = sessionJava,
             )
         facadeKotlin.appliquerClasspath(result)
@@ -104,7 +104,7 @@ public object ServeurStdio {
         val server = facadeKotlin.server()
 
         val lanceur = LSPLauncher.createServerLauncher(server, System.`in`, System.out)
-        (server as ServeurLangageKotlin).connect(lanceur.remoteProxy)
+        (server as ServerLanguageKotlin).connect(lanceur.remoteProxy)
         lanceur.startListening().get()
 
         // stdin fermé (le client a fini) : arrêt exhaustif, sortie propre.

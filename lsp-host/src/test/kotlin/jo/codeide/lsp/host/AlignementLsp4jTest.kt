@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -119,7 +119,7 @@ class AlignementLsp4jTest {
      */
     @Test
     fun `kotlin - le serveur du pack (0-21-2) fonctionne sous 0-22-0`() {
-        val server = ServeurLangageKotlin()
+        val server = ServerLanguageKotlin()
         run {
             val result =
                 server

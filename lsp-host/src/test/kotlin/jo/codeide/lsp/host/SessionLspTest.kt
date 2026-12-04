@@ -139,10 +139,10 @@ class SessionLspTest {
                 stockageIndex = tmp.resolve("index-2").toFile(),
             )
         session.appliquerClasspath(fixture.resultatClasspath(jar))
-        assertNotNull(session.modele.value)
+        assertNotNull(session.model.value)
         session.close()
         session.close() // idempotent
-        assertTrue(session.modele.value == null, "le modèle est vidé à la fermeture")
+        assertTrue(session.model.value == null, "le modèle est vidé à la fermeture")
     }
 
     /**
@@ -184,7 +184,7 @@ class SessionLspTest {
             "des segments apparaissent dans le stockage après close — " +
                 "la fermeture n'attend pas l'arrêt effectif (régression v0.121.0)",
         )
-        assertTrue(session.modele.value == null, "le modèle est vidé à la fermeture")
+        assertTrue(session.model.value == null, "le modèle est vidé à la fermeture")
     }
 
     /** Attend PRÊT sur le flux public (index fusion construit). */

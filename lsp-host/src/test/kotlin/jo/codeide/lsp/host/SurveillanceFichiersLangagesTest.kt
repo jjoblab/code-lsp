@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.lsp.model.ClasspathInstantane
 import jo.codeide.lsp.model.EnsemblesSources
 import jo.codeide.lsp.model.ModuleLsp
@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit
 class SurveillanceFichiersLangagesTest {
     /** Dossier temporaire du projet (racine + sources). */
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /** L'espace des trois langues : session Java + façades branchées. */
     private class Espace(
@@ -69,7 +69,7 @@ class SurveillanceFichiersLangagesTest {
         val session =
             SessionLsp(
                 rootProject = root,
-                stockageIndex = dossierTemp.resolve("index-${System.nanoTime()}"),
+                stockageIndex = directoryTemp.resolve("index-${System.nanoTime()}"),
                 config = ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS),
             )
         val kotlin = SessionLspKotlin(root, sessionJava = session)
@@ -98,7 +98,7 @@ class SurveillanceFichiersLangagesTest {
                         androidJar = null,
                         ignore = false,
                         raisonIgnore = null,
-                        avertissements = emptyList(),
+                        warnings = emptyList(),
                         fingerprint = "module-app",
                     ),
                 ),
@@ -107,14 +107,14 @@ class SurveillanceFichiersLangagesTest {
 
     /** Client espion : collecte les publications de diagnostics. */
     private class EspionClient : LanguageClient {
-        public val recus: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
+        public val received: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
 
         override fun telemetryEvent(obj: Any?) {
             // Non sollicité.
         }
 
         override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-            recus.add(params)
+            received.add(params)
         }
 
         override fun showMessage(params: MessageParams) {
@@ -142,7 +142,7 @@ class SurveillanceFichiersLangagesTest {
     ): org.eclipse.lsp4j.PublishDiagnosticsParams {
         val end = System.currentTimeMillis() + delayMs
         while (System.currentTimeMillis() < end) {
-            val recue = espion.recus.drop(since).lastOrNull { it.uri == uri }
+            val recue = espion.received.drop(since).lastOrNull { it.uri == uri }
             if (recue != null) return recue
             Thread.sleep(50)
         }
@@ -150,8 +150,8 @@ class SurveillanceFichiersLangagesTest {
     }
 
     /** Serveur Kotlin du pack réel + espion branchés (initialize + initialized). */
-    private fun serveurKotlin(space: Espace): Pair<ServeurLangageKotlin, EspionClient> {
-        val server = space.kotlin.server() as ServeurLangageKotlin
+    private fun serveurKotlin(space: Espace): Pair<ServerLanguageKotlin, EspionClient> {
+        val server = space.kotlin.server() as ServerLanguageKotlin
         val espion = EspionClient()
         server.connect(espion)
         server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
@@ -170,7 +170,7 @@ class SurveillanceFichiersLangagesTest {
 
     @Test
     fun `kotlin - un fichier externe modifie rafraichit les diagnostics du document ouvert`() {
-        val root = dossierTemp.resolve("projet-kt").apply { mkdirs() }
+        val root = directoryTemp.resolve("projet-kt").apply { mkdirs() }
         val sources = root.resolve("src/main/java").apply { mkdirs() }
         val space = espaceAvecSurveillanceManuelle(root)
         try {
@@ -210,7 +210,7 @@ class SurveillanceFichiersLangagesTest {
                 // La preuve du rafraîchissement : le même texte repoussé
                 // (nudge) republie SANS kt.unresolved — util() est résolue.
                 Thread.sleep(500) // le scan rafraîchi du pack (fil dédié)
-                val compteAvant = espion.recus.size
+                val compteAvant = espion.received.size
                 server.textDocumentService.didChange(
                     org.eclipse.lsp4j.DidChangeTextDocumentParams(
                         org.eclipse.lsp4j.VersionedTextDocumentIdentifier(a.toURI().toString(), 2),
@@ -236,7 +236,7 @@ class SurveillanceFichiersLangagesTest {
 
     @Test
     fun `xml - une ressource externe creee rafraichit les diagnostics du document ouvert`() {
-        val root = dossierTemp.resolve("projet-xml").apply { mkdirs() }
+        val root = directoryTemp.resolve("projet-xml").apply { mkdirs() }
         val sources = root.resolve("src/main").apply { mkdirs() }
         val space = espaceAvecSurveillanceManuelle(root)
         try {
@@ -257,7 +257,7 @@ class SurveillanceFichiersLangagesTest {
                         TextDocumentItem(activity.toURI().toString(), "xml", 1, activity.readText()),
                     ),
                 )
-                val initiale = espion.recus.last()
+                val initiale = espion.received.last()
                 assertTrue(
                     initiale.diagnostics.any { it.code?.left == "xml.referenceNonResolue" },
                     "@string/titre non déclarée : la publication initiale porte la référence non résolue",
@@ -278,7 +278,7 @@ class SurveillanceFichiersLangagesTest {
 
                 // Le serveur XML a RE-SCANNÉ l'index puis republié : la
                 // référence est résolue — plus de xml.referenceNonResolue.
-                val after = espion.recus.last()
+                val after = espion.received.last()
                 assertEquals(activity.toURI().toString(), after.uri)
                 assertTrue(
                     after.diagnostics.none { it.code?.left == "xml.referenceNonResolue" },
@@ -295,7 +295,7 @@ class SurveillanceFichiersLangagesTest {
 
     @Test
     fun `serveur arrete - il ne recoit plus rien, les vivants si`() {
-        val root = dossierTemp.resolve("projet-arret").apply { mkdirs() }
+        val root = directoryTemp.resolve("projet-arret").apply { mkdirs() }
         val space = espaceAvecSurveillanceManuelle(root)
         try {
             // Le classpath Kotlin connaît la racine (scan des sources —
@@ -332,7 +332,7 @@ class SurveillanceFichiersLangagesTest {
                 ),
             )
             Thread.sleep(500) // le scan rafraîchi du pack (fil dédié)
-            val compteAvant = second.second.recus.size
+            val compteAvant = second.second.received.size
             second.first.textDocumentService.didChange(
                 org.eclipse.lsp4j.DidChangeTextDocumentParams(
                     org.eclipse.lsp4j.VersionedTextDocumentIdentifier(b.toURI().toString(), 2),
@@ -355,7 +355,7 @@ class SurveillanceFichiersLangagesTest {
 
     @Test
     fun `fermeture des facades - desinscription du surveillant, aucune fuite`() {
-        val root = dossierTemp.resolve("projet-fermeture").apply { mkdirs() }
+        val root = directoryTemp.resolve("projet-fermeture").apply { mkdirs() }
         val space = espaceAvecSurveillanceManuelle(root)
         // Fermeture des façades : elles se DÉSINSCRIVENT du registre de la
         // session Java — une poussée ultérieure ne doit ni lever ni
@@ -376,11 +376,11 @@ class SurveillanceFichiersLangagesTest {
 
     @Test
     fun `interrupteur - surveillance desactivee, aucune boucle pour les trois langages`() {
-        val root = dossierTemp.resolve("projet-interrupteur").apply { mkdirs() }
+        val root = directoryTemp.resolve("projet-interrupteur").apply { mkdirs() }
         val session =
             SessionLsp(
                 rootProject = root,
-                stockageIndex = dossierTemp.resolve("index-coupe"),
+                stockageIndex = directoryTemp.resolve("index-coupe"),
                 config = ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS),
             )
         try {

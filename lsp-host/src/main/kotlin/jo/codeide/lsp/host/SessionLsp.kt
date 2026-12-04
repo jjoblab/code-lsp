@@ -172,7 +172,7 @@ public class SessionLsp(
     /** Dispatcher de la session (relances dynamiques du surveillant, lot LSP-1). */
     private val dispatcheurSession = dispatcheurIo
 
-    private var fermee = false
+    private var closed = false
 
     init {
         // ADR 0215 (découverte D6) : ROUTAGE fichier → module — le serveur
@@ -255,7 +255,7 @@ public class SessionLsp(
     }
 
     /** Modèle courant (null avant le premier sync réussi). */
-    public val modele: StateFlow<ProjetLsp?> get() = depot.snapshot
+    public val model: StateFlow<ProjetLsp?> get() = depot.snapshot
 
     /** État d'indexation de la vue fusion (flux public, découplé des types d'index). */
     public val etatIndexation: StateFlow<EtatIndexation>
@@ -313,7 +313,7 @@ public class SessionLsp(
                 }
 
                 is jo.codeide.lsp.model.EtatVerification.NonVerifie -> {
-                    "non verifie (${verification.ecarts.size} ecart(s))"
+                    "non verifie (${verification.deviations.size} ecart(s))"
                 }
             }
         LOGGER.info(
@@ -341,9 +341,9 @@ public class SessionLsp(
      * @return `false` si aucune construction n'est en vol (l'écran
      *         retire l'offre).
      */
-    public fun annulerPassage(): Boolean {
+    public fun cancelPassage(): Boolean {
         verifierOuverte()
-        return orchestrateur.annulerPassage()
+        return orchestrateur.cancelPassage()
     }
 
     /**
@@ -356,9 +356,9 @@ public class SessionLsp(
      * @return `false` sans écart à retenter ou pendant une construction
      *         en vol (l'écran grise le bouton).
      */
-    public fun reesayerEchecs(): Boolean {
+    public fun reesayerFailures(): Boolean {
         verifierOuverte()
-        return orchestrateur.reesayerEchecs()
+        return orchestrateur.reesayerFailures()
     }
 
     /** Configuration COURANTE de la session (lot LSP-1) — l'écran L3
@@ -485,7 +485,7 @@ public class SessionLsp(
      *         sync réussi (la garde X4 reste alors ACTIVE : le moteur
      *         XML ne signale jamais de balise inconnue).
      */
-    public fun vueNomsXml(): jo.lspxml.api.VueNomsXml? {
+    public fun vueNomsXml(): jo.lspxml.api.ViewNamesXml? {
         val vueCourante = orchestrateur.state() ?: return null
         return AdaptateurVueNomsXml(vueCourante)
     }
@@ -505,8 +505,8 @@ public class SessionLsp(
      * modèle vidé.
      */
     public override fun close() {
-        if (fermee) return
-        fermee = true
+        if (closed) return
+        closed = true
         try {
             scope.cancel("SessionLsp fermée")
         } catch (t: Throwable) {
@@ -576,7 +576,7 @@ public class SessionLsp(
 
     /** Refuse l'usage après close (erreur explicite, pas de comportement fantôme). */
     private fun verifierOuverte() {
-        check(!fermee) { "SessionLsp fermée — créer une nouvelle session" }
+        check(!closed) { "SessionLsp fermée — créer une nouvelle session" }
     }
 
     /** (Re)collecte l'état de la vue fusion — appelée à chaque application. */
@@ -612,14 +612,14 @@ public class SessionLsp(
             phase = traduirePhase(state.phase),
             faits = state.faits,
             total = state.total,
-            entreeCourante = state.entreeCourante,
-            avertissements = state.avertissements,
+            entryCurrent = state.entryCurrent,
+            warnings = state.warnings,
             errors = state.errors,
             phaseDetaillee = traduirePhaseDetaillee(state.phaseDetaillee),
-            listeTravail = state.listeTravail.map(::traduireEntreeTravail),
+            listWork = state.listWork.map(::traduireEntreeTravail),
             breakdownIndexeurs = state.breakdownIndexeurs.map(::traduireBreakdown),
-            dureesPhases = state.dureesPhases?.let(::traduireDurees),
-            bilanDernierPassage = state.bilanDernierPassage?.let(::traduireBilan),
+            durationsPhases = state.durationsPhases?.let(::traduireDurees),
+            bilanLastPassage = state.bilanLastPassage?.let(::traduireBilan),
             settled = state.settled,
             reprises = state.reprises,
         )
@@ -628,16 +628,16 @@ public class SessionLsp(
         when (phase) {
             jo.codeide.lsp.index.PhaseIndex.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
             jo.codeide.lsp.index.PhaseIndex.PRET -> PhaseIndexation.PRET
-            jo.codeide.lsp.index.PhaseIndex.PARTIEL -> PhaseIndexation.PARTIEL
+            jo.codeide.lsp.index.PhaseIndex.PARTIAL -> PhaseIndexation.PARTIAL
             jo.codeide.lsp.index.PhaseIndex.ERROR -> PhaseIndexation.ERROR
         }
 
     private fun traduirePhaseDetaillee(phase: jo.codeide.lsp.index.PhaseDetailleeIndex): PhaseDetailleeIndexation =
         when (phase) {
             jo.codeide.lsp.index.PhaseDetailleeIndex.INITIAL -> PhaseDetailleeIndexation.INITIAL
-            jo.codeide.lsp.index.PhaseDetailleeIndex.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
+            jo.codeide.lsp.index.PhaseDetailleeIndex.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
             jo.codeide.lsp.index.PhaseDetailleeIndex.SOURCES -> PhaseDetailleeIndexation.SOURCES
-            jo.codeide.lsp.index.PhaseDetailleeIndex.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
+            jo.codeide.lsp.index.PhaseDetailleeIndex.NONE -> PhaseDetailleeIndexation.NONE
         }
 
     private fun traduireEntreeTravail(entry: jo.codeide.lsp.index.EntreeTravail): EntreeTravailIndexation =
@@ -648,8 +648,8 @@ public class SessionLsp(
 
     private fun traduireEtatEntree(state: jo.codeide.lsp.index.EtatEntreeTravail): EtatEntreeTravailIndexation =
         when (state) {
-            jo.codeide.lsp.index.EtatEntreeTravail.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
-            jo.codeide.lsp.index.EtatEntreeTravail.ACTIF -> EtatEntreeTravailIndexation.ACTIF
+            jo.codeide.lsp.index.EtatEntreeTravail.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
+            jo.codeide.lsp.index.EtatEntreeTravail.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
             jo.codeide.lsp.index.EtatEntreeTravail.TERMINE -> EtatEntreeTravailIndexation.TERMINE
             jo.codeide.lsp.index.EtatEntreeTravail.REPRIS -> EtatEntreeTravailIndexation.REPRIS
             jo.codeide.lsp.index.EtatEntreeTravail.ECARTE -> EtatEntreeTravailIndexation.ECARTE
@@ -660,23 +660,23 @@ public class SessionLsp(
             identifiant = b.identifiant,
             label = b.label,
             millisecondesCumulees = b.millisecondesCumulees,
-            nombreEntrees = b.nombreEntrees,
+            nombreEntries = b.nombreEntries,
         )
 
     private fun traduireDurees(d: jo.codeide.lsp.index.DureesPhases): DureesPhasesIndexation =
         DureesPhasesIndexation(
-            bibliothequesMs = d.bibliothequesMs,
+            librariesMs = d.librariesMs,
             sourcesMs = d.sourcesMs,
         )
 
     private fun traduireBilan(b: jo.codeide.lsp.index.BilanDernierPassage): BilanDernierPassageIndexation =
         BilanDernierPassageIndexation(
-            dureeMs = b.dureeMs,
+            durationMs = b.durationMs,
             artefactsTotal = b.artefactsTotal,
             artefactsRepris = b.artefactsRepris,
             artefactsReconstruits = b.artefactsReconstruits,
-            fichiersParcourus = b.fichiersParcourus,
-            fichiersReanalyses = b.fichiersReanalyses,
+            filesParcourus = b.filesParcourus,
+            filesReanalyses = b.filesReanalyses,
             indexeurPlusCouteux = b.indexeurPlusCouteux,
             horodatageMs = b.horodatageMs,
         )
@@ -753,7 +753,7 @@ public enum class PhaseIndexation {
     PRET,
 
     /** Partiel honnête — l'index reste un repli, jamais une autorité. */
-    PARTIEL,
+    PARTIAL,
 
     /** Erreur de construction (segments corrompus irrécupérables). */
     ERROR,
@@ -770,14 +770,14 @@ public data class EtatIndexation(
     public val phase: PhaseIndexation,
     public val faits: Int,
     public val total: Int,
-    public val entreeCourante: String?,
-    public val avertissements: List<String>,
+    public val entryCurrent: String?,
+    public val warnings: List<String>,
     public val errors: List<String>,
-    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.AUCUNE,
-    public val listeTravail: List<EntreeTravailIndexation> = emptyList(),
+    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.NONE,
+    public val listWork: List<EntreeTravailIndexation> = emptyList(),
     public val breakdownIndexeurs: List<BreakdownIndexeurIndexation> = emptyList(),
-    public val dureesPhases: DureesPhasesIndexation? = null,
-    public val bilanDernierPassage: BilanDernierPassageIndexation? = null,
+    public val durationsPhases: DureesPhasesIndexation? = null,
+    public val bilanLastPassage: BilanDernierPassageIndexation? = null,
     public val settled: Boolean = false,
     public val reprises: Int = 0,
 ) {
@@ -788,8 +788,8 @@ public data class EtatIndexation(
                 phase = PhaseIndexation.INITIAL,
                 faits = 0,
                 total = 0,
-                entreeCourante = null,
-                avertissements = emptyList(),
+                entryCurrent = null,
+                warnings = emptyList(),
                 errors = emptyList(),
             )
     }
@@ -844,8 +844,8 @@ public class LecteurStatistiquesFichierDisque : LecteurStatistiquesFichier {
                 val start = ByteArray(OCTETS_EMPREINTE)
                 val lus = lireBorne(stream, start)
                 val hex = StringBuilder(lus * 2)
-                for (octet in start.copyOf(lus)) {
-                    hex.append(String.format(java.util.Locale.ROOT, "%02x", octet))
+                for (byte in start.copyOf(lus)) {
+                    hex.append(String.format(java.util.Locale.ROOT, "%02x", byte))
                 }
                 hex.toString()
             }

@@ -35,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class XmlLanguageServerTest {
     /** Dossier temporaire des racines de projet (Jupiter). */
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /** Façade + serveur RÉEL branché à l'espion (moteur réel). */
     private class Espace(
@@ -48,7 +48,7 @@ class XmlLanguageServerTest {
 
     /** Ouvre une façade + serveur réel, branché à un client espion. */
     private fun espaceAvecEspion(): Espace {
-        val facade = SessionLspXml(dossierTemp.resolve("projet-${System.nanoTime()}"))
+        val facade = SessionLspXml(directoryTemp.resolve("projet-${System.nanoTime()}"))
         val espion = EspionClient()
         val server = facade.server() as XmlLanguageServer
         server.connect(espion)
@@ -96,7 +96,7 @@ class XmlLanguageServerTest {
                 TextDocumentItem("file:///res/layout/main.xml", "xml", 3, "<LinearLayout android:id=\"@+id/x\">"),
             ),
         )
-        val publication = space.espion.recus.single()
+        val publication = space.espion.received.single()
         assertEquals("file:///res/layout/main.xml", publication.uri)
         assertEquals(3, publication.version)
         val codes = publication.diagnostics.map { it.code.left }
@@ -130,7 +130,7 @@ class XmlLanguageServerTest {
                 ),
             ),
         )
-        val last = space.espion.recus.last()
+        val last = space.espion.received.last()
         assertEquals(2, last.version)
         assertTrue(last.diagnostics.isEmpty(), "un layout sain ne publie rien")
         space.close()
@@ -152,7 +152,7 @@ class XmlLanguageServerTest {
         space.server.textDocumentService.didClose(
             DidCloseTextDocumentParams(TextDocumentIdentifier("file:///res/values/s.xml")),
         )
-        val last = space.espion.recus.last()
+        val last = space.espion.received.last()
         assertEquals("file:///res/values/s.xml", last.uri)
         assertTrue(last.diagnostics.isEmpty(), "les squiggles partent avec le document")
         space.close()
@@ -191,8 +191,8 @@ class XmlLanguageServerTest {
      * source est INJECTABLE (hover/définition : une racine avec res/).
      */
     private fun projetMiniPlateforme(rootSources: java.io.File? = null): jo.codeide.lsp.model.ProjetLsp {
-        val root = rootSources ?: dossierTemp.resolve("src").apply { mkdirs() }
-        val plateforme = dossierTemp.resolve("platforms/android-test")
+        val root = rootSources ?: directoryTemp.resolve("src").apply { mkdirs() }
+        val plateforme = directoryTemp.resolve("platforms/android-test")
         val data = plateforme.resolve("data").apply { mkdirs() }
         data.resolve("widgets.txt").writeText(
             "Wandroid.widget.Button android.widget.TextView android.view.View java.lang.Object\n",
@@ -205,7 +205,7 @@ class XmlLanguageServerTest {
         )
         val androidJar = plateforme.resolve("android.jar").apply { writeBytes(byteArrayOf(1)) }
         return jo.codeide.lsp.model.ProjetLsp(
-            dossierTemp.path,
+            directoryTemp.path,
             listOf(
                 jo.codeide.lsp.model.ModuleLsp(
                     name = ":app",
@@ -224,7 +224,7 @@ class XmlLanguageServerTest {
                     androidJar = androidJar.path,
                     ignore = false,
                     raisonIgnore = null,
-                    avertissements = emptyList(),
+                    warnings = emptyList(),
                     fingerprint = "module-app",
                 ),
             ),
@@ -236,7 +236,7 @@ class XmlLanguageServerTest {
     fun `hover et definition — reference projet traduite en LSP`() {
         val space = espaceAvecEspion()
         // Racine source avec une string DÉCLARÉE (l'index y puisera).
-        val root = dossierTemp.resolve("src-res").apply { mkdirs() }
+        val root = directoryTemp.resolve("src-res").apply { mkdirs() }
         root
             .resolve("res/values")
             .apply { mkdirs() }
@@ -289,7 +289,7 @@ class XmlLanguageServerTest {
                 TextDocumentItem("file:///res/layout/main.xml", "xml", 1, "<LinearLayout android:id=\"@+id/x\"/>"),
             ),
         )
-        val publication = space.espion.recus.single()
+        val publication = space.espion.received.single()
         val manqueXmlns =
             publication.diagnostics.single { it.code.left == "xml.manqueXmlnsAndroid" }
         val actions =
@@ -503,27 +503,27 @@ class XmlLanguageServerTest {
                 ).join()
         assertTrue(plis.isEmpty(), "aucun pli mono-ligne (choix documenté)")
         // Document inconnu : liste vide, jamais d'exception.
-        val inconnu =
+        val unknown =
             space.server.textDocumentService
                 .foldingRange(
                     org.eclipse.lsp4j.FoldingRangeRequestParams(
                         org.eclipse.lsp4j.TextDocumentIdentifier("file:///inconnu.xml"),
                     ),
                 ).join()
-        assertTrue(inconnu.isEmpty(), "document inconnu → plis vides")
+        assertTrue(unknown.isEmpty(), "document inconnu → plis vides")
         space.close()
     }
 
     /** Client espion : collecte les publications de diagnostics. */
     private class EspionClient : LanguageClient {
-        public val recus: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
+        public val received: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
 
         override fun telemetryEvent(obj: Any?) {
             // Non sollicité.
         }
 
         override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-            recus.add(params)
+            received.add(params)
         }
 
         override fun showMessage(params: MessageParams) {

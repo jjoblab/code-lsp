@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionAbsenceProjetHostTest {
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -35,7 +35,7 @@ class ReproductionAbsenceProjetHostTest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -127,7 +127,7 @@ class ReproductionAbsenceProjetHostTest {
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.connect(espion)
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
@@ -155,7 +155,7 @@ class ReproductionAbsenceProjetHostTest {
             TimeUnit.MILLISECONDS.sleep(2000)
         }
         val uriViewModel = viewModel.toURI().toString()
-        val derniers = espion.recus.lastOrNull { it.uri == uriViewModel }?.diagnostics ?: emptyList()
+        val derniers = espion.received.lastOrNull { it.uri == uriViewModel }?.diagnostics ?: emptyList()
         System.out.println("=== diagnostics BudgetViewModel : ${derniers.size}")
         derniers.forEach {
             System.out.println("    ${it.code?.left ?: it.code?.right ?: "?"} [${it.severity}] ${it.message}")

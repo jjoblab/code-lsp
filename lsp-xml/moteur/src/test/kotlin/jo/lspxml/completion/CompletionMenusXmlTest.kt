@@ -1,6 +1,6 @@
 package jo.lspxml.completion
 
-import jo.lspxml.context.Contexte
+import jo.lspxml.context.Context
 import jo.lspxml.parse.ParseurXml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,111 +14,111 @@ import org.junit.Test
 class CompletionMenusXmlTest {
     private val parseur = ParseurXml()
 
-    private fun contexteBalise(source: String, decalage: Int): Contexte.NomDeBalise =
-        jo.lspxml.context.ContexteCurseur.analyser(source, decalage, parseur.analyser(source))
-            as Contexte.NomDeBalise
+    private fun contextBalise(source: String, offset: Int): Context.NameOfBalise =
+        jo.lspxml.context.ContextCursor.analyze(source, offset, parseur.analyze(source))
+            as Context.NameOfBalise
 
-    private fun contexteAttribut(source: String, decalage: Int): Contexte.NomAttribut =
-        jo.lspxml.context.ContexteCurseur.analyser(source, decalage, parseur.analyser(source))
-            as Contexte.NomAttribut
+    private fun contextAttribute(source: String, offset: Int): Context.NameAttribute =
+        jo.lspxml.context.ContextCursor.analyze(source, offset, parseur.analyze(source))
+            as Context.NameAttribute
 
-    private fun contexteValeur(source: String, decalage: Int): Contexte.Valeur =
-        jo.lspxml.context.ContexteCurseur.analyser(source, decalage, parseur.analyser(source))
-            as Contexte.Valeur
+    private fun contextValue(source: String, offset: Int): Context.Value =
+        jo.lspxml.context.ContextCursor.analyze(source, offset, parseur.analyze(source))
+            as Context.Value
 
     @Test
-    fun `balises — menu seul en racine`() {
+    fun `balises — menu sole en root`() {
         val source = "<m"
-        val libelles = CompletionMenusXml.balises(contexteBalise(source, source.length)).map { it.libelle }
-        assertEquals(listOf("menu"), libelles)
+        val labels = CompletionMenusXml.balises(contextBalise(source, source.length)).map { it.label }
+        assertEquals(listOf("menu"), labels)
     }
 
     @Test
-    fun `balises — item et group sous menu`() {
+    fun `balises — item and group sub menu`() {
         val source = "<menu><"
-        val libelles = CompletionMenusXml.balises(contexteBalise(source, source.length)).map { it.libelle }
-        assertTrue(libelles.containsAll(listOf("item", "group")))
-        assertTrue(!libelles.contains("menu"))
+        val labels = CompletionMenusXml.balises(contextBalise(source, source.length)).map { it.label }
+        assertTrue(labels.containsAll(listOf("item", "group")))
+        assertTrue(!labels.contains("menu"))
     }
 
     @Test
-    fun `balises — item seul sous group, sous-menu dans un item`() {
+    fun `balises — item sole sub group, sub-menu in un item`() {
         val source = "<menu><group><"
-        val libelles = CompletionMenusXml.balises(contexteBalise(source, source.length)).map { it.libelle }
-        assertEquals(listOf("item"), libelles)
-        val sourceSous = "<menu><item android:id=\"@+id/a\"><"
-        val libellesSous =
-            CompletionMenusXml.balises(contexteBalise(sourceSous, sourceSous.length)).map { it.libelle }
-        assertEquals(listOf("menu"), libellesSous)
+        val labels = CompletionMenusXml.balises(contextBalise(source, source.length)).map { it.label }
+        assertEquals(listOf("item"), labels)
+        val sourceSub = "<menu><item android:id=\"@+id/a\"><"
+        val labelsSub =
+            CompletionMenusXml.balises(contextBalise(sourceSub, sourceSub.length)).map { it.label }
+        assertEquals(listOf("menu"), labelsSub)
     }
 
     @Test
-    fun `attributs — item porte la trinité id title icon puis showAsAction`() {
+    fun `attributes — item gate the trinité id title icon then showAsAction`() {
         val source = "<menu><item "
-        val propositions = CompletionMenusXml.attributs(contexteAttribut(source, source.length))
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.take(3).containsAll(listOf("android:id", "android:title", "android:icon")))
-        assertTrue(libelles.contains("android:showAsAction"))
-        assertTrue(libelles.contains("app:showAsAction"))
-        assertTrue(libelles.contains("android:orderInCategory"))
-        assertTrue(libelles.contains("android:actionLayout"))
+        val proposals = CompletionMenusXml.attributes(contextAttribute(source, source.length))
+        val labels = proposals.map { it.label }
+        assertTrue(labels.take(3).containsAll(listOf("android:id", "android:title", "android:icon")))
+        assertTrue(labels.contains("android:showAsAction"))
+        assertTrue(labels.contains("app:showAsAction"))
+        assertTrue(labels.contains("android:orderInCategory"))
+        assertTrue(labels.contains("android:actionLayout"))
     }
 
     @Test
-    fun `attributs — group porte checkableBehavior`() {
+    fun `attributes — group gate checkableBehavior`() {
         val source = "<menu><group "
-        val libelles = CompletionMenusXml.attributs(contexteAttribut(source, source.length)).map { it.libelle }
-        assertTrue(libelles.contains("android:checkableBehavior"))
-        assertTrue(!libelles.contains("android:title"))
+        val labels = CompletionMenusXml.attributes(contextAttribute(source, source.length)).map { it.label }
+        assertTrue(labels.contains("android:checkableBehavior"))
+        assertTrue(!labels.contains("android:title"))
     }
 
     @Test
-    fun `attributs — racine menu, xmlns seuls`() {
+    fun `attributes — root menu, xmlns seuls`() {
         val source = "<menu xmln"
-        val libelles = CompletionMenusXml.attributs(contexteAttribut(source, source.length)).map { it.libelle }
-        assertTrue(libelles.containsAll(listOf("xmlns:android", "xmlns:app", "xmlns:tools")))
-        val sourceRacine = "<menu "
+        val labels = CompletionMenusXml.attributes(contextAttribute(source, source.length)).map { it.label }
+        assertTrue(labels.containsAll(listOf("xmlns:android", "xmlns:app", "xmlns:tools")))
+        val sourceRoot = "<menu "
         assertTrue(
-            CompletionMenusXml.attributs(contexteAttribut(sourceRacine, sourceRacine.length)).isEmpty(),
+            CompletionMenusXml.attributes(contextAttribute(sourceRoot, sourceRoot.length)).isEmpty(),
         )
     }
 
     @Test
-    fun `attributs — balise inconnue, silence`() {
+    fun `attributes — balise unknown, silence`() {
         val source = "<menu><inconnu "
-        assertTrue(CompletionMenusXml.attributs(contexteAttribut(source, source.length)).isEmpty())
+        assertTrue(CompletionMenusXml.attributes(contextAttribute(source, source.length)).isEmpty())
     }
 
     @Test
-    fun `valeurs — showAsAction en fanions combinables`() {
+    fun `values — showAsAction en fanions combinables`() {
         val source = "<menu><item android:showAsAction=\""
-        val propositions = CompletionMenusXml.valeurs(contexteValeur(source, source.length))
-        val libelles = propositions.map { it.libelle }
-        assertTrue(libelles.containsAll(listOf("never", "ifRoom", "always", "withText", "collapseActionView")))
-        assertEquals(jo.lspxml.api.GenreCompletionXml.VALEUR_FANION, propositions.first().genre)
+        val proposals = CompletionMenusXml.values(contextValue(source, source.length))
+        val labels = proposals.map { it.label }
+        assertTrue(labels.containsAll(listOf("never", "ifRoom", "always", "withText", "collapseActionView")))
+        assertEquals(jo.lspxml.api.KindCompletionXml.VALUE_FANION, proposals.first().kind)
     }
 
     @Test
-    fun `valeurs — showAsAction repond au prefixe app aussi`() {
+    fun `values — showAsAction repond au prefix app also`() {
         val source = "<menu><item app:showAsAction=\"if"
-        val libelles = CompletionMenusXml.valeurs(contexteValeur(source, source.length)).map { it.libelle }
-        assertEquals(listOf("ifRoom"), libelles)
+        val labels = CompletionMenusXml.values(contextValue(source, source.length)).map { it.label }
+        assertEquals(listOf("ifRoom"), labels)
     }
 
     @Test
-    fun `valeurs — menuCategory et checkableBehavior en enums`() {
+    fun `values — menuCategory and checkableBehavior en enums`() {
         val source = "<menu><item android:menuCategory=\""
-        val libelles = CompletionMenusXml.valeurs(contexteValeur(source, source.length)).map { it.libelle }
-        assertTrue(libelles.containsAll(listOf("container", "system", "secondary", "alternative")))
+        val labels = CompletionMenusXml.values(contextValue(source, source.length)).map { it.label }
+        assertTrue(labels.containsAll(listOf("container", "system", "secondary", "alternative")))
         val sourceGroupe = "<menu><group android:checkableBehavior=\""
-        val libellesGroupe =
-            CompletionMenusXml.valeurs(contexteValeur(sourceGroupe, sourceGroupe.length)).map { it.libelle }
-        assertTrue(libellesGroupe.containsAll(listOf("none", "all", "single")))
+        val labelsGroupe =
+            CompletionMenusXml.values(contextValue(sourceGroupe, sourceGroupe.length)).map { it.label }
+        assertTrue(labelsGroupe.containsAll(listOf("none", "all", "single")))
     }
 
     @Test
-    fun `valeurs — attribut inconnu, silence`() {
+    fun `values — attribute unknown, silence`() {
         val source = "<menu><item android:title=\""
-        assertTrue(CompletionMenusXml.valeurs(contexteValeur(source, source.length)).isEmpty())
+        assertTrue(CompletionMenusXml.values(contextValue(source, source.length)).isEmpty())
     }
 }

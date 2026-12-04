@@ -37,7 +37,7 @@ import java.io.File
 class XmlLanguageServerL3Test {
     /** Dossier temporaire des racines de projet (Jupiter). */
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /** Façade + serveur RÉEL branché à l'espion (moteur réel). */
     private class Espace(
@@ -50,7 +50,7 @@ class XmlLanguageServerL3Test {
 
     /** Client espion minimal (même contrat que l'espion des autres suites). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -58,7 +58,7 @@ class XmlLanguageServerL3Test {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -78,7 +78,7 @@ class XmlLanguageServerL3Test {
 
     /** Ouvre une façade + serveur réel, branché à un client espion. */
     private fun espaceAvecEspion(): Espace {
-        val facade = SessionLspXml(dossierTemp.resolve("projet-${System.nanoTime()}"))
+        val facade = SessionLspXml(directoryTemp.resolve("projet-${System.nanoTime()}"))
         val espion = EspionClient()
         val server = facade.server() as XmlLanguageServer
         server.connect(espion)
@@ -91,7 +91,7 @@ class XmlLanguageServerL3Test {
      * des ressources y lit ses déclarants `values`).
      */
     private fun projetMiniPlateforme(rootSources: File): jo.codeide.lsp.model.ProjetLsp {
-        val plateforme = dossierTemp.resolve("platforms/android-${System.nanoTime()}")
+        val plateforme = directoryTemp.resolve("platforms/android-${System.nanoTime()}")
         val data = plateforme.resolve("data").apply { mkdirs() }
         data.resolve("widgets.txt").writeText(
             "Wandroid.widget.Button android.widget.TextView android.view.View java.lang.Object\n",
@@ -104,7 +104,7 @@ class XmlLanguageServerL3Test {
         )
         val androidJar = plateforme.resolve("android.jar").apply { writeBytes(byteArrayOf(1)) }
         return jo.codeide.lsp.model.ProjetLsp(
-            dossierTemp.path,
+            directoryTemp.path,
             listOf(
                 jo.codeide.lsp.model.ModuleLsp(
                     name = ":app",
@@ -123,7 +123,7 @@ class XmlLanguageServerL3Test {
                     androidJar = androidJar.path,
                     ignore = false,
                     raisonIgnore = null,
-                    avertissements = emptyList(),
+                    warnings = emptyList(),
                     fingerprint = "module-app",
                 ),
             ),
@@ -170,7 +170,7 @@ class XmlLanguageServerL3Test {
     @Test
     fun `references et documentHighlight - par le transport reel, declarant du disque`() {
         // Projet : le déclarant values vit sur disque (l'index le prouve).
-        val root = dossierTemp.resolve("src-${System.nanoTime()}")
+        val root = directoryTemp.resolve("src-${System.nanoTime()}")
         File(root, "res/values/strings.xml").apply {
             parentFile?.mkdirs()
             writeText("<resources><string name=\"app_nom\">CodeIDE</string></resources>")
@@ -206,12 +206,12 @@ class XmlLanguageServerL3Test {
         val highlighting = DocumentHighlightParams()
         highlighting.textDocument = TextDocumentIdentifier(uri)
         highlighting.position = positionOf(text, "app_nom")
-        val surlignages =
+        val highlights =
             space.server.textDocumentService
                 .documentHighlight(highlighting)
                 .join()
-        assertEquals(1, surlignages.size)
-        assertEquals(positionOf(text, "app_nom"), surlignages.single().range.start)
+        assertEquals(1, highlights.size)
+        assertEquals(positionOf(text, "app_nom"), highlights.single().range.start)
         space.server.textDocumentService.didClose(
             DidCloseTextDocumentParams(TextDocumentIdentifier(uri)),
         )
@@ -306,7 +306,7 @@ class XmlLanguageServerL3Test {
 
     @Test
     fun `documentColor - litteral et reference resolue par le transport`() {
-        val root = dossierTemp.resolve("src-${System.nanoTime()}")
+        val root = directoryTemp.resolve("src-${System.nanoTime()}")
         File(root, "res/values/colors.xml").apply {
             parentFile?.mkdirs()
             writeText("<resources><color name=\"principal\">#00FF00</color></resources>")

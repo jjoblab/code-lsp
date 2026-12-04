@@ -98,7 +98,7 @@ internal class SurveillantFichiersHote(
      */
     internal fun snapshot(): Map<String, Long> {
         val result = LinkedHashMap<String, Long>()
-        parcourir(root, result)
+        traverse(root, result)
         return result
     }
 
@@ -141,18 +141,18 @@ internal class SurveillantFichiersHote(
      * exclusion) sont des ISSUES du parcours borné, miroir du scan.
      */
     @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
-    private fun parcourir(
+    private fun traverse(
         directory: File,
         result: LinkedHashMap<String, Long>,
     ) {
-        if (result.size >= BORN_FICHIERS) return
+        if (result.size >= BORN_FILES) return
         val children = directory.listFiles() ?: return
         for (child in children.sortedBy { it.name }) {
-            if (result.size >= BORN_FICHIERS) return
+            if (result.size >= BORN_FILES) return
             when {
                 child.isDirectory -> {
                     if (child.name !in EXCLUSIONS && !child.name.startsWith(".")) {
-                        parcourir(child, result)
+                        traverse(child, result)
                     }
                 }
 
@@ -165,7 +165,7 @@ internal class SurveillantFichiersHote(
 
     private companion object {
         /** Borne de fichiers suivis (troncation honnête au-delà). */
-        private const val BORN_FICHIERS: Int = 2000
+        private const val BORN_FILES: Int = 2000
 
         /** Dossiers exclus (sorties, caches — mêmes que les scans). */
         private val EXCLUSIONS: Set<String> = setOf("build", ".git", ".gradle")

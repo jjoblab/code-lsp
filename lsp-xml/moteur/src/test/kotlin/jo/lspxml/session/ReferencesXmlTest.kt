@@ -1,9 +1,9 @@
 package jo.lspxml.session
 
 import jo.lspxml.api.ClasspathXml
-import jo.lspxml.api.GenreSurlignageXml
-import jo.lspxml.api.ServiceMoteurLangageXml
-import jo.lspxml.api.SessionLangageXml
+import jo.lspxml.api.KindHighlightingXml
+import jo.lspxml.api.ServiceEngineLanguageXml
+import jo.lspxml.api.XmlLanguageSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,17 +25,17 @@ import java.io.File
 class ReferencesXmlTest {
     /** Dossier temporaire du projet (racines des ressources). */
     @get:Rule
-    public val dossierTemp: TemporaryFolder = TemporaryFolder()
+    public val directoryTemp: TemporaryFolder = TemporaryFolder()
 
     /** Décalage du PREMIER caractère de [occurrence] dans [texte]. */
-    private fun decalageDe(
-        texte: String,
+    private fun offsetOf(
+        text: String,
         occurrence: String,
         numero: Int = 0,
     ): Int {
         var index = -1
         repeat(numero + 1) {
-            index = texte.indexOf(occurrence, index + 1)
+            index = text.indexOf(occurrence, index + 1)
         }
         return index
     }
@@ -44,24 +44,24 @@ class ReferencesXmlTest {
      * Session dont l'index connaît [fichiers] (racines sources du
      * classpath — le scan des ressources y lit les fichiers fermés).
      */
-    private fun sessionAvecRacines(vararg fichiers: Pair<String, String>): SessionLangageXml {
+    private fun sessionWithRoots(vararg files: Pair<String, String>): XmlLanguageSession {
         // Contrat d'index : le `res/` vit DANS la racine livrée
         // (racine/res/values/… — miroir du montage IndexRessourcesTest).
-        val racine = dossierTemp.newFolder("src${System.nanoTime()}")
-        for ((chemin, contenu) in fichiers) {
-            val fichier = File(racine.resolve("res"), chemin)
-            fichier.parentFile.mkdirs()
-            fichier.writeText(contenu)
+        val root = directoryTemp.newFolder("src${System.nanoTime()}")
+        for ((path, contenu) in files) {
+            val file = File(root.resolve("res"), path)
+            file.parentFile.mkdirs()
+            file.writeText(contenu)
         }
-        val session = ServiceMoteurLangageXml.unique().creerSession()
+        val session = ServiceEngineLanguageXml.unique().createSession()
         session.definirClasspath(
-            ClasspathXml(dossierPlateforme = null, racinesSources = listOf(racine), vueNoms = null),
+            ClasspathXml(directoryPlateforme = null, rootsSources = listOf(root), viewNames = null),
         )
         return session
     }
 
     @Test
-    fun `references d'un string - declaration de l'index puis usages des documents ouverts`() {
+    fun `references d'un string - declaration of l'index then usages some documents opened`() {
         val strings =
             """
             <resources>
@@ -76,35 +76,35 @@ class ReferencesXmlTest {
                 <TextView text="@string/autre" />
             </LinearLayout>
             """.trimIndent()
-        val session = sessionAvecRacines("values/strings.xml" to strings, "layout/main.xml" to layout)
-        session.ouvrirDocument("fixture://main.xml", layout)
+        val session = sessionWithRoots("values/strings.xml" to strings, "layout/main.xml" to layout)
+        session.openDocument("fixture://main.xml", layout)
         val references =
-            session.references("fixture://main.xml", decalageDe(layout, "app_nom"), inclureDeclaration = true)
+            session.references("fixture://main.xml", offsetOf(layout, "app_nom"), includeDeclaration = true)
         // La DÉCLARATION (fichier values, disque) en tête, puis les
         // DEUX usages du document ouvert ; l'autre string n'apparaît pas.
         assertEquals(3, references.size)
         val declaration = references.first()
         assertTrue(declaration.uri.endsWith("strings.xml"))
-        assertEquals(decalageDe(strings, "app_nom"), declaration.debut)
+        assertEquals(offsetOf(strings, "app_nom"), declaration.start)
         assertTrue(references.drop(1).all { it.uri == "fixture://main.xml" })
         // Les usages portent la plage du SEGMENT NOM (après « @string/ »).
         assertEquals(
             listOf(
-                decalageDe(layout, "@string/app_nom") + "@string/".length,
-                decalageDe(layout, "@string/app_nom", 1) + "@string/".length,
+                offsetOf(layout, "@string/app_nom") + "@string/".length,
+                offsetOf(layout, "@string/app_nom", 1) + "@string/".length,
             ),
-            references.drop(1).map { it.debut },
+            references.drop(1).map { it.start },
         )
         // Sans la déclaration : les deux usages seulement.
         assertEquals(
             2,
-            session.references("fixture://main.xml", decalageDe(layout, "app_nom"), inclureDeclaration = false).size,
+            session.references("fixture://main.xml", offsetOf(layout, "app_nom"), includeDeclaration = false).size,
         )
         session.close()
     }
 
     @Test
-    fun `references d'un id declare @+id - declarante en ecriture, usages en lecture`() {
+    fun `references d'un id declare @+id - declaring en write, usages en read`() {
         val layout =
             """
             <LinearLayout>
@@ -112,43 +112,43 @@ class ReferencesXmlTest {
                 <Button id="@id/valider" />
             </LinearLayout>
             """.trimIndent()
-        val session = sessionAvecRacines("layout/main.xml" to layout)
-        session.ouvrirDocument("fixture://main.xml", layout)
+        val session = sessionWithRoots("layout/main.xml" to layout)
+        session.openDocument("fixture://main.xml", layout)
         // Curseur sur la DÉCLARANTE `@+id/valider`.
-        val surlignages = session.surlignagesDocument("fixture://main.xml", decalageDe(layout, "valider"))
-        assertEquals(2, surlignages.size)
+        val highlights = session.highlightsDocument("fixture://main.xml", offsetOf(layout, "valider"))
+        assertEquals(2, highlights.size)
         // La déclarante en ÉCRITURE, la référence en LECTURE.
-        assertEquals(GenreSurlignageXml.ECRITURE, surlignages.first().genre)
-        assertEquals(GenreSurlignageXml.LECTURE, surlignages.last().genre)
-        assertEquals(decalageDe(layout, "valider"), surlignages.first().debut)
-        assertEquals(decalageDe(layout, "valider", 1), surlignages.last().debut)
+        assertEquals(KindHighlightingXml.WRITE, highlights.first().kind)
+        assertEquals(KindHighlightingXml.READ, highlights.last().kind)
+        assertEquals(offsetOf(layout, "valider"), highlights.first().start)
+        assertEquals(offsetOf(layout, "valider", 1), highlights.last().start)
         session.close()
     }
 
     @Test
-    fun `references framework et inconnues - vide, jamais devine`() {
+    fun `references framework and inconnues - vide, never devine`() {
         val layout =
             """
             <LinearLayout id="@android:id/texte">
                 <Button text="@string/absente" />
             </LinearLayout>
             """.trimIndent()
-        val session = sessionAvecRacines("layout/main.xml" to layout)
-        session.ouvrirDocument("fixture://main.xml", layout)
+        val session = sessionWithRoots("layout/main.xml" to layout)
+        session.openDocument("fixture://main.xml", layout)
         // Référence framework : ressource SYSTÈME, jamais servie.
         val uriMain = "fixture://main.xml"
         assertTrue(
-            session.references(uriMain, decalageDe(layout, "id/texte"), inclureDeclaration = true).isEmpty(),
+            session.references(uriMain, offsetOf(layout, "id/texte"), includeDeclaration = true).isEmpty(),
         )
         assertTrue(
-            session.surlignagesDocument("fixture://main.xml", decalageDe(layout, "id/texte")).isEmpty(),
+            session.highlightsDocument("fixture://main.xml", offsetOf(layout, "id/texte")).isEmpty(),
         )
         // Curseur hors ressource : vide.
         assertTrue(
-            session.references(uriMain, decalageDe(layout, "LinearLayout"), inclureDeclaration = true).isEmpty(),
+            session.references(uriMain, offsetOf(layout, "LinearLayout"), includeDeclaration = true).isEmpty(),
         )
         // Document inconnu : vide, jamais d'exception.
-        assertTrue(session.references("fixture://inconnu.xml", 0, inclureDeclaration = true).isEmpty())
+        assertTrue(session.references("fixture://inconnu.xml", 0, includeDeclaration = true).isEmpty())
         session.close()
     }
 }

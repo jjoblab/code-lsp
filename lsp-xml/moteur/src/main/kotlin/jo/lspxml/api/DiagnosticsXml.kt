@@ -19,19 +19,19 @@ package jo.lspxml.api
  */
 public data class DiagnosticXml(
     public val code: String,
-    public val severite: SeveriteXml,
+    public val severity: SeverityXml,
     public val message: String,
-    public val debut: Int,
-    public val fin: Int,
+    public val start: Int,
+    public val end: Int,
 )
 
 /** Gravité d'un diagnostic — neutre de protocole, traduite par l'hôte. */
-public enum class SeveriteXml {
+public enum class SeverityXml {
     /** Le XML ne compile pas (aapt le rejetterait). */
-    ERREUR,
+    ERROR,
 
     /** Réel mais non bloquant (suggestion conservatoire). */
-    AVERTISSEMENT,
+    WARNING,
 }
 
 /**
@@ -44,22 +44,22 @@ public enum class SeveriteXml {
  */
 public object CodesDiagnosticsXml {
     /** Balise ouverte jamais fermée (fin de fichier atteinte). */
-    public const val TAG_NON_FERME: String = "xml.tagNonFermee"
+    public const val TAG_NON_CLOSED: String = "xml.tagNonFermee"
 
     /** Balise fermante sans balise ouvrante correspondante (orpheline). */
     public const val TAG_ORPHELINE: String = "xml.tagOrpheline"
 
     /** Balise fermante refermant des éléments intermédiaires non fermés. */
-    public const val TAG_FERMANTE_INCOHERENTE: String = "xml.tagFermanteIncoherente"
+    public const val TAG_CLOSING_INCOHERENTE: String = "xml.tagFermanteIncoherente"
 
     /** Attribut porté DEUX FOIS par le même élément. */
-    public const val ATTRIBUT_DUPLIQUE: String = "xml.attributDuplique"
+    public const val ATTRIBUTE_DUPLICATED: String = "xml.attributDuplique"
 
     /** Guillemet de valeur d'attribut non refermé. */
-    public const val GUILLEMET_NON_FERME: String = "xml.guillemetNonFerme"
+    public const val QUOTE_NON_CLOSED: String = "xml.guillemetNonFerme"
 
     /** Esperluette non échappée dans une section de texte. */
-    public const val ENTITE_INVALIDE: String = "xml.entiteInvalide"
+    public const val ENTITY_INVALID: String = "xml.entiteInvalide"
 
     /**
      * `xmlns:android` manquant sur la racine — layout, drawable et
@@ -75,19 +75,19 @@ public object CodesDiagnosticsXml {
     public const val TAILLES_MANQUANTES: String = "xml.taillesManquantes"
 
     /** `@+id/…` déclaré deux fois dans le MÊME fichier. */
-    public const val ID_DUPLIQUE: String = "xml.idDuplique"
+    public const val ID_DUPLICATED: String = "xml.idDuplique"
 
     /** `<include>` sans attribut `layout`. */
-    public const val INCLUDE_SANS_LAYOUT: String = "xml.includeSansLayout"
+    public const val INCLUDE_WITHOUT_LAYOUT: String = "xml.includeSansLayout"
 
     /** `<merge>` hors position racine. */
-    public const val MERGE_NON_RACINE: String = "xml.mergeNonRacine"
+    public const val MERGE_NON_ROOT: String = "xml.mergeNonRacine"
 
     /** Entrée de `res/values` sans attribut `name`. */
-    public const val ENTREE_SANS_NOM: String = "xml.entreeSansNom"
+    public const val ENTRY_WITHOUT_NAME: String = "xml.entreeSansNom"
 
     /** Entrée de `res/values` au `name` dupliqué dans le fichier. */
-    public const val NOM_DUPLIQUE: String = "xml.nomDuplique"
+    public const val NAME_DUPLICATED: String = "xml.nomDuplique"
 
     /**
      * Balise de classe INCONNUE (XE4, couture conservatrice X4 : ne
@@ -95,10 +95,10 @@ public object CodesDiagnosticsXml {
      * la vue de noms du classpath sont TOUS d'accord pour dire que la
      * classe n'existe pas — jamais à chaud, jamais sans classpath).
      */
-    public const val TAG_INCONNU: String = "xml.tagInconnu"
+    public const val TAG_UNKNOWN: String = "xml.tagInconnu"
 
     /** Référence `@type/nom` non résolue (XE3, projet + framework). */
-    public const val REFERENCE_NON_RESOLUE: String = "xml.referenceNonResolue"
+    public const val REFERENCE_NON_RESOLVED: String = "xml.referenceNonResolue"
 
     /** Manifest : attribut `package` absent de la racine `<manifest>`.
      *
@@ -107,8 +107,8 @@ public object CodesDiagnosticsXml {
      * interdit dans un manifest moderne). La constante reste pour la
      * compatibilité binaire du pack langue ; plus AUCUNE règle ne
      * l'émet. */
-    public const val MANIFEST_SANS_PACKAGE: String = "xml.manifestSansPackage"
+    public const val MANIFEST_WITHOUT_PACKAGE: String = "xml.manifestSansPackage"
 
     /** Composant du manifest sans `android:name` (XE4, conservatoire). */
-    public const val COMPOSANT_SANS_NOM: String = "xml.composantSansNom"
+    public const val COMPOSANT_WITHOUT_NAME: String = "xml.composantSansNom"
 }

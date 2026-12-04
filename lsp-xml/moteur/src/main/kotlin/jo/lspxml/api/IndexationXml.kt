@@ -26,31 +26,31 @@ public enum class PhaseIndexationXml {
     PRET,
 
     /** Passage abouti AVEC écarts (unités douteuses, passage annulé). */
-    PARTIEL,
+    PARTIAL,
 
     /** Réservé — erreur fatale de passage (jamais émis à ce jour). */
-    ERREUR,
+    ERROR,
 }
 
 /** Phase détaillée — affinage pendant CONSTRUCTION. */
 public enum class PhaseDetailleeIndexationXml {
     /** Hors construction. */
-    AUCUNE,
+    NONE,
 
     /** Catalogue XE2 de la plateforme + AAR des dépendances. */
-    BIBLIOTHEQUES,
+    LIBRARIES,
 
     /** Racines `res/` du projet (convention AGP). */
     SOURCES,
 }
 
 /** État d'une unité de la liste de travail (miroir Java/Kotlin). */
-public enum class EtatEntreeTravailXml {
+public enum class StateEntryWorkXml {
     /** Pas encore traitée par ce passage. */
-    EN_ATTENTE,
+    EN_WAIT,
 
     /** En cours de traitement. */
-    ACTIF,
+    ACTIVE,
 
     /** Scannée pour la première fois (décodage/parse effectif). */
     TERMINE,
@@ -63,33 +63,33 @@ public enum class EtatEntreeTravailXml {
 }
 
 /** Entrée de la liste de travail (nom lisible + état courant). */
-public data class EntreeTravailXml(
-    public val nom: String,
-    public val etat: EtatEntreeTravailXml,
+public data class EntryWorkXml(
+    public val name: String,
+    public val state: StateEntryWorkXml,
 )
 
 /** Temps cumulé d'un indexeur du passage. */
 public data class BreakdownIndexeurXml(
     public val identifiant: String,
-    public val libelle: String,
+    public val label: String,
     public val millisecondesCumulees: Long,
-    public val nombreEntrees: Int,
+    public val nombreEntries: Int,
 )
 
 /** Durées des phases du passage. */
-public data class DureesPhasesXml(
-    public val bibliothequesMs: Long,
+public data class DurationsPhasesXml(
+    public val librariesMs: Long,
     public val sourcesMs: Long,
 )
 
 /** Bilan du dernier passage (parité Java/Kotlin). */
-public data class BilanDernierPassageXml(
-    public val dureeMs: Long,
+public data class BilanLastPassageXml(
+    public val durationMs: Long,
     public val artefactsTotal: Int,
     public val artefactsRepris: Int,
     public val artefactsReconstruits: Int,
-    public val fichiersParcourus: Int,
-    public val fichiersReanalyses: Int,
+    public val filesParcourus: Int,
+    public val filesReanalyses: Int,
     public val indexeurPlusCouteux: String?,
     public val horodatageMs: Long,
 )
@@ -98,36 +98,36 @@ public data class BilanDernierPassageXml(
  * UN événement d'indexation — l'état complet du passage au moment de
  * l'émission (remplace l'état courant, jamais de delta).
  */
-public data class EvenementIndexationXml(
+public data class EventIndexationXml(
     public val phase: PhaseIndexationXml,
     public val faits: Int,
     public val total: Int,
-    public val entreeCourante: String?,
-    public val avertissements: List<String>,
-    public val erreurs: List<String>,
+    public val entryCurrent: String?,
+    public val warnings: List<String>,
+    public val errors: List<String>,
     public val phaseDetaillee: PhaseDetailleeIndexationXml,
-    public val listeTravail: List<EntreeTravailXml>,
+    public val listWork: List<EntryWorkXml>,
     public val breakdownIndexeurs: List<BreakdownIndexeurXml>,
-    public val dureesPhases: DureesPhasesXml?,
-    public val bilanDernierPassage: BilanDernierPassageXml?,
+    public val durationsPhases: DurationsPhasesXml?,
+    public val bilanLastPassage: BilanLastPassageXml?,
     public val settled: Boolean,
     public val reprises: Int,
 ) {
     public companion object {
         /** Avant tout nourrissage (valeur initiale cohérente). */
-        public val INITIAL: EvenementIndexationXml =
-            EvenementIndexationXml(
+        public val INITIAL: EventIndexationXml =
+            EventIndexationXml(
                 phase = PhaseIndexationXml.INITIAL,
                 faits = 0,
                 total = 0,
-                entreeCourante = null,
-                avertissements = emptyList(),
-                erreurs = emptyList(),
-                phaseDetaillee = PhaseDetailleeIndexationXml.AUCUNE,
-                listeTravail = emptyList(),
+                entryCurrent = null,
+                warnings = emptyList(),
+                errors = emptyList(),
+                phaseDetaillee = PhaseDetailleeIndexationXml.NONE,
+                listWork = emptyList(),
                 breakdownIndexeurs = emptyList(),
-                dureesPhases = null,
-                bilanDernierPassage = null,
+                durationsPhases = null,
+                bilanLastPassage = null,
                 settled = false,
                 reprises = 0,
             )
@@ -139,9 +139,9 @@ public data class EvenementIndexationXml(
  * fil de fond du moteur, rapide, ne JAMAIS lever (un fautif est
  * journalisé et ignoré).
  */
-public fun interface ObservateurIndexationXml {
+public fun interface ObserverIndexationXml {
     /** Reçoit l'état complet du passage. */
-    public fun surEvenement(evenement: EvenementIndexationXml)
+    public fun onEvent(event: EventIndexationXml)
 }
 
 /** Poignée de désinscription vide (défaut des packs anciens). */

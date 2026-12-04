@@ -53,7 +53,7 @@ internal class ConvertisseurPositions private constructor(
      *
      * Accès direct `lignesDebut[ligne]` → O(1) au lieu de O(n).
      */
-    fun decalageDe(position: Position): Int {
+    fun offsetOf(position: Position): Int {
         val line = position.line.coerceIn(0, lignesDebut.size - 1)
         val startLine = lignesDebut[line]
         return (startLine + position.character).coerceIn(0, text.length)

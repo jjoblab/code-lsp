@@ -142,10 +142,10 @@ private fun start(options: LauncherOptions) {
             null
         } else {
             ClasspathXml(
-                dossierPlateforme = options.platformDir?.toFile(),
-                racinesSources = roots.map { it.toFile() },
-                vueNoms = null,
-                racinesAar = options.dependencyAars.map { it.toFile() },
+                directoryPlateforme = options.platformDir?.toFile(),
+                rootsSources = roots.map { it.toFile() },
+                viewNames = null,
+                rootsAar = options.dependencyAars.map { it.toFile() },
             )
         }
     }

@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionComposeE2ETest {
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     /** Répertoire du corpus Compose (jars extraits), null si absent. */
     private val corpus: File? =
@@ -51,7 +51,7 @@ class ReproductionComposeE2ETest {
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -59,7 +59,7 @@ class ReproductionComposeE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            recus.add(diagnostics)
+            received.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -116,7 +116,7 @@ class ReproductionComposeE2ETest {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val root = dossierTemp.resolve("projet-compose")
+        val root = directoryTemp.resolve("projet-compose")
         val sources = File(root, "src").apply { mkdirs() }
         // Template « Empty Activity » d'Android Studio : MainActivity + Theme
         File(sources, "theme")
@@ -159,7 +159,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.connect(espion)
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
@@ -219,7 +219,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         // ── Collecte : les diagnostics PUBLIÉS (ce que voit l'éditeur) ──
         TimeUnit.MILLISECONDS.sleep(2000)
         val derniers =
-            espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS COMPOSE (${derniers.size}) ===")
         derniers.forEach { System.out.println("  ${it.code} [${it.severity}] ${it.message} @${it.range.start}") }
 
@@ -249,7 +249,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val root = dossierTemp.resolve("projet-compose-neg")
+        val root = directoryTemp.resolve("projet-compose-neg")
         val sources = File(root, "src").apply { mkdirs() }
         val stdlib = File(corpus, "kotlin-stdlib-2.2.10.jar")
         val jars =
@@ -270,7 +270,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.connect(espion)
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
@@ -296,7 +296,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
 
         TimeUnit.MILLISECONDS.sleep(2000)
         val nonResolus =
-            (espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList())
+            (espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList())
                 .filter { it.message.contains("non résolue") }
         System.out.println("=== VRAI NÉGATIF (${nonResolus.size}) : ${nonResolus.map { it.message }} ===")
         org.junit.jupiter.api.Assertions.assertEquals(
@@ -326,7 +326,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val root = dossierTemp.resolve("projet-compose-sondage")
+        val root = directoryTemp.resolve("projet-compose-sondage")
         val sources = File(root, "src").apply { mkdirs() }
         File(sources, "theme")
             .apply { mkdirs() }
@@ -364,7 +364,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val server = facade.server() as ServeurLangageKotlin
+        val server = facade.server() as ServerLanguageKotlin
         server.initialize(InitializeParams()).join()
         server.initialized(InitializedParams())
         SondesIndexPack.attendreClasspath(server)
@@ -414,7 +414,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         val tds = server.textDocumentService
 
         // SURVOL sur l'usage de Text — la signature du composable.
-        val survolText =
+        val hoverText =
             tds
                 .hover(
                     org.eclipse.lsp4j.HoverParams(
@@ -424,7 +424,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 ).join()
         System.out.println(
             "SONDAGE survol Text => " + (
-                survolText
+                hoverText
                     ?.contents
                     ?.right
                     ?.toString()

@@ -66,7 +66,7 @@ class OrchestrateurLspTest {
             assertEquals(1, application.entreesIndex, "une seule entrée indexable (le jar)")
             assertTrue(application.unionChangee, "premier sync : l'union change")
             assertEquals(30, application.budgetCacheMo, "plancher ADR 0111 sous 62 entrées")
-            val project = session.modele.value
+            val project = session.model.value
             assertTrue(project != null, "le modèle est publié")
             assertEquals(setOf(":lib", ":app"), project!!.modules.map { it.name }.toSet())
             val moduleLib = project.modules.first { it.name == ":lib" }
@@ -247,7 +247,7 @@ class OrchestrateurLspTest {
             // :brouillard n'a jamais de contexte — son moteur est vide
             // (jamais invalidé par un sync des autres).
             assertTrue(
-                session.modele.value!!
+                session.model.value!!
                     .modules
                     .any { it.name == ":brouillard" && it.ignore },
                 "le module ignoré reste dans le modèle (honnêteté W7)",
@@ -432,7 +432,7 @@ class OrchestrateurLspTest {
             assertTrue(session.nourrirDepuisModelePersiste(), "le modèle persisté relû et appliqué")
             assertEquals(
                 setOf(":lib", ":app"),
-                session.modele.value
+                session.model.value
                     ?.modules
                     ?.map { it.name }
                     ?.toSet(),
@@ -470,7 +470,7 @@ class OrchestrateurLspTest {
             )
         try {
             assertFalse(session.nourrirDepuisModelePersiste())
-            assertNull(session.modele.value)
+            assertNull(session.model.value)
         } finally {
             session.close()
         }
@@ -504,33 +504,33 @@ class OrchestrateurLspTest {
         runBlocking {
             withTimeout(60_000) {
                 session.etatIndexation.first {
-                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIEL ||
+                    it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIAL ||
                         it.phase == PhaseIndexation.ERROR
                 }
             }
         }
-        val ecarts =
-            session.etatIndexation.value.listeTravail.count {
+        val deviations =
+            session.etatIndexation.value.listWork.count {
                 it.state == EtatEntreeTravailIndexation.ECARTE
             }
-        if (ecarts == 0) {
-            assertFalse(session.reesayerEchecs(), "passage sain : rien à retenter")
+        if (deviations == 0) {
+            assertFalse(session.reesayerFailures(), "passage sain : rien à retenter")
         } else {
-            assertTrue(session.reesayerEchecs(), "$ecarts écart(s) : la reprise D4 doit être OFFERTE")
+            assertTrue(session.reesayerFailures(), "$deviations écart(s) : la reprise D4 doit être OFFERTE")
             runBlocking {
                 withTimeout(60_000) {
                     session.etatIndexation.first { it.phase != PhaseIndexation.CONSTRUCTION }
                 }
             }
         }
-        assertFalse(session.annulerPassage(), "hors vol : l'annulation D5 est refusée")
+        assertFalse(session.cancelPassage(), "hors vol : l'annulation D5 est refusée")
         // L'API publique de SessionLsp (D4/D5) répond sans exception
         // après fermeture ? NON — refus explicite comme reindexer.
         session.close()
         org.junit.jupiter.api.Assertions
-            .assertThrows(IllegalStateException::class.java) { session.annulerPassage() }
+            .assertThrows(IllegalStateException::class.java) { session.cancelPassage() }
         org.junit.jupiter.api.Assertions
-            .assertThrows(IllegalStateException::class.java) { session.reesayerEchecs() }
+            .assertThrows(IllegalStateException::class.java) { session.reesayerFailures() }
     }
 
     private companion object {

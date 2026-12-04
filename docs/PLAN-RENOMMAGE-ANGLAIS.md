@@ -40,8 +40,8 @@
 | Lot | Périmètre | Fichiers | Statut |
 |---|---|---|---|
 | **L1** | `lsp-java` (6 source sets : main, test, bancStubs, bench, piloteOracle, formatBanc) + 45 fichiers `lsp-host` + docs/scripts | 482 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : 862 tests verts/0 échec, 3 reliquats (faux positifs anglais), fumée dist verte |
-| L2 | `lsp-kotlin` (moteur + protocole + suite 469) + consommateurs :host | ~— | planifié (suite du lot 1) |
-| L3 | `lsp-xml` (moteur repris — API SPI incluse) + consommateurs :host | ~— | planifié |
+| L2 | `lsp-kotlin` (main/test/bench — vendor INTACT) + SPI + 37 fichiers `lsp-host` | 323 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite 677/677 verte, SPI renommé (KotlinLanguageEngineService), digeste re-signée |
+| L3 | `lsp-xml` (main/test) + SPI + 20 fichiers `lsp-host` | 106 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite verte, SPI renommé (XmlLanguageEngine), paquet jo.lspxml.resources couvert (filtre corpus affiné) |
 | L4 | `socle/index`, `socle/model`, `socle/testing`, `socle/ecj-art` | ~— | planifié (dernier : le socle est le plus consommé) |
 | L5 | option : déplacer `socle/ecj-art` sous `lsp-java/compagnons/ecj-art` (cosmétique — le chemin `:ecj-art` ne change PAS ; la question propriétaire « vendoring ecj » est tranchée : le compagnon PATCHÉ reste produit au build et embarqué dans `lib/` de la dist — vendor un binaire de 2,5 Mo ferait perdre la reproductibilité documentée du patch ASM) | — | option consignée |
 
@@ -116,6 +116,15 @@ le lot docs) ; l'ordre des mots des composés français est préservé
 (CibleNavigation→TargetNavigation : lisible ; les inversions sensibles
 sont verrouillées dans `entiers`) ; 3 reliquats détectés sont des faux
 positifs anglais (derive, deriveAndroid, deriveDuneRoot).
+
+Jalons des lots L2/L3 (04/12/2026) : le VENDOR kotlin (grammaire + parseur
+généré — `src/main/vendor`) est INTACT (tiers épinglé, jamais renommé) ; le
+filtre « corpus de tests protégés » a été AFFINÉ — le PAQUET source
+`jo.lspxml.resources` est traduit, seules les ressourrces de DONNÉES
+(`src/<set>/resources`) restent intouchées ; corruption homonyme
+`parameterActive` (fusion actif/active) réparée et suite 677/677 verte ;
+les appels hôte sur-traduits au L1 sur l'API xml française RÉSOLVENT
+désormais contre l'API renommée (same dictionary, même traduction).
 
 Jalons du lot : plan + outil + dictionnaire (itéré) ; passe lsp-java +
 lsp-host + scripts + docs ; compile verte ; suite 862/862 verte ;

@@ -49,17 +49,17 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class CompletionXmlFluxClientTest {
     @field:TempDir
-    public lateinit var dossierTemp: File
+    public lateinit var directoryTemp: File
 
     private class Espion : LanguageClient {
-        public val recus: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
+        public val received: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
 
         override fun telemetryEvent(obj: Any?) {
             // Non sollicité.
         }
 
         override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-            recus.add(params)
+            received.add(params)
         }
 
         override fun showMessage(params: MessageParams) {
@@ -76,7 +76,7 @@ class CompletionXmlFluxClientTest {
 
     /** Montage : plateforme factice (widgets.txt + attrs.xml styleables). */
     private fun plateformeFactice(): File {
-        val plateforme = dossierTemp.resolve("platforms/android-34").apply { mkdirs() }
+        val plateforme = directoryTemp.resolve("platforms/android-34").apply { mkdirs() }
         val data = plateforme.resolve("data")
         data.resolve("res/values").mkdirs()
         data.resolve("widgets.txt").writeText(
@@ -146,7 +146,7 @@ class CompletionXmlFluxClientTest {
     @Test
     public fun `flux cel-lsp - completion balises attributs et valeurs, definition declaree`() {
         val plateforme = plateformeFactice()
-        val facade = SessionLspXml(dossierTemp.resolve("projet"))
+        val facade = SessionLspXml(directoryTemp.resolve("projet"))
         val espion = Espion()
         val server = facade.server() as XmlLanguageServer
         server.connect(espion)
@@ -172,11 +172,11 @@ class CompletionXmlFluxClientTest {
         assertTrue(init.capabilities.completionProvider != null)
 
         // 2. Classpath avec plateforme + racine sources.
-        val root = dossierTemp.resolve("src/main").apply { mkdirs() }
+        val root = directoryTemp.resolve("src/main").apply { mkdirs() }
         root.resolve("res/layout").mkdirs()
         facade.appliquerModele(
             ProjetLsp(
-                dossierTemp.path,
+                directoryTemp.path,
                 listOf(
                     ModuleLsp(
                         name = ":app",
@@ -193,7 +193,7 @@ class CompletionXmlFluxClientTest {
                         androidJar = plateforme.resolve("android.jar").apply { writeBytes(byteArrayOf(1)) }.path,
                         ignore = false,
                         raisonIgnore = null,
-                        avertissements = emptyList(),
+                        warnings = emptyList(),
                         fingerprint = "module-app",
                     ),
                 ),
@@ -216,12 +216,12 @@ class CompletionXmlFluxClientTest {
         )
 
         fun completionA(
-            texteCourant: String,
+            textCurrent: String,
             offset: Int,
         ): List<String> {
             val paramsCompletion = CompletionParams()
             paramsCompletion.textDocument = TextDocumentIdentifier(uri)
-            paramsCompletion.position = positionOf(texteCourant, offset)
+            paramsCompletion.position = positionOf(textCurrent, offset)
             val result = server.textDocumentService.completion(paramsCompletion).join()
             return result.right?.items?.map { it.label } ?: emptyList()
         }

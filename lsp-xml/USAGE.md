@@ -102,15 +102,15 @@ références de ressources. Le moteur ne devine JAMAIS.
 | survol | `survol` |
 | définitions | `definitions` |
 | références | `references` |
-| surlignage de document | `surlignagesDocument` |
+| surlignage de document | `highlightsDocument` |
 | symboles de document (hiérarchiques) | `symbolesDocument` |
-| pliage | `plagesPliables` |
+| pliage | `rangesPliables` |
 | formatage document + plage | `formatter` (2 formes) |
-| renommage préparé (`prepareProvider`) | `plageRenommable` + `renommage` |
+| renommage préparé (`prepareProvider`) | `rangeRenamable` + `renommage` |
 | actions de code (kind `quickfix`) | `correctifs` |
 | couleurs de document + présentations | `couleurs` + `presentationCouleur` |
 | plages de sélection | `selections` |
-| édition liée | `plagesLiees` |
+| édition liée | `rangesLiees` |
 
 **Non annoncées (honnêtes)** : jetons sémantiques, lentilles, symboles
 d'espace, hiérarchies, formatage à la frappe, inlay hints. Les requêtes

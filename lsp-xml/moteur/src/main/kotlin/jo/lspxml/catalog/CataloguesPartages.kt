@@ -16,21 +16,21 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class CataloguesPartages {
     /** Entrée de cache (le catalogue PEUT être null — ConcurrentHashMap interdit les valeurs nulles). */
-    private class Entree(val catalogue: CataloguePlateforme?)
+    private class Entry(val catalog: CatalogPlateforme?)
 
     /** Catalogues chargés (clé : chemin ABSOLU de la plateforme). */
-    private val charges = ConcurrentHashMap<String, Entree>()
+    private val charges = ConcurrentHashMap<String, Entry>()
 
     /**
      * Catalogue de la plateforme [dossier] — `null` si absent (jamais
      * une exception : la complétion sous-rapporte, le diagnostic reste
      * syntaxique).
      */
-    internal fun catalogue(dossier: File?): CataloguePlateforme? {
-        if (dossier == null) return null
+    internal fun catalog(directory: File?): CatalogPlateforme? {
+        if (directory == null) return null
         return charges
-            .computeIfAbsent(dossier.absolutePath) { Entree(chargerSurement(dossier)) }
-            .catalogue
+            .computeIfAbsent(directory.absolutePath) { Entry(loadSurement(directory)) }
+            .catalog
     }
 
     /**
@@ -38,8 +38,8 @@ internal class CataloguesPartages {
      * préchauffage : un catalogue déjà en cache ne re-travaille pas) ?
      * `false` pour un dossier absent (`null` compris).
      */
-    internal fun dejaCharge(dossier: File?): Boolean =
-        dossier != null && charges.containsKey(dossier.absolutePath)
+    internal fun dejaCharge(directory: File?): Boolean =
+        directory != null && charges.containsKey(directory.absolutePath)
 
     /**
      * Chargement TOUJOURS défensif (un attrs.xml exotique = null).
@@ -50,9 +50,9 @@ internal class CataloguesPartages {
      * une perte).
      */
     @Suppress("SwallowedException")
-    private fun chargerSurement(dossier: File): CataloguePlateforme? =
+    private fun loadSurement(directory: File): CatalogPlateforme? =
         try {
-            CataloguePlateforme.charger(dossier)
+            CatalogPlateforme.load(directory)
         } catch (t: Throwable) {
             null
         }

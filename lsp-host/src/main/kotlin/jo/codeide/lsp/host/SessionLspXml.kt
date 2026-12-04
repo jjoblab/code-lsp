@@ -8,11 +8,11 @@ import jo.codeide.lsp.model.LecteurStatistiquesFichier
 import jo.codeide.lsp.model.ProjetLsp
 import jo.codeide.tooling.protocol.ClasspathResult
 import jo.lspxml.api.ClasspathXml
-import jo.lspxml.api.EvenementIndexationXml
-import jo.lspxml.api.MoteurLangageXml
-import jo.lspxml.api.ServiceMoteurLangageXml
-import jo.lspxml.api.SessionLangageXml
-import jo.lspxml.api.VueNomsXml
+import jo.lspxml.api.EventIndexationXml
+import jo.lspxml.api.XmlLanguageEngine
+import jo.lspxml.api.ServiceEngineLanguageXml
+import jo.lspxml.api.XmlLanguageSession
+import jo.lspxml.api.ViewNamesXml
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +62,7 @@ import java.util.logging.Logger
 @Suppress("TooManyFunctions")
 public class SessionLspXml(
     rootProject: File,
-    private val engine: MoteurLangageXml = ServiceMoteurLangageXml.unique(),
+    private val engine: XmlLanguageEngine = ServiceEngineLanguageXml.unique(),
     private val lecteurStats: LecteurStatistiquesFichier = LecteurStatistiquesFichierDisque(),
     sessionJava: SessionLsp? = null,
 ) : Closeable {
@@ -70,7 +70,7 @@ public class SessionLspXml(
     public val root: File = rootProject
 
     /** Sessions moteur des connexions vivantes (fermées à [close] aussi). */
-    private val sessionsVivantes = CopyOnWriteArrayList<SessionLangageXml>()
+    private val sessionsVivantes = CopyOnWriteArrayList<XmlLanguageSession>()
 
     /**
      * Serveurs LSP4J des connexions vivantes (lot L1) — la destination
@@ -82,7 +82,7 @@ public class SessionLspXml(
 
     /** Classpath courant (poussé aux sessions futures à la création). */
     @Volatile
-    private var classpathCourant: ClasspathXml? = null
+    private var classpathCurrent: ClasspathXml? = null
 
     /**
      * Poignée de désinscription au surveillant de la session Java (lot
@@ -109,13 +109,13 @@ public class SessionLspXml(
      */
     private val desinscriptionObservateur: Closeable =
         try {
-            engine.enregistrerObservateurIndexation { event ->
+            engine.recordObserverIndexation { event ->
                 etatIndexationMutable.value = traduire(event)
                 // ADR 0211/0213 : la passe ABOUTIT — les documents ouverts
                 // pendant la fenêtre de sous-lecture (index froid) se
                 // REPUBLIENT avec les VRAIS diagnostics.
                 if (event.phase == jo.lspxml.api.PhaseIndexationXml.PRET ||
-                    event.phase == jo.lspxml.api.PhaseIndexationXml.PARTIEL
+                    event.phase == jo.lspxml.api.PhaseIndexationXml.PARTIAL
                 ) {
                     republierServeursVivants()
                 }
@@ -139,7 +139,7 @@ public class SessionLspXml(
         }
     }
 
-    private var fermee = false
+    private var closed = false
 
     /**
      * Diffusion des événements de fichiers externes aux serveurs
@@ -165,10 +165,10 @@ public class SessionLspXml(
      */
     public fun server(): LanguageServer {
         synchronized(this) {
-            check(!fermee) { "SessionLspXml fermée — créer une nouvelle session" }
+            check(!closed) { "SessionLspXml fermée — créer une nouvelle session" }
         }
-        val sessionLangage = engine.creerSession()
-        classpathCourant?.let { sessionLangage.definirClasspath(it) }
+        val sessionLangage = engine.createSession()
+        classpathCurrent?.let { sessionLangage.definirClasspath(it) }
         sessionsVivantes.add(sessionLangage)
         // Le rappel aLArret capture le serveur par variable locale —
         // affectée une fois le serveur construit (même patron que
@@ -208,10 +208,10 @@ public class SessionLspXml(
      */
     public fun appliquerClasspath(
         result: ClasspathResult,
-        vueNoms: VueNomsXml?,
+        viewNames: ViewNamesXml?,
     ) {
         val project = ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats)
-        appliquerModele(project, vueNoms)
+        appliquerModele(project, viewNames)
     }
 
     /**
@@ -221,18 +221,18 @@ public class SessionLspXml(
      */
     public fun appliquerModele(
         project: ProjetLsp,
-        vueNoms: VueNomsXml?,
+        viewNames: ViewNamesXml?,
     ) {
         synchronized(this) {
-            if (fermee) return
+            if (closed) return
             val classpath =
                 ClasspathXml(
-                    dossierPlateforme = plateformeDu(project),
+                    directoryPlateforme = plateformeDu(project),
                     rootsSources = rootsSources(project),
-                    vueNoms = vueNoms,
-                    racinesAar = aarsDu(project),
+                    viewNames = viewNames,
+                    rootsAar = aarsDu(project),
                 )
-            classpathCourant = classpath
+            classpathCurrent = classpath
         }
         // ADR 0211 (annexe D1-d) : nourrissage MOTEUR une fois par sync,
         // sur le fil dédié — le supplier de connexion ne paie plus rien.
@@ -240,7 +240,7 @@ public class SessionLspXml(
         // LE nourrissage (monde d'avant, tolérance de version).
         val prisEnCharge =
             try {
-                engine.definirClasspath(classpathCourant!!)
+                engine.definirClasspath(classpathCurrent!!)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "nourrissage moteur refusé (poussée par session)", t)
                 false
@@ -252,15 +252,15 @@ public class SessionLspXml(
                 phase = PhaseIndexation.CONSTRUCTION,
                 faits = 0,
                 total = 0,
-                entreeCourante = null,
-                avertissements = emptyList(),
+                entryCurrent = null,
+                warnings = emptyList(),
                 errors = emptyList(),
             )
         // Poussé HORS verrou : les sessions moteur sérialisent en
         // interne, la façade reste responsive (le push est idempotent).
         sessionsVivantes.forEach { session ->
             try {
-                session.definirClasspath(classpathCourant!!)
+                session.definirClasspath(classpathCurrent!!)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "poussée de classpath à une session XML échouée (ignorée)", t)
             }
@@ -273,8 +273,8 @@ public class SessionLspXml(
                     phase = PhaseIndexation.PRET,
                     faits = 0,
                     total = 0,
-                    entreeCourante = null,
-                    avertissements = emptyList(),
+                    entryCurrent = null,
+                    warnings = emptyList(),
                     errors = emptyList(),
                 )
         }
@@ -284,9 +284,9 @@ public class SessionLspXml(
      * Annule le passage d'indexation XML EN VOL (ADR 0214 — demande
      * D5) ; `false` si aucun passage n'est en vol (ou pack ancien).
      */
-    public fun annulerPassage(): Boolean =
+    public fun cancelPassage(): Boolean =
         try {
-            engine.annulerPassage()
+            engine.cancelPassage()
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "annulation refusée par le moteur (ignorée)", t)
             false
@@ -298,9 +298,9 @@ public class SessionLspXml(
      * seuls les dossiers/AAR douteux et les pendances sont re-payés.
      * `false` s'il n'y a rien à retenter (ou pack ancien).
      */
-    public fun reesayerEchecs(): Boolean =
+    public fun reesayerFailures(): Boolean =
         try {
-            engine.reesayerEchecs()
+            engine.reesayerFailures()
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "reprise des échecs refusée par le moteur (ignorée)", t)
             false
@@ -317,38 +317,38 @@ public class SessionLspXml(
      * construction, miroir assumé de `traduireEtatIndex` (SessionLsp).
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    private fun traduire(event: EvenementIndexationXml): EtatIndexation =
+    private fun traduire(event: EventIndexationXml): EtatIndexation =
         EtatIndexation(
             phase =
                 when (event.phase) {
                     jo.lspxml.api.PhaseIndexationXml.INITIAL -> PhaseIndexation.INITIAL
                     jo.lspxml.api.PhaseIndexationXml.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
                     jo.lspxml.api.PhaseIndexationXml.PRET -> PhaseIndexation.PRET
-                    jo.lspxml.api.PhaseIndexationXml.PARTIEL -> PhaseIndexation.PARTIEL
+                    jo.lspxml.api.PhaseIndexationXml.PARTIAL -> PhaseIndexation.PARTIAL
                     jo.lspxml.api.PhaseIndexationXml.ERROR -> PhaseIndexation.ERROR
                 },
             faits = event.faits,
             total = event.total,
-            entreeCourante = event.entreeCourante,
-            avertissements = event.avertissements,
+            entryCurrent = event.entryCurrent,
+            warnings = event.warnings,
             errors = event.errors,
             phaseDetaillee =
                 when (event.phaseDetaillee) {
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.NONE -> PhaseDetailleeIndexation.NONE
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
                     jo.lspxml.api.PhaseDetailleeIndexationXml.SOURCES -> PhaseDetailleeIndexation.SOURCES
                 },
-            listeTravail =
-                event.listeTravail.map { entry ->
+            listWork =
+                event.listWork.map { entry ->
                     EntreeTravailIndexation(
                         name = entry.name,
                         state =
                             when (entry.state) {
-                                jo.lspxml.api.EtatEntreeTravailXml.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
-                                jo.lspxml.api.EtatEntreeTravailXml.ACTIF -> EtatEntreeTravailIndexation.ACTIF
-                                jo.lspxml.api.EtatEntreeTravailXml.TERMINE -> EtatEntreeTravailIndexation.TERMINE
-                                jo.lspxml.api.EtatEntreeTravailXml.REPRIS -> EtatEntreeTravailIndexation.REPRIS
-                                jo.lspxml.api.EtatEntreeTravailXml.ECARTE -> EtatEntreeTravailIndexation.ECARTE
+                                jo.lspxml.api.StateEntryWorkXml.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
+                                jo.lspxml.api.StateEntryWorkXml.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
+                                jo.lspxml.api.StateEntryWorkXml.TERMINE -> EtatEntreeTravailIndexation.TERMINE
+                                jo.lspxml.api.StateEntryWorkXml.REPRIS -> EtatEntreeTravailIndexation.REPRIS
+                                jo.lspxml.api.StateEntryWorkXml.ECARTE -> EtatEntreeTravailIndexation.ECARTE
                             },
                     )
                 },
@@ -358,25 +358,25 @@ public class SessionLspXml(
                         identifiant = breakdown.identifiant,
                         label = breakdown.label,
                         millisecondesCumulees = breakdown.millisecondesCumulees,
-                        nombreEntrees = breakdown.nombreEntrees,
+                        nombreEntries = breakdown.nombreEntries,
                     )
                 },
-            dureesPhases =
-                event.dureesPhases?.let { durations ->
+            durationsPhases =
+                event.durationsPhases?.let { durations ->
                     DureesPhasesIndexation(
-                        bibliothequesMs = durations.bibliothequesMs,
+                        librariesMs = durations.librariesMs,
                         sourcesMs = durations.sourcesMs,
                     )
                 },
-            bilanDernierPassage =
-                event.bilanDernierPassage?.let { bilan ->
+            bilanLastPassage =
+                event.bilanLastPassage?.let { bilan ->
                     BilanDernierPassageIndexation(
-                        dureeMs = bilan.dureeMs,
+                        durationMs = bilan.durationMs,
                         artefactsTotal = bilan.artefactsTotal,
                         artefactsRepris = bilan.artefactsRepris,
                         artefactsReconstruits = bilan.artefactsReconstruits,
-                        fichiersParcourus = bilan.fichiersParcourus,
-                        fichiersReanalyses = bilan.fichiersReanalyses,
+                        filesParcourus = bilan.filesParcourus,
+                        filesReanalyses = bilan.filesReanalyses,
                         indexeurPlusCouteux = bilan.indexeurPlusCouteux,
                         horodatageMs = bilan.horodatageMs,
                     )
@@ -442,8 +442,8 @@ public class SessionLspXml(
      * Idempotente (le Java/Kotlin le sont aussi). */
     public override fun close() {
         synchronized(this) {
-            if (fermee) return
-            fermee = true
+            if (closed) return
+            closed = true
         }
         desinscriptionSurveillance?.let { desinscription ->
             try {
