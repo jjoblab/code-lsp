@@ -1,0 +1,17 @@
+{
+  "actionscode": "codeactions",
+  "coloration": "coloring",
+  "concurrence": "concurrency",
+  "confort": "comfort",
+  "formatage": "formatting",
+  "gabarits": "templates",
+  "hierarchie": "hierarchy",
+  "interne": "internal",
+  "memoire": "memory",
+  "outils": "tools",
+  "pliage": "folding",
+  "projetandroid": "androidproject",
+  "protocole": "protocol",
+  "renommage": "rename",
+  "survol": "hover"
+}
