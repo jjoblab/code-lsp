@@ -470,3 +470,100 @@ tasks.register<JavaExec>("sondeChoixCandidate") {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Étape « autonomie des serveurs » (refonte/autonomie-serveurs) —
+// DISTRIBUTION AUTONOME du serveur lspkotlin, miroir de lspjava : « java -jar
+// lspkotlin.jar » suffit, sans Gradle, sans jeton GitHub Packages, sans
+// montage lsp4j à écrire.
+//
+//   build/distribution/lspkotlin/         dossier DÉPLOYÉ (fumée incluse)
+//   build/distributions/lspkotlin-<v>.zip archive publiable (release)
+//     bin/lspkotlin[.cmd]   scripts de lancement (java -jar …)
+//     lib/lspkotlin.jar     jar LANCEUR : le CONTENU EXACT de l'artefact du
+//                           module (moteur + grammaire vendorée + notices
+//                           META-INF/vendor-kotlin + descripteur de pack D6),
+//                           manifeste remplacé (Main-Class + Class-Path vers
+//                           les jars frères de lib/)
+//     lib/<tiers>           dépendances tierces — JAMAIS fusionnées (ADR 0017)
+//     LISEZMOI.md, LICENSE, NOTICE
+// ---------------------------------------------------------------------------
+val dossierDistribution = layout.buildDirectory.dir("distribution/lspkotlin")
+
+// Noms RELATIFS des jars frères de lib/ (le Class-Path du manifeste) :
+// fournisseur PARESSEUX — résolu uniquement à l'exécution (aucune résolution
+// réseau en phase de configuration, convention du dépôt), et consigné comme
+// ENTRÉE du jar lanceur : changer une dépendance invalide le jar.
+val nomsJarsLib = provider {
+    configurations.runtimeClasspath.get().filter { it.isFile }
+        .joinToString(" ") { it.name }
+}
+
+val jarLanceur = tasks.register<Jar>("jarLanceur") {
+    group = "distribution"
+    description = "Jar autonome du serveur lspkotlin : moteur + grammaire vendorée + lanceur CLI (manifeste Main-Class + Class-Path vers lib/)."
+    archiveFileName.set("lspkotlin.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("jar-lanceur"))
+    dependsOn(tasks.jar)
+    // Contenu EXACT de l'artefact du module (source de vérité unique :
+    // classes, grammaire vendorée, notices META-INF/vendor-kotlin,
+    // descripteur de pack version.properties D6) — son manifeste est
+    // remplacé par celui du lanceur ci-dessous.
+    from(zipTree(tasks.jar.get().archiveFile.get().asFile)) {
+        exclude("META-INF/MANIFEST.MF")
+    }
+    manifest {
+        attributes(
+            "Main-Class" to "jo.codeide.lsp.kotlin.lanceur.LanceurLspKotlinKt",
+            "Implementation-Title" to "lspkotlin",
+            "Implementation-Version" to project.version.toString(),
+        )
+    }
+    // Le Class-Path du manifeste suit les jars de lib/ (voir fournisseur).
+    inputs.property("libClassPath", nomsJarsLib)
+    doFirst {
+        manifest.attributes(mapOf("Class-Path" to nomsJarsLib.get()))
+    }
+}
+
+val preparerDistribution = tasks.register<Sync>("preparerDistribution") {
+    group = "distribution"
+    description = "Assemble le dossier de distribution lspkotlin (bin/, lib/, LISEZMOI, licences) — fumée incluse."
+    into(dossierDistribution)
+    into("lib") {
+        from(jarLanceur)
+        from(configurations.runtimeClasspath)
+    }
+    into("bin") {
+        from("src/distribution/bin")
+        // Exécutable pour tous (0755) : le .sh en a BESOIN, le .cmd s'en
+        // moque — la copie Gradle ne préserve PAS le bit du dépôt.
+        filePermissions { unix("rwxr-xr-x") }
+    }
+    from("src/distribution/LISEZMOI.md")
+    from(rootProject.file("LICENSE"))
+    from(rootProject.file("NOTICE"))
+}
+
+tasks.register<Zip>("distribuer") {
+    group = "distribution"
+    description = "Archive la distribution autonome lspkotlin (build/distributions/lspkotlin-<version>.zip, publiable en release)."
+    dependsOn(preparerDistribution)
+    archiveFileName.set("lspkotlin-${project.version}.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(dossierDistribution)
+}
+
+// La distribution est un LIVRABLE de premier rang : le cycle assemble la
+// produit (CI incluse — build = assemble + check).
+tasks.assemble {
+    dependsOn(tasks.named("distribuer"))
+}
+
+// La FUMÉE (LanceurFumeeTest) exige le dossier DÉPLOYÉ : les tests de la
+// suite standard construisent la distribution d'abord. L'auto-skip honnête
+// du test reste la porte de sortie d'une exécution sans build (IDE).
+tasks.test {
+    dependsOn(preparerDistribution)
+    systemProperty("lanceur.distribution", dossierDistribution.get().asFile.absolutePath)
+}

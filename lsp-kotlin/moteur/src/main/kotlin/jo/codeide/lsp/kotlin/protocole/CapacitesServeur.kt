@@ -227,11 +227,14 @@ public object CapacitesServeur {
     /**
      * La version du PACK (serverInfo.version) : lue du descripteur
      * `version.properties` embarqué (clé `version` — générée du projet).
+     * Publique depuis l'étape « autonomie des serveurs » : le lanceur de
+     * ligne de commande (`--version`) rend la MÊME version que
+     * `initialize`, de la MÊME source — jamais deux lectures divergentes.
      *
      * @return la version réelle du pack, ou « inconnue » en repli (le test
      * du protocole dénonce le repli — fiche 001).
      */
-    private fun versionDuPack(): String {
+    public fun versionDuPack(): String {
         return try {
             val flux = CapacitesServeur::class.java.getResourceAsStream(RESSOURCE_VERSION)
                 ?: return REPLI_VERSION
