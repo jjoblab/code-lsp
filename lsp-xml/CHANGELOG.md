@@ -6,6 +6,40 @@
 > reprise vivent dans l'historique de l'ancien dépôt (archivé et rendu
 > privé). Format : **Ajouté / Modifié / Corrigé**.
 
+## 04/12/2026 — étape « autonomie des serveurs » (branche refonte/autonomie-serveurs, version du dépôt 1.16.0)
+
+- **Ajouté** : le serveur est **autonome et complet** — couche protocole
+  LSP4J NEUVE (`jo.lspxml.server.XmlLanguageServer`, identifiants anglais
+  + KDoc français — règle propriétaire du 04/12/2026) au-dessus du SPI
+  inchangé : complétion, survol, définitions, références, surlignage,
+  symboles hiérarchiques, pliage, formatage (document + plage), renommage
+  préparé, actions de code (quickfix), couleurs + présentations, plages de
+  sélection, édition liée ; conversion décalages ↔ positions UTF-16 ;
+  diagnostics PUBLIÉS débouncés (100 ms), vidés à la fermeture, rafraîchis
+  sur didChangeWatchedFiles ; gardes protocolaires -32002/-32600 ;
+  `exit` en mode autonome arrête le processus.
+- **Ajouté** : lanceur de ligne de commande (`jo.lspxml.launcher`) avec
+  NOURRISSAGE par arguments : `--racine`, `--source` (répétable),
+  `--platform` (dossier `platforms/android-XX` — catalogue XE2/XE3),
+  `--aar` (répétable — ressources de bibliothèques P3), plus
+  `--stdio`/`--port`/`--journal`/`--version`/`--aide` ; refus explicite des
+  entrées incorrectes (code de sortie 2).
+- **Ajouté** : tâche `:xml:distribuer` — `bin/lspxml[.cmd]`,
+  `lib/lspxml.jar` (contenu EXACT de l'artefact du module + manifeste
+  `Main-Class` + `Class-Path`), tiers de `lib/` JAMAIS fusionnés (ADR
+  0017), `LISEZMOI.md`, `LICENSE`, `NOTICE`, zip
+  `build/distributions/lspxml-<version>.zip` (joint aux releases, publish.yml).
+- **Ajouté** : tests — 11 unitaires (analyse CLI), 8 protocole in-process
+  (matrice de capacités honnête, gardes, conversion exacte des plages,
+  publications/fermeture), 4 fumée (jar DÉPLOYÉ en sous-processus, session
+  complète jusqu'à `exit`, diagnostics vérifiés SUR LE FIL) ; suite
+  reprise 259 tests / 0 échec.
+- **Modifié** : dépendance `org.eclipse.lsp4j` 0.21.2 en RUNTIME pour la
+  SEULE couche protocole (miroir :kotlin étage 6 — le MOTEUR reste à zéro
+  import lsp4j, le POM du pack la porte) ; README réécrit (l'état
+  « réservé » datait d'avant la migration du 13/11) ; USAGE.md créé
+  (serveur autonome, nourrissage, matrice).
+
 ## 1.15.0 — migration dans code-lsp, publication en pack langue (13/11/2026, PUBLIÉE v1.15.0)
 
 - **Ajouté — MIGRATION (décision propriétaire)** : reprise intégrale du

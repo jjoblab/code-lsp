@@ -1,36 +1,62 @@
-# lsp-xml — emplacement réservé du futur LSP XML
+# lsp-xml — serveur de langage XML de CodeIDE (`lspxml`)
 
-> **Statut : RÉSERVÉ — NON MIGRÉ, aucun code, aucun module Gradle déclaré.**
-> Créé par la réorganisation Phase 2 (docs/REORGANISATION.md §2, décision
-> validée par le propriétaire le 03/11/2026) pour fixer la place du futur
-> LSP XML dans l'arborescence cible : chaque LSP vit dans sa propre section.
+> Moteur XML migré TEL QUEL de `codeide-lsp` (`:lsp:xml`, XE1 — décision
+> propriétaire du 13/11/2026) : parseur tolérant écrit main, DOM neutre,
+> règles pures, complétion par contributeurs — PAS de Lemminx, PAS de XSD.
+> Registre de provenance : [`docs/PROVENANCE-REPRISE-XML.md`](docs/PROVENANCE-REPRISE-XML.md).
 >
-> **Source actuelle** : le LSP XML en service vit dans l'ancien dépôt
-> `codeide-lsp` (aucun code ni lecture de code de l'ancien dépôt dans la
-> mission de réorganisation — cf. interdits §9 du prompt).
-> **Périmètre attendu** : `[À COMPLÉTER PAR LE PROPRIÉTAIRE]`.
+> Étape « autonomie des serveurs » (04/12/2026,
+> [docs/REFONTE-AUTONOMIE-SERVEURS.md](../docs/REFONTE-AUTONOMIE-SERVEURS.md)) :
+> le serveur est **autonome et complet** — couche protocole LSP4J neuve
+> (`jo.lspxml.server`) + lanceur de ligne de commande
+> (`jo.lspxml.launcher`) + distribution prête à l'emploi. L'hôte Android
+> (`:host`) garde sa propre couche via cel-lsp : aucun changement pour lui.
 
-Ce répertoire accueillera, le moment venu, la même structure que ses aînés :
+## État et version
 
+| Grandeur | Valeur | Source |
+|---|---|---|
+| Statut | **EN SERVICE** dans CodeIDE via `:host` (bascule du 13/11/2026) + **serveur autonome** depuis le 04/12/2026 | registre de publication |
+| Version du pack | celle du descripteur `jo/lspxml/pack/version.properties` (clé `version`, jamais codée) | ressource embarquée |
+| Tests | 259 tests repris (migration, 25 classes — 0 échec) + 23 tests neufs (11 options, 8 protocole, 4 fumée) | `./gradlew :xml:test` |
+| Distribution | `:xml:distribuer` → `build/distribution/lspxml/` + `lspxml-<version>.zip` | USAGE.md §1 |
+
+## Démarrage, tests et distribution
+
+```bash
+./gradlew :xml:distribuer           # distribution AUTONOME : bin/lspxml + lib/ + zip
+                                     #   → java -jar …/lspxml/lib/lspxml.jar --aide
+./gradlew :xml:test                 # suite complète (repris + protocole + fumée)
 ```
-lsp-xml/
-├─ README.md · USAGE.md · ARCHITECTURE.md · CHANGELOG.md · AGENTS.md
-├─ moteur/     # module Gradle :xml (réservation commentée dans
-│              # settings.gradle.kts — décommenter à l'arrivée du code)
-├─ docs/       # adr/ · cahier-specifications-xml/ · études/
-├─ bancs/      # baselines, corpus
-├─ scripts/
-└─ spike/
+
+Le serveur en UNE ligne (le point d'entrée, les arguments et le
+NOURRISSAGE — plateforme SDK, sources, AAR : USAGE.md §1–§2) :
+
+```sh
+lsp-xml/moteur/build/distribution/lspxml/bin/lspxml \
+    --racine <projet>/app/src/main --platform <sdk>/platforms/android-37.2
 ```
 
-Le plan d'accueil détaillé (pré-requis, standards d'entrée, étapes) vit dans
-[docs/PLAN-MIGRATION.md](docs/PLAN-MIGRATION.md).
+## Architecture en 6 lignes
 
-Les **standards d'entrée** s'appliqueront au LSP XML comme à ses aînés
-(détail dans [docs/PLAN-MIGRATION.md](docs/PLAN-MIGRATION.md) §2) :
-cahier de spécifications extrait avant toute réécriture · ADR fondatrices ·
-banc de qualité à **baseline signée** · **scan ART / dexage d8 sous seuils** ·
-registre de **provenance** dédié · serveur **LSP4J** + **matrice de
-capacités** verrouillée par cas dorés · la même documentation standard
-(`README/USAGE/ARCHITECTURE/CHANGELOG/AGENTS` + `docs/INDEX.md`) · gabarit
-de passe bascule appareil commun (`docs/GABARIT-BASCULE-APPAREIL.md`).
+1. **Parseur tolérant écrit main** (zéro dépendance moteur — comportement
+   identique JVM/ART, jamais d'exception sur un buffer à moitié tapé).
+2. **Règles pures** (structure, manifeste, layout, values, références)
+   + garde « balise inconnue » conservatrice X4 (couture classpath).
+3. **Nourrissage** : plateforme SDK (catalogue widgets/attrs XE2/XE3),
+   racines sources (index des ressources XE3), AAR des dépendances (P3).
+4. **Couche protocole LSP4J neuve** : conversions décalages ↔ positions
+   UTF-16, diagnostics débouncés, gardes protocolaires (-32002/-32600).
+5. **Lanceur CLI** : stdio/TCP, nourrissage par arguments, refus explicite
+   des entrées incorrectes (code 2).
+6. **SPI inchangé** : `jo.lspxml.api.MoteurLangageXml` derrière
+   ServiceLoader + descripteur de pack — l'hôte Android n'a rien à changer.
+
+## Documentation
+
+| Document | Rôle |
+|---|---|
+| [`USAGE.md`](USAGE.md) | le serveur autonome, le nourrissage, la surface LSP exacte |
+| [`docs/PROVENANCE-REPRISE-XML.md`](docs/PROVENANCE-REPRISE-XML.md) | registre de reprise (R9.2) |
+| [`docs/PLAN-MIGRATION.md`](docs/PLAN-MIGRATION.md) | plan d'accueil historique (l'état « réservé » qu'il décrit est dépassé) |
+| [`CHANGELOG.md`](CHANGELOG.md) | historique des versions |
