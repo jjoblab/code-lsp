@@ -485,7 +485,7 @@ allprojects {
     // publish.yml construiraient tout en version "unspecified".
     version = (findProperty("version") as? String)
         ?.takeIf { it.isNotBlank() && it != "unspecified" }
-        ?: "2.0.0"
+        ?: "2.0.1"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES
