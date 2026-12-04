@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.index.Container
+import jo.codeide.lsp.index.Conteneur
 import jo.codeide.lsp.index.PhaseIndex
 import jo.codeide.lsp.index.VueIndex
 import jo.codeide.lsp.java.IndexNames
@@ -51,13 +51,13 @@ internal class AdaptateurIndexNoms(
     }
 
     /** Observateurs P7/P8 — notifiés une fois, hors verrou d'état. */
-    private val observers = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val observateurs = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     /** Miroir volatil de la phase PRÊT (lecture sans suspension). */
     @Volatile
     private var pret: Boolean = false
 
-    override fun isPret(): Boolean = pret || view.state.value.phase == PhaseIndex.PRET
+    override fun isPret(): Boolean = pret || view.etat.value.phase == PhaseIndex.PRET
 
     override fun addObserverPret(observer: () -> Unit) {
         if (isPret()) {
@@ -65,7 +65,7 @@ internal class AdaptateurIndexNoms(
             observer()
             return
         }
-        observers.add(observer)
+        observateurs.add(observer)
     }
 
     // ReturnCount justifié (règle 8) : chaque clause de garde (vide,
@@ -75,11 +75,11 @@ internal class AdaptateurIndexNoms(
         if (fqcn.isEmpty()) return null
         return try {
             val location = view.localiser(fqcn) ?: return null
-            val container = location.container
-            if (container is Container.Jar) {
+            val conteneur = location.conteneur
+            if (conteneur is Conteneur.Jar) {
                 // Le moteur neuf consomme le CHEMIN du jar (String) — la
                 // lecture brute (LecteurZipBrut) est la sienne.
-                container.path
+                conteneur.chemin
             } else {
                 // Dossier (sortie d'un module) : hors index de jars —
                 // retour honnête, le repli disque du moteur tranche.
@@ -96,7 +96,7 @@ internal class AdaptateurIndexNoms(
         limit: Int,
     ): List<String> =
         try {
-            view.nomsParPrefixe(prefix, limit.coerceAtLeast(1)).map { it.nameSimple }
+            view.nomsParPrefixe(prefix, limit.coerceAtLeast(1)).map { it.nomSimple }
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "nomsParPrefixe a levé — $prefix", t)
             emptyList()
@@ -106,7 +106,7 @@ internal class AdaptateurIndexNoms(
         try {
             view
                 .namesPerPrefix(name, LIMITE_RECHERCHE_EXACTE)
-                .filter { it.nameSimple == name }
+                .filter { it.nomSimple == name }
                 .flatMap { it.fqcns }
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "fqnsForSimpleName a levé — $name", t)
@@ -123,7 +123,7 @@ internal class AdaptateurIndexNoms(
 
     override fun subPkgsDirects(pkg: String): List<String> =
         try {
-            view.subPkgsDirects(pkg)
+            view.sousPaquetsDirects(pkg)
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "sousPaquetsDirects a levé — $pkg", t)
             emptyList()
@@ -131,7 +131,7 @@ internal class AdaptateurIndexNoms(
 
     override fun typesInPkg(pkg: String): List<String> =
         try {
-            view.typesInPkg(pkg)
+            view.typesDansPaquet(pkg)
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "typesDansPaquet a levé — $pkg", t)
             emptyList()
@@ -139,7 +139,7 @@ internal class AdaptateurIndexNoms(
 
     override fun membersStatic(fqcn: String): List<String> =
         try {
-            view.membresStatiques(fqcn).map { it.name }
+            view.membresStatiques(fqcn).map { it.nom }
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "membresStatiques a levé — $fqcn", t)
             emptyList()
@@ -147,11 +147,11 @@ internal class AdaptateurIndexNoms(
 
     /** Attend la transition PRÊT et notifie les observateurs (une fois). */
     private suspend fun observerTransitionPret() {
-        view.state.collect { state ->
-            if (state.phase == PhaseIndex.PRET) {
+        view.etat.collect { etat ->
+            if (etat.phase == PhaseIndex.PRET) {
                 pret = true
-                val aNotifier = observers.toList()
-                observers.clear()
+                val aNotifier = observateurs.toList()
+                observateurs.clear()
                 for (observer in aNotifier) {
                     try {
                         observer()
