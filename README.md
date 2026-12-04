@@ -112,9 +112,12 @@ le premier tag `v2*`. Le compagnon ECJ est publié séparément du moteur
 
 ### c) JitPack ?
 
-Le dépôt est public, donc constructible en théorie
-(`com.github.jjoblab:code-lsp`), mais ce n'est **pas** une voie testée
-ni documentée ici : les voies garanties sont a) et b).
+Testé le 04/12/2026 : JitPack **construit** le dépôt public (build
+`v1.15.0` : ok, 7 modules dont les trois moteurs + le compagnon ecj),
+mais la **récupération anonyme des artefacts échoue** (HTTP 401/404 sur
+tous les chemins de modules testés — convention d'URL multi-modules à
+investiguer). Ce n'est donc **pas** une voie consommable à ce jour : les
+voies garanties restent a) et b).
 
 ## 4. Travailler sur les sources (démarrage rapide)
 
