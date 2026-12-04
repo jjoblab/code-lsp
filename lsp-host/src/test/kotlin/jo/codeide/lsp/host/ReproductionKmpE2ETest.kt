@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -33,11 +33,11 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionKmpE2ETest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -45,7 +45,7 @@ class ReproductionKmpE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            received.add(diagnostics)
+            recus.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -113,11 +113,11 @@ actual class Plateforme actual constructor(actual val nom: String) {
 
     /** Ouvre la chaîne complète (Java + Kotlin + serveur espion). */
     private fun ouvrirChaine(
-        name: String,
+        nom: String,
         roots: List<File>,
         jarStdlib: File,
     ): Quadruple<SessionLsp, SessionLspKotlin, ServerLanguageKotlin, EspionClient> {
-        val root = directoryTemp.resolve(name)
+        val root = dossierTemp.resolve(nom)
         val result =
             ClasspathResult(
                 id = "repro-kmp",
@@ -133,37 +133,37 @@ actual class Plateforme actual constructor(actual val nom: String) {
                         ),
                     ),
             )
-        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        val sessionJava = SessionLsp(racineProjet = root, stockageIndex = File(root, "index"))
         sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) { sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET } }
         }
-        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        val facade = SessionLspKotlin(racineProjet = root, sessionJava = sessionJava)
         facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val server = facade.server() as ServerLanguageKotlin
+        val serveur = facade.serveur() as ServerLanguageKotlin
         val espion = EspionClient()
-        server.connect(espion)
-        server.initialize(InitializeParams()).join()
-        server.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(server)
-        return Quadruple(sessionJava, facade, server, espion)
+        serveur.connect(espion)
+        serveur.initialize(InitializeParams()).join()
+        serveur.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(serveur)
+        return Quadruple(sessionJava, facade, serveur, espion)
     }
 
     /** Quatre valeurs groupées (chaîne + espion). */
     private class Quadruple<A, B, C, D>(
-        public val first: A,
+        public val premier: A,
         public val second: B,
-        public val third: C,
+        public val troisieme: C,
         public val quatrieme: D,
     ) {
-        public operator fun component1(): A = first
+        public operator fun component1(): A = premier
 
         public operator fun component2(): B = second
 
-        public operator fun component3(): C = third
+        public operator fun component3(): C = troisieme
 
         public operator fun component4(): D = quatrieme
     }
@@ -188,25 +188,25 @@ actual class Plateforme actual constructor(actual val nom: String) {
     @Suppress("LongMethod")
     @Test
     public fun `kmp - module shared, deux racines, zero faux positif`() {
-        val root = directoryTemp.resolve("projet-kmp")
+        val root = dossierTemp.resolve("projet-kmp")
         val (common, android) = semerShared(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — le harnais.
         val chain = ouvrirChaine("projet-kmp", listOf(common, android), jarStdlib)
-        val sessionJava = chain.first
+        val sessionJava = chain.premier
         val facade = chain.second
-        val server = chain.third
+        val serveur = chain.troisieme
         val espion = chain.quatrieme
 
         // commonMain/Greeting.kt — les usages de l'EXPECT.
         val fichierCommon = File(common, "Greeting.kt")
         val uri = fichierCommon.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, fichierCommon.readText())),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsCommon =
-            espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP commonMain (${diagnosticsCommon.size}) ===")
         diagnosticsCommon.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -218,14 +218,14 @@ actual class Plateforme actual constructor(actual val nom: String) {
         // Sondages des capacités (miroir Android Studio).
         fun position(
             source: String,
-            pattern: String,
+            motif: String,
         ): org.eclipse.lsp4j.Position {
-            val index = source.indexOf(pattern)
-            check(index >= 0) { "motif introuvable : $pattern" }
-            val lines = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
+            val index = source.indexOf(motif)
+            check(index >= 0) { "motif introuvable : $motif" }
+            val lignes = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
         }
-        val tds = server.textDocumentService
+        val tds = serveur.textDocumentService
         val sourceCommon = fichierCommon.readText()
 
         // SURVOL de l'expect platformName.
@@ -250,13 +250,13 @@ actual class Plateforme actual constructor(actual val nom: String) {
 
         // COMPLÉTION membre après Fabrique. (object expect — ADR 0220).
         val apresFabrique = sourceCommon.indexOf("Fabrique.") + "Fabrique.".length
-        val lines = sourceCommon.substring(0, apresFabrique).split('\n')
+        val lignes = sourceCommon.substring(0, apresFabrique).split('\n')
         val completion =
             tds
                 .completion(
                     org.eclipse.lsp4j.CompletionParams(
                         org.eclipse.lsp4j.TextDocumentIdentifier(uri),
-                        org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length),
+                        org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length),
                     ),
                 ).join()
         val items = completion?.right?.items ?: emptyList()
@@ -295,12 +295,12 @@ actual class Plateforme actual constructor(actual val nom: String) {
         // androidMain/Platform.android.kt — les ACTUAL.
         val fichierAndroid = File(android, "Platform.android.kt")
         val uriAndroid = fichierAndroid.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uriAndroid, "kotlin", 1, fichierAndroid.readText())),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsAndroid =
-            espion.received.lastOrNull { it.uri == uriAndroid }?.diagnostics ?: emptyList()
+            espion.recus.lastOrNull { it.uri == uriAndroid }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP androidMain (${diagnosticsAndroid.size}) ===")
         diagnosticsAndroid.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -321,12 +321,12 @@ fun salutAndroid(): String =
             """.trimIndent(),
         )
         val uriUsage = fichierUsage.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uriUsage, "kotlin", 1, fichierUsage.readText())),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnosticsUsage =
-            espion.received.lastOrNull { it.uri == uriUsage }?.diagnostics ?: emptyList()
+            espion.recus.lastOrNull { it.uri == uriUsage }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS KMP usage android (${diagnosticsUsage.size}) ===")
         diagnosticsUsage.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -346,12 +346,12 @@ fun demo(): String = platformNaim()
             """.trimIndent(),
         )
         val uriTypo = fichierTypo.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uriTypo, "kotlin", 1, fichierTypo.readText())),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val typoNonResolus =
-            (espion.received.lastOrNull { it.uri == uriTypo }?.diagnostics ?: emptyList())
+            (espion.recus.lastOrNull { it.uri == uriTypo }?.diagnostics ?: emptyList())
                 .filter { it.message.contains("non résolue") }
         assertEquals(
             1,

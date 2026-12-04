@@ -44,12 +44,12 @@ class ScenariosKotlinHeritageTest {
     /** Ouvre un fichier du projet (texte disque) et retourne l'URI. */
     private fun open(
         connexion: OutilsHarnais.Connexion,
-        pathRelative: String,
+        cheminRelatif: String,
         text: String,
         langage: String = "kotlin",
     ): String {
-        val uri = File(connexion.root, pathRelative).toURI().toString()
-        connexion.remote.textDocumentService.didOpen(
+        val uri = File(connexion.root, cheminRelatif).toURI().toString()
+        connexion.distant.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, langage, 1, text)),
         )
         return uri
@@ -134,7 +134,7 @@ class ScenariosKotlinHeritageTest {
                 open class BaseActivite : Activity()
                 """.trimIndent() + "\n"
             open(connexion, "src/jo/demo/BaseActivite.kt", base)
-            val child =
+            val enfant =
                 """
                 package jo.demo
 
@@ -144,7 +144,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = open(connexion, "src/jo/demo/Enfant.kt", child)
+            val uri = open(connexion, "src/jo/demo/Enfant.kt", enfant)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(
                 0,

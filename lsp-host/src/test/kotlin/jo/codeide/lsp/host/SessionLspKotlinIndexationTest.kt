@@ -29,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class SessionLspKotlinIndexationTest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     /**
      * Moteur factice OBSERVABLE : le guichet compté, le verdict
@@ -60,7 +60,7 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `etatIndexation - INITIAL avant tout sync`() {
-        val facade = SessionLspKotlin(directoryTemp.resolve("initial"), MoteurObservable(), directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("initial"), MoteurObservable(), directoryIndex = null)
         assertEquals(PhaseIndexation.INITIAL, facade.etatIndexation.value.phase)
         facade.close()
     }
@@ -85,9 +85,9 @@ class SessionLspKotlinIndexationTest {
                     return true
                 }
             }
-        val facade = SessionLspKotlin(directoryTemp.resolve("nourricier"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("nourricier"), engine, directoryIndex = null)
         facadeRef.set(facade)
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         // Pendant le guichet : CONSTRUCTION ; au retour : PRET.
         assertEquals(PhaseIndexation.CONSTRUCTION, capture.single())
         assertEquals(PhaseIndexation.PRET, facade.etatIndexation.value.phase)
@@ -97,8 +97,8 @@ class SessionLspKotlinIndexationTest {
     @Test
     fun `fenetre - pack exotique, PRET honnete et guichet compte`() {
         val engine = MoteurObservable(prisEnCharge = false)
-        val facade = SessionLspKotlin(directoryTemp.resolve("exotique"), engine, directoryIndex = null)
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
+        val facade = SessionLspKotlin(dossierTemp.resolve("exotique"), engine, directoryIndex = null)
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         // Pack exotique : la fenêtre referme PRET (le monde d'avant,
         // jamais de PARTIEL inventé) et le guichet a été sollicité UNE
         // fois (ADR 0211).
@@ -110,23 +110,23 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `controles - no-ops honnetes (le pack neuf n expose pas D4 et D5)`() {
-        val facade = SessionLspKotlin(directoryTemp.resolve("controles"), MoteurObservable(), directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("controles"), MoteurObservable(), directoryIndex = null)
         assertFalse(facade.cancelPassage(), "aucun passage annulable via le pack neuf")
-        assertFalse(facade.reesayerFailures(), "aucune reprise exposée par le pack neuf")
+        assertFalse(facade.reesayerEchecs(), "aucune reprise exposée par le pack neuf")
         facade.close()
     }
 
     @Test
     fun `apres close - appliquerModele est un no-op silencieux`() {
         val engine = MoteurObservable()
-        val facade = SessionLspKotlin(directoryTemp.resolve("close"), engine, directoryIndex = null)
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
+        val facade = SessionLspKotlin(dossierTemp.resolve("close"), engine, directoryIndex = null)
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         facade.close()
-        val before = facade.etatIndexation.value
+        val avant = facade.etatIndexation.value
         // Façade morte : la pose postérieure est un no-op silencieux —
         // ni guichet sollicité, ni état déplacé (garde fermée).
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"))
-        assertEquals(before, facade.etatIndexation.value)
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
+        assertEquals(avant, facade.etatIndexation.value)
         assertEquals(1, engine.classpathsMoteur.size, "le guichet n'a été sollicité qu'une fois")
         assertTrue(engine.classpathsMoteur.size == 1)
     }

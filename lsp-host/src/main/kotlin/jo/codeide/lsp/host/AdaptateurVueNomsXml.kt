@@ -1,7 +1,7 @@
 package jo.codeide.lsp.host
 
 import jo.codeide.lsp.index.VueIndex
-import jo.lspxml.api.ViewNamesXml
+import jo.lspxml.api.VueNomsXml
 
 /**
  * Adaptateur de PRODUCTION de la vue de noms neutre XML (XE1,
@@ -28,13 +28,13 @@ import jo.lspxml.api.ViewNamesXml
 @Suppress("SwallowedException")
 internal class AdaptateurVueNomsXml(
     private val view: VueIndex,
-) : ViewNamesXml {
-    override fun namesCommencantPer(
+) : VueNomsXml {
+    override fun nomsCommencantPar(
         prefix: String,
-        limit: Int,
+        limite: Int,
     ): List<String> =
         try {
-            view.namesPerPrefix(prefix, limit).flatMap { name -> name.fqcns }
+            view.nomsParPrefixe(prefix, limite).flatMap { nom -> nom.fqcns }
         } catch (t: Throwable) {
             emptyList()
         }

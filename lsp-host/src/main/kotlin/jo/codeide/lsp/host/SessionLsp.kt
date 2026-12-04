@@ -3,8 +3,8 @@ package jo.codeide.lsp.host
 import jo.codeeditor.lsp.LanguageServerDefinition
 import jo.codeeditor.lsp.connection.InProcessStreamConnectionProvider
 import jo.codeeditor.lsp.connection.StreamConnectionProvider
-import jo.codeide.lsp.java.CompilationEnvironment
-import jo.codeide.lsp.java.protocol.JavaLanguageServer
+import jo.codeide.lsp.java.EnvironnementCompilation
+import jo.codeide.lsp.java.protocole.ServeurLangageJava
 import jo.codeide.lsp.model.AssociationFichier
 import jo.codeide.lsp.model.DepotModeleLsp
 import jo.codeide.lsp.model.LecteurStatistiquesFichier
@@ -83,7 +83,7 @@ import java.util.logging.Logger
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 public class SessionLsp(
-    rootProject: File,
+    racineProjet: File,
     stockageIndex: File =
         jo.codeide.lsp.index.ServiceIndexDisque
             .emplacementParDefaut(),
@@ -102,7 +102,7 @@ public class SessionLsp(
     private var config: ConfigurationLsp = ConfigurationLsp.parDefaut(),
 ) : Closeable {
     /** Racine du projet ouvert (identité de la session). */
-    public val root: File = rootProject
+    public val root: File = racineProjet
 
     /** Scope possédé par la session (fermé dans [close]). */
     private val scope = CoroutineScope(SupervisorJob(parentJob) + dispatcheurIo)
@@ -115,7 +115,7 @@ public class SessionLsp(
      * le serveur (`ServeurLangageJava`) y vit SANS jamais le libérer,
      * la session le détient et le dispose à [close].
      */
-    private val environment = CompilationEnvironment(jdkHome = jdkHome)
+    private val environnement = EnvironnementCompilation(jdkHome = jdkHome)
 
     /** Dépôt du modèle LSP (instantanés publiés à chaque sync). */
     private val depot = DepotModeleLsp()
@@ -123,7 +123,7 @@ public class SessionLsp(
     /** Orchestrateur modèle/index/moteurs. */
     private val orchestrateur =
         OrchestrateurLsp(
-            environment = environment,
+            environnement = environnement,
             depot = depot,
             stockage = stockageIndex,
             scope = scope,
@@ -139,7 +139,7 @@ public class SessionLsp(
 
     /** Fichier du modèle persisté, à côté de sync-state.json (ADR 0058). */
     private val fichierModelePersiste: File =
-        rootProject.resolve(".codeide/local/lsp-modele.json")
+        racineProjet.resolve(".codeide/local/lsp-modele.json")
 
     /** Miroir public de l'état d'indexation (consommé par l'UI, h2). */
     private val etatIndexationMutable = MutableStateFlow(EtatIndexation.INITIAL)
@@ -152,7 +152,7 @@ public class SessionLsp(
      * s'inscrit ici et se retire lui-même à son shutdown/exit (rappel
      * aLArret — aucun serveur mort ne reçoit d'événements de fichiers).
      */
-    private val serveursJava = java.util.concurrent.CopyOnWriteArrayList<JavaLanguageServer>()
+    private val serveursJava = java.util.concurrent.CopyOnWriteArrayList<ServeurLangageJava>()
 
     /**
      * Destinataires EXTERNES des événements de fichiers (lot L1 du plan
@@ -172,7 +172,7 @@ public class SessionLsp(
     /** Dispatcher de la session (relances dynamiques du surveillant, lot LSP-1). */
     private val dispatcheurSession = dispatcheurIo
 
-    private var closed = false
+    private var fermee = false
 
     init {
         // ADR 0215 (découverte D6) : ROUTAGE fichier → module — le serveur
@@ -184,9 +184,9 @@ public class SessionLsp(
         // l'association — il n'était branché NULLE PART. Le moteur neuf
         // pose le routeur par PROPRIÉTÉ VAR (relue à chaque requête — même
         // contrat fiche 047).
-        environment.routerFileModule = { path ->
-            depot.snapshot.value
-                ?.let { project -> AssociationFichier.associer(project, path)?.name }
+        environnement.routeurFichierModule = { chemin ->
+            depot.instantane.value
+                ?.let { projet -> AssociationFichier.associer(projet, chemin)?.nom }
         }
         // Lot h4 écart 1 (v0.102.0) : la plateforme du toolchain rejoint le
         // contexte PAR DÉFAUT AVANT tout branchement d'onglet — la voie
@@ -195,7 +195,7 @@ public class SessionLsp(
         // garde d'existence du remplacement — un SDK non installé laisse le
         // moteur en repli SANS erreur ici).
         if (androidJar != null && androidJar.isFile) {
-            environment.replaceContextModule(
+            environnement.remplacerContexteModule(
                 null,
                 emptyList(),
                 listOf(androidJar.toPath()),
@@ -224,9 +224,9 @@ public class SessionLsp(
      * principal.
      */
     internal fun pousserEvenementsFichiers(params: DidChangeWatchedFilesParams) {
-        for (server in serveursJava) {
+        for (serveur in serveursJava) {
             try {
-                server.workspaceService.didChangeWatchedFiles(params)
+                serveur.workspaceService.didChangeWatchedFiles(params)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "événements de fichiers à un serveur échoués (ignorés)", t)
             }
@@ -255,7 +255,7 @@ public class SessionLsp(
     }
 
     /** Modèle courant (null avant le premier sync réussi). */
-    public val model: StateFlow<ProjetLsp?> get() = depot.snapshot
+    public val model: StateFlow<ProjetLsp?> get() = depot.instantane
 
     /** État d'indexation de la vue fusion (flux public, découplé des types d'index). */
     public val etatIndexation: StateFlow<EtatIndexation>
@@ -272,7 +272,7 @@ public class SessionLsp(
      */
     public fun appliquerClasspath(result: ClasspathResult): ResultatApplication {
         verifierOuverte()
-        val application = orchestrateur.apply(result)
+        val application = orchestrateur.appliquer(result)
         persisterModeleCourant()
         relancerCollecteEtat()
         return application.versPublic()
@@ -303,7 +303,7 @@ public class SessionLsp(
         verifierOuverte()
         if (!fichierModelePersiste.isFile) return false
         val persiste = persistanceModele.lire(fichierModelePersiste, lecteurStatsSession) ?: return false
-        orchestrateur.appliquerModele(persiste.project)
+        orchestrateur.appliquerModele(persiste.projet)
         relancerCollecteEtat()
         val verification = persiste.verification
         val verifie =
@@ -313,12 +313,12 @@ public class SessionLsp(
                 }
 
                 is jo.codeide.lsp.model.EtatVerification.NonVerifie -> {
-                    "non verifie (${verification.deviations.size} ecart(s))"
+                    "non verifie (${verification.ecarts.size} ecart(s))"
                 }
             }
         LOGGER.info(
             "session LSP nourrie depuis le modele persiste " +
-                "(${persiste.project.modules.size} module(s), $verifie)",
+                "(${persiste.projet.modules.size} module(s), $verifie)",
         )
         return true
     }
@@ -356,9 +356,9 @@ public class SessionLsp(
      * @return `false` sans écart à retenter ou pendant une construction
      *         en vol (l'écran grise le bouton).
      */
-    public fun reesayerFailures(): Boolean {
+    public fun reesayerEchecs(): Boolean {
         verifierOuverte()
-        return orchestrateur.reesayerFailures()
+        return orchestrateur.reesayerEchecs()
     }
 
     /** Configuration COURANTE de la session (lot LSP-1) — l'écran L3
@@ -383,7 +383,7 @@ public class SessionLsp(
      * Ce qui n'est pas dynamique (JDK, plateforme, stockage) est fixé à la
      * construction par l'environnement (écran L4, lecture seule).
      */
-    public fun apply(config: ConfigurationLsp) {
+    public fun appliquer(config: ConfigurationLsp) {
         verifierOuverte()
         orchestrateur.appliquerPlafondBudget(config.budgetCacheOctets)
         relancerSurveillance(config.surveillanceFichiersMs)
@@ -444,7 +444,7 @@ public class SessionLsp(
         if (periodeMs > 0) {
             boucleSurveillance =
                 SurveillantFichiersHote(root, periodeMs)
-                    .loop(scope, dispatcheurSession, ::pousserEvenementsFichiers)
+                    .boucle(scope, dispatcheurSession, ::pousserEvenementsFichiers)
         }
     }
 
@@ -457,7 +457,7 @@ public class SessionLsp(
      * approvisionne par le supplier du transport — jamais mis en cache :
      * chaque connexion vit son cycle initialize/shutdown/exit LSP 3.17).
      */
-    public fun server(): LanguageServer {
+    public fun serveur(): LanguageServer {
         verifierOuverte()
         // Le rappel aLArret (Runnable, SANS paramètre) capture le serveur
         // par variable locale — affectée une fois le serveur construit.
@@ -465,14 +465,14 @@ public class SessionLsp(
         // `ServeurLangageJava(environnement) { rappel }` — UNE session par
         // projet, moteur résolu PAR REQUÊTE (routeur fiche 047), contextes
         // remplacés À CHAUD par les syncs (replaceAll fiche 034).
-        var inscrit: JavaLanguageServer? = null
-        val server =
-            JavaLanguageServer(environment) {
-                inscrit?.let { live -> serveursJava.remove(live) }
+        var inscrit: ServeurLangageJava? = null
+        val serveur =
+            ServeurLangageJava(environnement) {
+                inscrit?.let { vivant -> serveursJava.remove(vivant) }
             }
-        inscrit = server
-        serveursJava.add(server)
-        return server
+        inscrit = serveur
+        serveursJava.add(serveur)
+        return serveur
     }
 
     /**
@@ -485,8 +485,8 @@ public class SessionLsp(
      *         sync réussi (la garde X4 reste alors ACTIVE : le moteur
      *         XML ne signale jamais de balise inconnue).
      */
-    public fun vueNomsXml(): jo.lspxml.api.ViewNamesXml? {
-        val vueCourante = orchestrateur.state() ?: return null
+    public fun vueNomsXml(): jo.lspxml.api.VueNomsXml? {
+        val vueCourante = orchestrateur.etat() ?: return null
         return AdaptateurVueNomsXml(vueCourante)
     }
 
@@ -495,7 +495,7 @@ public class SessionLsp(
      * dans un `LspProject` (h2, branchement éditeur) : extension
      * `java`, transport IN-PROCESS (ADR 0109).
      */
-    public fun definition(): LanguageServerDefinition = DefinitionServeurLspJava { server() }
+    public fun definition(): LanguageServerDefinition = DefinitionServeurLspJava { serveur() }
 
     /**
      * Arrêt exhaustif : coroutines annulées **puis attendues dans la
@@ -505,8 +505,8 @@ public class SessionLsp(
      * modèle vidé.
      */
     public override fun close() {
-        if (closed) return
-        closed = true
+        if (fermee) return
+        fermee = true
         try {
             scope.cancel("SessionLsp fermée")
         } catch (t: Throwable) {
@@ -514,11 +514,11 @@ public class SessionLsp(
         }
         attendreArretCoroutines()
         try {
-            environment.dispose()
+            environnement.dispose()
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "dispose de l'environnement échoué", t)
         }
-        depot.clear()
+        depot.vider()
     }
 
     /**
@@ -566,9 +566,9 @@ public class SessionLsp(
      * application retentera.
      */
     private fun persisterModeleCourant() {
-        val project = depot.snapshot.value ?: return
+        val projet = depot.instantane.value ?: return
         try {
-            persistanceModele.write(project, fichierModelePersiste)
+            persistanceModele.ecrire(projet, fichierModelePersiste)
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "ecriture du modele persiste echouee (ignoree)", t)
         }
@@ -576,21 +576,21 @@ public class SessionLsp(
 
     /** Refuse l'usage après close (erreur explicite, pas de comportement fantôme). */
     private fun verifierOuverte() {
-        check(!closed) { "SessionLsp fermée — créer une nouvelle session" }
+        check(!fermee) { "SessionLsp fermée — créer une nouvelle session" }
     }
 
     /** (Re)collecte l'état de la vue fusion — appelée à chaque application. */
     private fun relancerCollecteEtat() {
         collecteEtat?.cancel()
-        val view = orchestrateur.state()
+        val view = orchestrateur.etat()
         if (view == null) {
             etatIndexationMutable.value = EtatIndexation.INITIAL
             return
         }
         collecteEtat =
             scope.launch {
-                view.state.collect { state ->
-                    etatIndexationMutable.value = traduireEtatIndex(state)
+                view.etat.collect { etat ->
+                    etatIndexationMutable.value = traduireEtatIndex(etat)
                 }
             }
     }
@@ -607,49 +607,49 @@ public class SessionLsp(
      *  La découper en sous-fonctions par champ casserait la lisibilité
      *  (une traduction par champ) sans réduire la complexité réelle. */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    private fun traduireEtatIndex(state: jo.codeide.lsp.index.EtatIndex): EtatIndexation =
+    private fun traduireEtatIndex(etat: jo.codeide.lsp.index.EtatIndex): EtatIndexation =
         EtatIndexation(
-            phase = traduirePhase(state.phase),
-            faits = state.faits,
-            total = state.total,
-            entryCurrent = state.entryCurrent,
-            warnings = state.warnings,
-            errors = state.errors,
-            phaseDetaillee = traduirePhaseDetaillee(state.phaseDetaillee),
-            listWork = state.listWork.map(::traduireEntreeTravail),
-            breakdownIndexeurs = state.breakdownIndexeurs.map(::traduireBreakdown),
-            durationsPhases = state.durationsPhases?.let(::traduireDurees),
-            bilanLastPassage = state.bilanLastPassage?.let(::traduireBilan),
-            settled = state.settled,
-            reprises = state.reprises,
+            phase = traduirePhase(etat.phase),
+            faits = etat.faits,
+            total = etat.total,
+            entreeCourante = etat.entreeCourante,
+            avertissements = etat.avertissements,
+            erreurs = etat.erreurs,
+            phaseDetaillee = traduirePhaseDetaillee(etat.phaseDetaillee),
+            listeTravail = etat.listeTravail.map(::traduireEntreeTravail),
+            breakdownIndexeurs = etat.breakdownIndexeurs.map(::traduireBreakdown),
+            dureesPhases = etat.dureesPhases?.let(::traduireDurees),
+            bilanDernierPassage = etat.bilanDernierPassage?.let(::traduireBilan),
+            settled = etat.settled,
+            reprises = etat.reprises,
         )
 
     private fun traduirePhase(phase: jo.codeide.lsp.index.PhaseIndex): PhaseIndexation =
         when (phase) {
             jo.codeide.lsp.index.PhaseIndex.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
             jo.codeide.lsp.index.PhaseIndex.PRET -> PhaseIndexation.PRET
-            jo.codeide.lsp.index.PhaseIndex.PARTIAL -> PhaseIndexation.PARTIAL
-            jo.codeide.lsp.index.PhaseIndex.ERROR -> PhaseIndexation.ERROR
+            jo.codeide.lsp.index.PhaseIndex.PARTIEL -> PhaseIndexation.PARTIEL
+            jo.codeide.lsp.index.PhaseIndex.ERREUR -> PhaseIndexation.ERREUR
         }
 
     private fun traduirePhaseDetaillee(phase: jo.codeide.lsp.index.PhaseDetailleeIndex): PhaseDetailleeIndexation =
         when (phase) {
             jo.codeide.lsp.index.PhaseDetailleeIndex.INITIAL -> PhaseDetailleeIndexation.INITIAL
-            jo.codeide.lsp.index.PhaseDetailleeIndex.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
+            jo.codeide.lsp.index.PhaseDetailleeIndex.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
             jo.codeide.lsp.index.PhaseDetailleeIndex.SOURCES -> PhaseDetailleeIndexation.SOURCES
-            jo.codeide.lsp.index.PhaseDetailleeIndex.NONE -> PhaseDetailleeIndexation.NONE
+            jo.codeide.lsp.index.PhaseDetailleeIndex.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
         }
 
-    private fun traduireEntreeTravail(entry: jo.codeide.lsp.index.EntreeTravail): EntreeTravailIndexation =
+    private fun traduireEntreeTravail(entree: jo.codeide.lsp.index.EntreeTravail): EntreeTravailIndexation =
         EntreeTravailIndexation(
-            name = entry.name,
-            state = traduireEtatEntree(entry.state),
+            nom = entree.nom,
+            etat = traduireEtatEntree(entree.etat),
         )
 
-    private fun traduireEtatEntree(state: jo.codeide.lsp.index.EtatEntreeTravail): EtatEntreeTravailIndexation =
-        when (state) {
-            jo.codeide.lsp.index.EtatEntreeTravail.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
-            jo.codeide.lsp.index.EtatEntreeTravail.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
+    private fun traduireEtatEntree(etat: jo.codeide.lsp.index.EtatEntreeTravail): EtatEntreeTravailIndexation =
+        when (etat) {
+            jo.codeide.lsp.index.EtatEntreeTravail.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
+            jo.codeide.lsp.index.EtatEntreeTravail.ACTIF -> EtatEntreeTravailIndexation.ACTIF
             jo.codeide.lsp.index.EtatEntreeTravail.TERMINE -> EtatEntreeTravailIndexation.TERMINE
             jo.codeide.lsp.index.EtatEntreeTravail.REPRIS -> EtatEntreeTravailIndexation.REPRIS
             jo.codeide.lsp.index.EtatEntreeTravail.ECARTE -> EtatEntreeTravailIndexation.ECARTE
@@ -658,25 +658,25 @@ public class SessionLsp(
     private fun traduireBreakdown(b: jo.codeide.lsp.index.BreakdownIndexeur): BreakdownIndexeurIndexation =
         BreakdownIndexeurIndexation(
             identifiant = b.identifiant,
-            label = b.label,
+            libelle = b.libelle,
             millisecondesCumulees = b.millisecondesCumulees,
-            nombreEntries = b.nombreEntries,
+            nombreEntrees = b.nombreEntrees,
         )
 
     private fun traduireDurees(d: jo.codeide.lsp.index.DureesPhases): DureesPhasesIndexation =
         DureesPhasesIndexation(
-            librariesMs = d.librariesMs,
+            bibliothequesMs = d.bibliothequesMs,
             sourcesMs = d.sourcesMs,
         )
 
     private fun traduireBilan(b: jo.codeide.lsp.index.BilanDernierPassage): BilanDernierPassageIndexation =
         BilanDernierPassageIndexation(
-            durationMs = b.durationMs,
+            dureeMs = b.dureeMs,
             artefactsTotal = b.artefactsTotal,
             artefactsRepris = b.artefactsRepris,
             artefactsReconstruits = b.artefactsReconstruits,
-            filesParcourus = b.filesParcourus,
-            filesReanalyses = b.filesReanalyses,
+            fichiersParcourus = b.fichiersParcourus,
+            fichiersReanalyses = b.fichiersReanalyses,
             indexeurPlusCouteux = b.indexeurPlusCouteux,
             horodatageMs = b.horodatageMs,
         )
@@ -753,10 +753,10 @@ public enum class PhaseIndexation {
     PRET,
 
     /** Partiel honnête — l'index reste un repli, jamais une autorité. */
-    PARTIAL,
+    PARTIEL,
 
     /** Erreur de construction (segments corrompus irrécupérables). */
-    ERROR,
+    ERREUR,
 }
 
 /** État d'indexation exposé à l'UI (découplé des types internes d'index).
@@ -770,14 +770,14 @@ public data class EtatIndexation(
     public val phase: PhaseIndexation,
     public val faits: Int,
     public val total: Int,
-    public val entryCurrent: String?,
-    public val warnings: List<String>,
-    public val errors: List<String>,
-    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.NONE,
-    public val listWork: List<EntreeTravailIndexation> = emptyList(),
+    public val entreeCourante: String?,
+    public val avertissements: List<String>,
+    public val erreurs: List<String>,
+    public val phaseDetaillee: PhaseDetailleeIndexation = PhaseDetailleeIndexation.AUCUNE,
+    public val listeTravail: List<EntreeTravailIndexation> = emptyList(),
     public val breakdownIndexeurs: List<BreakdownIndexeurIndexation> = emptyList(),
-    public val durationsPhases: DureesPhasesIndexation? = null,
-    public val bilanLastPassage: BilanDernierPassageIndexation? = null,
+    public val dureesPhases: DureesPhasesIndexation? = null,
+    public val bilanDernierPassage: BilanDernierPassageIndexation? = null,
     public val settled: Boolean = false,
     public val reprises: Int = 0,
 ) {
@@ -788,9 +788,9 @@ public data class EtatIndexation(
                 phase = PhaseIndexation.INITIAL,
                 faits = 0,
                 total = 0,
-                entryCurrent = null,
-                warnings = emptyList(),
-                errors = emptyList(),
+                entreeCourante = null,
+                avertissements = emptyList(),
+                erreurs = emptyList(),
             )
     }
 }
@@ -799,12 +799,12 @@ public data class EtatIndexation(
 public class LecteurStatistiquesFichierDisque : LecteurStatistiquesFichier {
     /** Lecture bornée manuelle (`readNBytes` est API 33 — minSdk 26). */
     private fun lireBorne(
-        stream: java.io.InputStream,
-        target: ByteArray,
+        flux: java.io.InputStream,
+        cible: ByteArray,
     ): Int {
         var lus = 0
-        while (lus < target.size) {
-            val n = stream.read(target, lus, target.size - lus)
+        while (lus < cible.size) {
+            val n = flux.read(cible, lus, cible.size - lus)
             if (n < 0) break
             lus += n
         }
@@ -820,11 +820,11 @@ public class LecteurStatistiquesFichierDisque : LecteurStatistiquesFichier {
         private const val OCTETS_EMPREINTE: Int = 4096
     }
 
-    override fun existe(path: String): Boolean = File(path).exists()
+    override fun existe(chemin: String): Boolean = File(chemin).exists()
 
-    override fun taille(path: String): Long = File(path).length()
+    override fun taille(chemin: String): Long = File(chemin).length()
 
-    override fun mtime(path: String): Long = File(path).lastModified()
+    override fun mtime(chemin: String): Long = File(chemin).lastModified()
 
     /**
      * Empreinte partielle du contenu : les premiers octets,
@@ -838,19 +838,19 @@ public class LecteurStatistiquesFichierDisque : LecteurStatistiquesFichier {
      * journalisée, elle n'est PAS perdue.
      */
     @Suppress("SwallowedException")
-    override fun empreintePartielle(path: String): String? =
+    override fun empreintePartielle(chemin: String): String? =
         try {
-            File(path).inputStream().use { stream ->
+            File(chemin).inputStream().use { flux ->
                 val start = ByteArray(OCTETS_EMPREINTE)
-                val lus = lireBorne(stream, start)
+                val lus = lireBorne(flux, start)
                 val hex = StringBuilder(lus * 2)
-                for (byte in start.copyOf(lus)) {
-                    hex.append(String.format(java.util.Locale.ROOT, "%02x", byte))
+                for (octet in start.copyOf(lus)) {
+                    hex.append(String.format(java.util.Locale.ROOT, "%02x", octet))
                 }
                 hex.toString()
             }
         } catch (t: Throwable) {
-            LOGGER.fine("empreintePartielle illisible : $path ($t)")
+            LOGGER.fine("empreintePartielle illisible : $chemin ($t)")
             null
         }
 }

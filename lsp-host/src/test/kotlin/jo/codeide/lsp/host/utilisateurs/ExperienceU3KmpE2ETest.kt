@@ -4,7 +4,7 @@ import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SondesIndexPack
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit
  */
 class ExperienceU3KmpE2ETest {
     /** Racine du projet PartageBudget (réel, déjà buildé vert sans les 2 erreurs). */
-    private val project: File? =
+    private val projet: File? =
         System.getenv("U3_PROJET")?.let(::File)
             ?: File("/home/z/my-project/utilisateurs/u3/projet")
 
@@ -66,7 +66,7 @@ class ExperienceU3KmpE2ETest {
 
     /** Client espion minimal (même contrat que le patron de reproduction). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -74,7 +74,7 @@ class ExperienceU3KmpE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            received.add(diagnostics)
+            recus.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -171,8 +171,8 @@ class ExperienceU3KmpE2ETest {
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     @Test
     public fun `partagebudget - experience complete, deux modules kmp`() {
-        val project =
-            this.project?.takeIf { it.isDirectory } ?: run {
+        val projet =
+            this.projet?.takeIf { it.isDirectory } ?: run {
                 System.out.println("U3_PROJET introuvable — test ignoré")
                 return
             }
@@ -181,9 +181,9 @@ class ExperienceU3KmpE2ETest {
                 System.out.println("U3_CORPUS introuvable — test ignoré")
                 return
             }
-        val racineSharedCommon = File(project, "shared/src/commonMain/kotlin")
-        val racineSharedAndroid = File(project, "shared/src/androidMain/kotlin")
-        val racineApp = File(project, "app/src/main/java")
+        val racineSharedCommon = File(projet, "shared/src/commonMain/kotlin")
+        val racineSharedAndroid = File(projet, "shared/src/androidMain/kotlin")
+        val racineApp = File(projet, "app/src/main/java")
 
         // Ordre de mon éditeur : le modèle, le dépôt, la logique — puis l'app.
         val files =
@@ -218,12 +218,12 @@ class ExperienceU3KmpE2ETest {
             check(file.isFile) { "fichier introuvable : $file" }
         }
         System.out.println(
-            "=== U3 : ${files.size} fichiers Kotlin ouverts (projet ${project.name}, modules :shared + :app) ===",
+            "=== U3 : ${files.size} fichiers Kotlin ouverts (projet ${projet.name}, modules :shared + :app) ===",
         )
-        val result = resultatPartageBudget(project, corpus)
+        val result = resultatPartageBudget(projet, corpus)
 
         // ── Chaîne Java : index disque réel + attente PRET ─────────────
-        val sessionJava = SessionLsp(rootProject = project, stockageIndex = File(project, "index-lsp"))
+        val sessionJava = SessionLsp(racineProjet = projet, stockageIndex = File(projet, "index-lsp"))
         sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
@@ -232,17 +232,17 @@ class ExperienceU3KmpE2ETest {
         }
 
         // ── Façade Kotlin nourrie + attente du PRET moteur ─────────────
-        val facade = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
+        val facade = SessionLspKotlin(racineProjet = projet, sessionJava = sessionJava)
         facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val server = facade.server() as ServerLanguageKotlin
-        server.connect(espion)
-        server.initialize(InitializeParams()).join()
-        server.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(server)
+        val serveur = facade.serveur() as ServerLanguageKotlin
+        serveur.connect(espion)
+        serveur.initialize(InitializeParams()).join()
+        serveur.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(serveur)
 
         // ── didOpen de CHAQUE fichier, comme un éditeur au démarrage ──
         val contenus = mutableMapOf<File, String>()
@@ -250,7 +250,7 @@ class ExperienceU3KmpE2ETest {
             val contenu = file.readText()
             contenus[file] = contenu
             val uri = file.toURI().toString()
-            server.textDocumentService.didOpen(
+            serveur.textDocumentService.didOpen(
                 DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
@@ -262,7 +262,7 @@ class ExperienceU3KmpE2ETest {
         for (file in files) {
             val uri = file.toURI().toString()
             val derniers =
-                espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+                espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
             diagnosticsParFichier[file] = derniers
             System.out.println("--- ${chemins.getValue(file)} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
@@ -276,13 +276,13 @@ class ExperienceU3KmpE2ETest {
         }
 
         // ── Sondes : survols et complétions, comme quand je tape ───────
-        sonderHovers(server, contenus, chemins)
-        sonderCompletions(server, contenus, chemins)
+        sonderHovers(serveur, contenus, chemins)
+        sonderCompletions(serveur, contenus, chemins)
 
         // ── Asserts souples : tout le constat en UNE failure (assertAll)
         //    — n'échoue QUE si (1) faux positifs « non résolue » sur
         //    fichiers corrects, (2) une erreur volontaire non signalée ──
-        val falsePositifs =
+        val fauxPositifs =
             diagnosticsParFichier
                 .filterKeys { it.name !in fichiersAvecErreurs }
                 .flatMap { (file, diags) ->
@@ -303,9 +303,9 @@ class ExperienceU3KmpE2ETest {
         org.junit.jupiter.api.Assertions.assertAll(
             {
                 org.junit.jupiter.api.Assertions.assertTrue(
-                    falsePositifs.isEmpty(),
+                    fauxPositifs.isEmpty(),
                     "FAUX POSITIFS sur fichiers corrects (référence non résolue) — obtenu :\n" +
-                        falsePositifs.joinToString("\n"),
+                        fauxPositifs.joinToString("\n"),
                 )
             },
             {
@@ -334,32 +334,32 @@ class ExperienceU3KmpE2ETest {
             diagnostic.message.contains("unresolved", ignoreCase = true)
 
     /** Position (0-based) juste APRÈS la fin du [motif] dans [contenu]. */
-    private fun positionAfter(
+    private fun positionApres(
         contenu: String,
-        pattern: String,
+        motif: String,
         occurrence: Int = 0,
     ): Position {
         var index = -1
-        repeat(occurrence + 1) { index = contenu.indexOf(pattern, index + 1) }
-        check(index >= 0) { "motif introuvable : $pattern (occurrence $occurrence)" }
-        index += pattern.length
-        val lines = contenu.substring(0, index).split('\n')
-        return Position(lines.size - 1, lines.last().length)
+        repeat(occurrence + 1) { index = contenu.indexOf(motif, index + 1) }
+        check(index >= 0) { "motif introuvable : $motif (occurrence $occurrence)" }
+        index += motif.length
+        val lignes = contenu.substring(0, index).split('\n')
+        return Position(lignes.size - 1, lignes.last().length)
     }
 
     /** Position (0-based) sur le mot-cible : début du [motif] + [decalage]. */
     private fun positionSur(
         contenu: String,
-        pattern: String,
+        motif: String,
         offset: Int = 0,
         occurrence: Int = 0,
     ): Position {
         var index = -1
-        repeat(occurrence + 1) { index = contenu.indexOf(pattern, index + 1) }
-        check(index >= 0) { "motif introuvable : $pattern (occurrence $occurrence)" }
+        repeat(occurrence + 1) { index = contenu.indexOf(motif, index + 1) }
+        check(index >= 0) { "motif introuvable : $motif (occurrence $occurrence)" }
         index += offset
-        val lines = contenu.substring(0, index).split('\n')
-        return Position(lines.size - 1, lines.last().length)
+        val lignes = contenu.substring(0, index).split('\n')
+        return Position(lignes.size - 1, lignes.last().length)
     }
 
     /**
@@ -369,7 +369,7 @@ class ExperienceU3KmpE2ETest {
      * d'un ClasspathResult multi-modules).
      */
     private fun sonderHovers(
-        server: ServerLanguageKotlin,
+        serveur: ServerLanguageKotlin,
         contenus: Map<File, String>,
         chemins: Map<File, String>,
     ) {
@@ -378,20 +378,20 @@ class ExperienceU3KmpE2ETest {
                 Triple("Formateurs.kt", "expect fun formaterMontant", 12),
                 Triple("BudgetViewModel.kt", "DepotBudgetMemoire()", 5),
             )
-        for ((nameFile, pattern, offset) in sondes) {
-            val file = contenus.keys.first { it.name == nameFile }
+        for ((nomFichier, motif, offset) in sondes) {
+            val file = contenus.keys.first { it.name == nomFichier }
             val contenu = contenus.getValue(file)
             val hover =
-                server
+                serveur
                     .textDocumentService
                     .hover(
                         HoverParams(
                             TextDocumentIdentifier(file.toURI().toString()),
-                            positionSur(contenu, pattern, offset),
+                            positionSur(contenu, motif, offset),
                         ),
                     ).join()
             System.out.println(
-                "U3 SURVOL [${chemins.getValue(file)} sur « $pattern »] => " +
+                "U3 SURVOL [${chemins.getValue(file)} sur « $motif »] => " +
                     (
                         hover
                             ?.contents
@@ -410,7 +410,7 @@ class ExperienceU3KmpE2ETest {
      * `operation.` (data class de commonMain) dans le dépôt mémoire.
      */
     private fun sonderCompletions(
-        server: ServerLanguageKotlin,
+        serveur: ServerLanguageKotlin,
         contenus: Map<File, String>,
         chemins: Map<File, String>,
     ) {
@@ -419,21 +419,21 @@ class ExperienceU3KmpE2ETest {
                 "BudgetViewModel.kt" to "CalculatriceBudget.",
                 "DepotBudgetMemoire.kt" to "operation.",
             )
-        for ((nameFile, pattern) in sondes) {
-            val file = contenus.keys.first { it.name == nameFile }
+        for ((nomFichier, motif) in sondes) {
+            val file = contenus.keys.first { it.name == nomFichier }
             val contenu = contenus.getValue(file)
             val completion =
-                server
+                serveur
                     .textDocumentService
                     .completion(
                         CompletionParams(
                             TextDocumentIdentifier(file.toURI().toString()),
-                            positionAfter(contenu, pattern),
+                            positionApres(contenu, motif),
                         ),
                     ).join()
             val items = completion?.right?.items ?: completion?.left ?: emptyList()
             System.out.println(
-                "U3 COMPLETION [${chemins.getValue(file)} après « $pattern »] => ${items.size} items — " +
+                "U3 COMPLETION [${chemins.getValue(file)} après « $motif »] => ${items.size} items — " +
                     items.take(12).joinToString { it.label },
             )
         }

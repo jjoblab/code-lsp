@@ -8,11 +8,11 @@ import jo.codeide.lsp.model.LecteurStatistiquesFichier
 import jo.codeide.lsp.model.ProjetLsp
 import jo.codeide.tooling.protocol.ClasspathResult
 import jo.lspxml.api.ClasspathXml
-import jo.lspxml.api.EventIndexationXml
-import jo.lspxml.api.XmlLanguageEngine
-import jo.lspxml.api.ServiceEngineLanguageXml
-import jo.lspxml.api.XmlLanguageSession
-import jo.lspxml.api.ViewNamesXml
+import jo.lspxml.api.EvenementIndexationXml
+import jo.lspxml.api.MoteurLangageXml
+import jo.lspxml.api.ServiceMoteurLangageXml
+import jo.lspxml.api.SessionLangageXml
+import jo.lspxml.api.VueNomsXml
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,16 +61,16 @@ import java.util.logging.Logger
  */
 @Suppress("TooManyFunctions")
 public class SessionLspXml(
-    rootProject: File,
-    private val engine: XmlLanguageEngine = ServiceEngineLanguageXml.unique(),
+    racineProjet: File,
+    private val engine: MoteurLangageXml = ServiceMoteurLangageXml.unique(),
     private val lecteurStats: LecteurStatistiquesFichier = LecteurStatistiquesFichierDisque(),
     sessionJava: SessionLsp? = null,
 ) : Closeable {
     /** Racine du projet ouvert (identité de la session). */
-    public val root: File = rootProject
+    public val root: File = racineProjet
 
     /** Sessions moteur des connexions vivantes (fermées à [close] aussi). */
-    private val sessionsVivantes = CopyOnWriteArrayList<XmlLanguageSession>()
+    private val sessionsVivantes = CopyOnWriteArrayList<SessionLangageXml>()
 
     /**
      * Serveurs LSP4J des connexions vivantes (lot L1) — la destination
@@ -109,13 +109,13 @@ public class SessionLspXml(
      */
     private val desinscriptionObservateur: Closeable =
         try {
-            engine.recordObserverIndexation { event ->
-                etatIndexationMutable.value = traduire(event)
+            engine.enregistrerObservateurIndexation { evenement ->
+                etatIndexationMutable.value = traduire(evenement)
                 // ADR 0211/0213 : la passe ABOUTIT — les documents ouverts
                 // pendant la fenêtre de sous-lecture (index froid) se
                 // REPUBLIENT avec les VRAIS diagnostics.
-                if (event.phase == jo.lspxml.api.PhaseIndexationXml.PRET ||
-                    event.phase == jo.lspxml.api.PhaseIndexationXml.PARTIAL
+                if (evenement.phase == jo.lspxml.api.PhaseIndexationXml.PRET ||
+                    evenement.phase == jo.lspxml.api.PhaseIndexationXml.PARTIEL
                 ) {
                     republierServeursVivants()
                 }
@@ -130,16 +130,16 @@ public class SessionLspXml(
      * 0211/0213) — un serveur fautif n'empêche pas les autres.
      */
     private fun republierServeursVivants() {
-        for (server in serveursVivants) {
+        for (serveur in serveursVivants) {
             try {
-                server.republierDocumentsOuverts()
+                serveur.republierDocumentsOuverts()
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "republication d'un serveur XML échouée (ignorée)", t)
             }
         }
     }
 
-    private var closed = false
+    private var fermee = false
 
     /**
      * Diffusion des événements de fichiers externes aux serveurs
@@ -148,9 +148,9 @@ public class SessionLspXml(
      * [SessionLsp.pousserEvenementsFichiers]).
      */
     private fun diffuserEvenementsFichiers(params: DidChangeWatchedFilesParams) {
-        for (server in serveursVivants) {
+        for (serveur in serveursVivants) {
             try {
-                server.workspaceService.didChangeWatchedFiles(params)
+                serveur.workspaceService.didChangeWatchedFiles(params)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "événements de fichiers à un serveur XML échoués (ignorés)", t)
             }
@@ -163,9 +163,9 @@ public class SessionLspXml(
      * shutdown/exit la referme et la retire, [close] rattrape les autres.
      * La session naît NOURRIE du classpath courant s'il y en a un.
      */
-    public fun server(): LanguageServer {
+    public fun serveur(): LanguageServer {
         synchronized(this) {
-            check(!closed) { "SessionLspXml fermée — créer une nouvelle session" }
+            check(!fermee) { "SessionLspXml fermée — créer une nouvelle session" }
         }
         val sessionLangage = engine.createSession()
         classpathCurrent?.let { sessionLangage.definirClasspath(it) }
@@ -174,18 +174,18 @@ public class SessionLspXml(
         // affectée une fois le serveur construit (même patron que
         // [SessionLsp.serveur] côté Java).
         var inscrit: XmlLanguageServer? = null
-        val server =
+        val serveur =
             XmlLanguageServer(
                 session = sessionLangage,
                 versionServeur = engine.version,
                 aLArret = {
                     sessionsVivantes.remove(sessionLangage)
-                    inscrit?.let { live -> serveursVivants.remove(live) }
+                    inscrit?.let { vivant -> serveursVivants.remove(vivant) }
                 },
             )
-        inscrit = server
-        serveursVivants.add(server)
-        return server
+        inscrit = serveur
+        serveursVivants.add(serveur)
+        return serveur
     }
 
     /**
@@ -194,7 +194,7 @@ public class SessionLspXml(
      * values, manifest, drawables — le GENRE est déduit de l'URI côté
      * moteur, X1).
      */
-    public fun definition(): LanguageServerDefinition = DefinitionServeurLspXml { server() }
+    public fun definition(): LanguageServerDefinition = DefinitionServeurLspXml { serveur() }
 
     /**
      * Applique un résultat de classpath POST-SYNC : conversion complète
@@ -208,10 +208,10 @@ public class SessionLspXml(
      */
     public fun appliquerClasspath(
         result: ClasspathResult,
-        viewNames: ViewNamesXml?,
+        vueNoms: VueNomsXml?,
     ) {
-        val project = ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats)
-        appliquerModele(project, viewNames)
+        val projet = ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats)
+        appliquerModele(projet, vueNoms)
     }
 
     /**
@@ -220,17 +220,17 @@ public class SessionLspXml(
      * [SessionLsp.nourrirDepuisModelePersiste] côté Java).
      */
     public fun appliquerModele(
-        project: ProjetLsp,
-        viewNames: ViewNamesXml?,
+        projet: ProjetLsp,
+        vueNoms: VueNomsXml?,
     ) {
         synchronized(this) {
-            if (closed) return
+            if (fermee) return
             val classpath =
                 ClasspathXml(
-                    directoryPlateforme = plateformeDu(project),
-                    rootsSources = rootsSources(project),
-                    viewNames = viewNames,
-                    rootsAar = aarsDu(project),
+                    dossierPlateforme = plateformeDu(projet),
+                    rootsSources = rootsSources(projet),
+                    vueNoms = vueNoms,
+                    racinesAar = aarsDu(projet),
                 )
             classpathCurrent = classpath
         }
@@ -252,9 +252,9 @@ public class SessionLspXml(
                 phase = PhaseIndexation.CONSTRUCTION,
                 faits = 0,
                 total = 0,
-                entryCurrent = null,
-                warnings = emptyList(),
-                errors = emptyList(),
+                entreeCourante = null,
+                avertissements = emptyList(),
+                erreurs = emptyList(),
             )
         // Poussé HORS verrou : les sessions moteur sérialisent en
         // interne, la façade reste responsive (le push est idempotent).
@@ -273,9 +273,9 @@ public class SessionLspXml(
                     phase = PhaseIndexation.PRET,
                     faits = 0,
                     total = 0,
-                    entryCurrent = null,
-                    warnings = emptyList(),
-                    errors = emptyList(),
+                    entreeCourante = null,
+                    avertissements = emptyList(),
+                    erreurs = emptyList(),
                 )
         }
     }
@@ -298,9 +298,9 @@ public class SessionLspXml(
      * seuls les dossiers/AAR douteux et les pendances sont re-payés.
      * `false` s'il n'y a rien à retenter (ou pack ancien).
      */
-    public fun reesayerFailures(): Boolean =
+    public fun reesayerEchecs(): Boolean =
         try {
-            engine.reesayerFailures()
+            engine.reesayerEchecs()
         } catch (t: Throwable) {
             LOGGER.log(Level.WARNING, "reprise des échecs refusée par le moteur (ignorée)", t)
             false
@@ -317,72 +317,72 @@ public class SessionLspXml(
      * construction, miroir assumé de `traduireEtatIndex` (SessionLsp).
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    private fun traduire(event: EventIndexationXml): EtatIndexation =
+    private fun traduire(evenement: EvenementIndexationXml): EtatIndexation =
         EtatIndexation(
             phase =
-                when (event.phase) {
+                when (evenement.phase) {
                     jo.lspxml.api.PhaseIndexationXml.INITIAL -> PhaseIndexation.INITIAL
                     jo.lspxml.api.PhaseIndexationXml.CONSTRUCTION -> PhaseIndexation.CONSTRUCTION
                     jo.lspxml.api.PhaseIndexationXml.PRET -> PhaseIndexation.PRET
-                    jo.lspxml.api.PhaseIndexationXml.PARTIAL -> PhaseIndexation.PARTIAL
-                    jo.lspxml.api.PhaseIndexationXml.ERROR -> PhaseIndexation.ERROR
+                    jo.lspxml.api.PhaseIndexationXml.PARTIEL -> PhaseIndexation.PARTIEL
+                    jo.lspxml.api.PhaseIndexationXml.ERREUR -> PhaseIndexation.ERREUR
                 },
-            faits = event.faits,
-            total = event.total,
-            entryCurrent = event.entryCurrent,
-            warnings = event.warnings,
-            errors = event.errors,
+            faits = evenement.faits,
+            total = evenement.total,
+            entreeCourante = evenement.entreeCourante,
+            avertissements = evenement.avertissements,
+            erreurs = evenement.erreurs,
             phaseDetaillee =
-                when (event.phaseDetaillee) {
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.NONE -> PhaseDetailleeIndexation.NONE
-                    jo.lspxml.api.PhaseDetailleeIndexationXml.LIBRARIES -> PhaseDetailleeIndexation.LIBRARIES
+                when (evenement.phaseDetaillee) {
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.AUCUNE -> PhaseDetailleeIndexation.AUCUNE
+                    jo.lspxml.api.PhaseDetailleeIndexationXml.BIBLIOTHEQUES -> PhaseDetailleeIndexation.BIBLIOTHEQUES
                     jo.lspxml.api.PhaseDetailleeIndexationXml.SOURCES -> PhaseDetailleeIndexation.SOURCES
                 },
-            listWork =
-                event.listWork.map { entry ->
+            listeTravail =
+                evenement.listeTravail.map { entree ->
                     EntreeTravailIndexation(
-                        name = entry.name,
-                        state =
-                            when (entry.state) {
-                                jo.lspxml.api.StateEntryWorkXml.EN_WAIT -> EtatEntreeTravailIndexation.EN_WAIT
-                                jo.lspxml.api.StateEntryWorkXml.ACTIVE -> EtatEntreeTravailIndexation.ACTIVE
-                                jo.lspxml.api.StateEntryWorkXml.TERMINE -> EtatEntreeTravailIndexation.TERMINE
-                                jo.lspxml.api.StateEntryWorkXml.REPRIS -> EtatEntreeTravailIndexation.REPRIS
-                                jo.lspxml.api.StateEntryWorkXml.ECARTE -> EtatEntreeTravailIndexation.ECARTE
+                        nom = entree.nom,
+                        etat =
+                            when (entree.etat) {
+                                jo.lspxml.api.EtatEntreeTravailXml.EN_ATTENTE -> EtatEntreeTravailIndexation.EN_ATTENTE
+                                jo.lspxml.api.EtatEntreeTravailXml.ACTIF -> EtatEntreeTravailIndexation.ACTIF
+                                jo.lspxml.api.EtatEntreeTravailXml.TERMINE -> EtatEntreeTravailIndexation.TERMINE
+                                jo.lspxml.api.EtatEntreeTravailXml.REPRIS -> EtatEntreeTravailIndexation.REPRIS
+                                jo.lspxml.api.EtatEntreeTravailXml.ECARTE -> EtatEntreeTravailIndexation.ECARTE
                             },
                     )
                 },
             breakdownIndexeurs =
-                event.breakdownIndexeurs.map { breakdown ->
+                evenement.breakdownIndexeurs.map { breakdown ->
                     BreakdownIndexeurIndexation(
                         identifiant = breakdown.identifiant,
-                        label = breakdown.label,
+                        libelle = breakdown.libelle,
                         millisecondesCumulees = breakdown.millisecondesCumulees,
-                        nombreEntries = breakdown.nombreEntries,
+                        nombreEntrees = breakdown.nombreEntrees,
                     )
                 },
-            durationsPhases =
-                event.durationsPhases?.let { durations ->
+            dureesPhases =
+                evenement.dureesPhases?.let { durees ->
                     DureesPhasesIndexation(
-                        librariesMs = durations.librariesMs,
-                        sourcesMs = durations.sourcesMs,
+                        bibliothequesMs = durees.bibliothequesMs,
+                        sourcesMs = durees.sourcesMs,
                     )
                 },
-            bilanLastPassage =
-                event.bilanLastPassage?.let { bilan ->
+            bilanDernierPassage =
+                evenement.bilanDernierPassage?.let { bilan ->
                     BilanDernierPassageIndexation(
-                        durationMs = bilan.durationMs,
+                        dureeMs = bilan.dureeMs,
                         artefactsTotal = bilan.artefactsTotal,
                         artefactsRepris = bilan.artefactsRepris,
                         artefactsReconstruits = bilan.artefactsReconstruits,
-                        filesParcourus = bilan.filesParcourus,
-                        filesReanalyses = bilan.filesReanalyses,
+                        fichiersParcourus = bilan.fichiersParcourus,
+                        fichiersReanalyses = bilan.fichiersReanalyses,
                         indexeurPlusCouteux = bilan.indexeurPlusCouteux,
                         horodatageMs = bilan.horodatageMs,
                     )
                 },
-            settled = event.settled,
-            reprises = event.reprises,
+            settled = evenement.settled,
+            reprises = evenement.reprises,
         )
 
     /**
@@ -393,12 +393,12 @@ public class SessionLspXml(
      * MÊME conteneur) ; l'ordre est TRIÉ (déterministe — le premier AAR
      * d'une homonymie gagne le détail côté moteur).
      */
-    private fun aarsDu(project: ProjetLsp): List<File> {
+    private fun aarsDu(projet: ProjetLsp): List<File> {
         val chemins = sortedSetOf<String>()
-        for (module in project.modules) {
+        for (module in projet.modules) {
             if (module.ignore) continue
-            for (entry in module.classpath.entries) {
-                val aar = entry.aar ?: continue
+            for (entree in module.classpath.entrees) {
+                val aar = entree.aar ?: continue
                 if (lecteurStats.existe(aar)) chemins.add(aar)
             }
         }
@@ -411,14 +411,14 @@ public class SessionLspXml(
      * catalogue XE3 vit dans ses `data/`, versionné par plateforme,
      * risque §7 du cadrage) ; `null` = sans catalogue.
      */
-    private fun plateformeDu(project: ProjetLsp): File? =
-        project.modules
+    private fun plateformeDu(projet: ProjetLsp): File? =
+        projet.modules
             .asSequence()
             .filter { !it.ignore }
             .mapNotNull { it.androidJar }
             .filter { lecteurStats.existe(it) }
             .map { File(it).parentFile }
-            .firstOrNull { directory -> directory != null && lecteurStats.existe(directory.absolutePath) }
+            .firstOrNull { dossier -> dossier != null && lecteurStats.existe(dossier.absolutePath) }
 
     /**
      * Racines sources de l'UNION (principal + générés — les TESTS
@@ -426,9 +426,9 @@ public class SessionLspXml(
      * [SessionLspKotlin] : l'index ressources XE3 découvrira les `res/`
      * et le manifest dans ces racines, convention AGP `src/main/…`).
      */
-    private fun rootsSources(project: ProjetLsp): List<File> {
+    private fun rootsSources(projet: ProjetLsp): List<File> {
         val roots = LinkedHashSet<File>()
-        for (module in project.modules) {
+        for (module in projet.modules) {
             if (module.ignore) continue
             (module.sources.principal + module.sources.generes).forEach { roots.add(File(it)) }
         }
@@ -442,8 +442,8 @@ public class SessionLspXml(
      * Idempotente (le Java/Kotlin le sont aussi). */
     public override fun close() {
         synchronized(this) {
-            if (closed) return
-            closed = true
+            if (fermee) return
+            fermee = true
         }
         desinscriptionSurveillance?.let { desinscription ->
             try {

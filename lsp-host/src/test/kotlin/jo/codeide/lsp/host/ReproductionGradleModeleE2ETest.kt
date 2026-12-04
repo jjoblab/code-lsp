@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -39,7 +39,7 @@ import java.io.File
  */
 class ReproductionGradleModeleE2ETest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     /** Jars Gradle (distribution locale), null si absents — suite sautée. */
     private val jarsGradle: List<File>? by lazy {
@@ -77,7 +77,7 @@ class ReproductionGradleModeleE2ETest {
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -85,7 +85,7 @@ class ReproductionGradleModeleE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            received.add(diagnostics)
+            recus.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -114,7 +114,7 @@ class ReproductionGradleModeleE2ETest {
                 System.out.println("[gradle-modele] distribution Gradle absente — suite sautée")
                 return
             }
-        val root = directoryTemp.resolve("projet-gradle-modele")
+        val root = dossierTemp.resolve("projet-gradle-modele")
         val sources = File(root, "src/main/java")
         sources.mkdirs()
         // Diagnostic (retour CI run #79) : le classpath réellement
@@ -140,29 +140,29 @@ class ReproductionGradleModeleE2ETest {
                         ),
                     ),
             )
-        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        val sessionJava = SessionLsp(racineProjet = root, stockageIndex = File(root, "index"))
         sessionJava.appliquerClasspath(result)
         attendrePhase(
-            stream = sessionJava.etatIndexation,
+            flux = sessionJava.etatIndexation,
             acceptable = { it == PhaseIndexation.PRET },
             description = "index Java",
         )
-        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        val facade = SessionLspKotlin(racineProjet = root, sessionJava = sessionJava)
         facade.appliquerClasspath(result)
         attendrePhase(
-            stream = facade.etatIndexation,
-            acceptable = { it == PhaseIndexation.PRET || it == PhaseIndexation.PARTIAL },
+            flux = facade.etatIndexation,
+            acceptable = { it == PhaseIndexation.PRET || it == PhaseIndexation.PARTIEL },
             description = "index Kotlin",
         )
-        val server = facade.server() as ServerLanguageKotlin
+        val serveur = facade.serveur() as ServerLanguageKotlin
         val espion = EspionClient()
-        server.connect(espion)
-        server.initialize(InitializeParams()).join()
-        server.initialized(InitializedParams())
+        serveur.connect(espion)
+        serveur.initialize(InitializeParams()).join()
+        serveur.initialized(InitializedParams())
         // Le classpath de ce test est GRADLE (PAS de kotlin-stdlib) : la
         // sonde vise le FQCN JavaVersion du jar core-api réel.
         SondesIndexPack.attendreClasspath(
-            server,
+            serveur,
             texteSonde = "fun sonde() { JavaVers }\n",
             colonneSonde = 20,
             libelleAttendu = "JavaVersion",
@@ -182,7 +182,7 @@ class ReproductionGradleModeleE2ETest {
             compileOptionsJavaVersion = JavaVersion.VERSION_11
             """.trimIndent() + "\n"
         file.writeText(source)
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(
                 TextDocumentItem(file.toURI().toString(), "kotlin", 1, source),
             ),
@@ -193,7 +193,7 @@ class ReproductionGradleModeleE2ETest {
         //    prouvent leur présence contre le classpath Gradle réel).
         runBlocking { kotlinx.coroutines.delay(500) }
         val diags =
-            espion.received
+            espion.recus
                 .lastOrNull { it.uri.endsWith("build.gradle.kts") }
                 ?.diagnostics
                 .orEmpty()
@@ -207,7 +207,7 @@ class ReproductionGradleModeleE2ETest {
         //    7e ligne porte `compileOptionsJavaVersion = JavaVersion.VERSION_11`,
         //    le sélecteur vit en colonne 41+.
         val hover =
-            server.textDocumentService
+            serveur.textDocumentService
                 .hover(
                     HoverParams(
                         TextDocumentIdentifier(file.toURI().toString()),
@@ -227,13 +227,13 @@ class ReproductionGradleModeleE2ETest {
         ) { "le survol de JavaVersion.VERSION_11 rend le statique du classpath Gradle — obtenu : $renduSurvol" }
 
         // 3. Complétion après `JavaVersion.` : les constantes d'énumération.
-        val column = 41
+        val colonne = 41
         val completions =
-            server.textDocumentService
+            serveur.textDocumentService
                 .completion(
                     CompletionParams(
                         TextDocumentIdentifier(file.toURI().toString()),
-                        Position(6, column),
+                        Position(6, colonne),
                     ),
                 ).get()
         val items =
@@ -253,7 +253,7 @@ class ReproductionGradleModeleE2ETest {
      * dépassé rend la DERNIÈRE phase dans le message d'assertion.
      */
     private fun attendrePhase(
-        stream: kotlinx.coroutines.flow.StateFlow<EtatIndexation>,
+        flux: kotlinx.coroutines.flow.StateFlow<EtatIndexation>,
         acceptable: (PhaseIndexation) -> Boolean,
         description: String,
     ) {
@@ -263,23 +263,23 @@ class ReproductionGradleModeleE2ETest {
                     var dernierePhase: PhaseIndexation? = null
                     var derniersFaits = -1
                     while (true) {
-                        val state = stream.value
-                        if (state.phase != dernierePhase || state.faits != derniersFaits) {
+                        val etat = flux.value
+                        if (etat.phase != dernierePhase || etat.faits != derniersFaits) {
                             System.out.println(
-                                "[gradle-modele] $description → ${state.phase} " +
-                                    "(faits=${state.faits}/${state.total}, " +
-                                    "entrée=${state.entryCurrent})",
+                                "[gradle-modele] $description → ${etat.phase} " +
+                                    "(faits=${etat.faits}/${etat.total}, " +
+                                    "entrée=${etat.entreeCourante})",
                             )
-                            dernierePhase = state.phase
-                            derniersFaits = state.faits
+                            dernierePhase = etat.phase
+                            derniersFaits = etat.faits
                         }
-                        if (acceptable(state.phase)) return@withTimeout
-                        if (state.settled) {
+                        if (acceptable(etat.phase)) return@withTimeout
+                        if (etat.settled) {
                             throw AssertionError(
-                                "$description : construction terminée en ${state.phase} — " +
-                                    "avertissements=${state.warnings} " +
-                                    "erreurs=${state.errors} " +
-                                    "travail=${state.listWork.map { "${it.name}=${it.state}" }}",
+                                "$description : construction terminée en ${etat.phase} — " +
+                                    "avertissements=${etat.avertissements} " +
+                                    "erreurs=${etat.erreurs} " +
+                                    "travail=${etat.listeTravail.map { "${it.nom}=${it.etat}" }}",
                             )
                         }
                         kotlinx.coroutines.delay(2_000)
@@ -287,12 +287,12 @@ class ReproductionGradleModeleE2ETest {
                 }
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            val state = stream.value
+            val etat = flux.value
             throw AssertionError(
-                "$description : délai dépassé — dernière phase=${state.phase} " +
-                    "faits=${state.faits}/${state.total} entrée=${state.entryCurrent} " +
-                    "avertissements=${state.warnings} erreurs=${state.errors} " +
-                    "travail=${state.listWork.map { "${it.name}=${it.state}" }}",
+                "$description : délai dépassé — dernière phase=${etat.phase} " +
+                    "faits=${etat.faits}/${etat.total} entrée=${etat.entreeCourante} " +
+                    "avertissements=${etat.avertissements} erreurs=${etat.erreurs} " +
+                    "travail=${etat.listeTravail.map { "${it.nom}=${it.etat}" }}",
                 e,
             )
         }

@@ -60,12 +60,12 @@ public object OutilsHarnais {
      */
     public val androidJar: File? =
         run {
-            var directory = File(System.getProperty("user.dir").orEmpty())
+            var dossier = File(System.getProperty("user.dir").orEmpty())
             repeat(8) {
-                val properties = File(directory, "local.properties")
-                if (properties.isFile) {
+                val proprietes = File(dossier, "local.properties")
+                if (proprietes.isFile) {
                     val sdk =
-                        properties
+                        proprietes
                             .readLines()
                             .firstOrNull { it.startsWith("sdk.dir=") }
                             ?.substringAfter("=")
@@ -73,7 +73,7 @@ public object OutilsHarnais {
                         File(sdk, "platforms/android-37.2/android.jar").takeIf { it.isFile }?.let { return@run it }
                     }
                 }
-                directory = directory.parentFile ?: return@run null
+                dossier = dossier.parentFile ?: return@run null
             }
             null
         }
@@ -218,7 +218,7 @@ public object OutilsHarnais {
         preparerProjetJava(root)
         val javaExe = File(System.getProperty("java.home"), "bin/java")
         val classpath = System.getProperty("java.class.path")
-        val constructor =
+        val constructeur =
             ProcessBuilder(
                 javaExe.absolutePath,
                 "-Xmx640m",
@@ -227,10 +227,10 @@ public object OutilsHarnais {
                 classpath,
                 "jo.codeide.lsp.host.harnais.ServeurStdioJava",
             )
-        constructor.environment()["HARNAIS_RACINE"] = root.absolutePath
-        androidJar?.let { constructor.environment()["HARNAIS_ANDROID_JAR"] = it.absolutePath }
-        constructor.environment()["HARNAIS_INDEX"] = dossierIndexPartage.absolutePath
-        val processus = constructor.start()
+        constructeur.environment()["HARNAIS_RACINE"] = root.absolutePath
+        androidJar?.let { constructeur.environment()["HARNAIS_ANDROID_JAR"] = it.absolutePath }
+        constructeur.environment()["HARNAIS_INDEX"] = dossierIndexPartage.absolutePath
+        val processus = constructeur.start()
         val stderr = StringBuilder()
         thread(isDaemon = true, name = "stderr-java-$nomGroupe") {
             processus.errorStream.bufferedReader().forEachLine { stderr.appendLine(it) }
@@ -355,16 +355,16 @@ public object OutilsHarnais {
         /** Dernière publication de [uri] satisfaisant [condition], avec patience. */
         public fun attendre(
             uri: String,
-            delayMs: Long = 20_000,
+            delaiMs: Long = 20_000,
             condition: (PublishDiagnosticsParams) -> Boolean = { true },
         ): PublishDiagnosticsParams {
-            val end = System.currentTimeMillis() + delayMs
+            val end = System.currentTimeMillis() + delaiMs
             while (System.currentTimeMillis() < end) {
                 publications.filter { it.uri == uri && condition(it) }.lastOrNull()?.let { return it }
                 Thread.sleep(25)
             }
             throw AssertionError(
-                "aucune publication de $uri après ${delayMs}ms (reçues : ${publications.map {
+                "aucune publication de $uri après ${delaiMs}ms (reçues : ${publications.map {
                     "${it.uri}#${it.version}"
                 }})",
             )
@@ -380,24 +380,24 @@ public object OutilsHarnais {
             condition: (PublishDiagnosticsParams) -> Boolean = { true },
         ): Diagnostic {
             val publication = attendre(uri) { condition(it) }
-            val found = publication.diagnostics.filter { it.code?.left == code }
-            assertTrue(found.isNotEmpty(), "diagnostic $code attendu dans ${publication.diagnostics}")
-            return found.first()
+            val trouves = publication.diagnostics.filter { it.code?.left == code }
+            assertTrue(trouves.isNotEmpty(), "diagnostic $code attendu dans ${publication.diagnostics}")
+            return trouves.first()
         }
     }
 
     /** Une connexion LSP vivante : processus + proxy typé + client collecteur. */
     public class Connexion(
         public val processus: Process,
-        public val remote: LanguageServer,
+        public val distant: LanguageServer,
         public val endpoint: org.eclipse.lsp4j.jsonrpc.Endpoint,
         public val client: ClientCollecteur,
         public val root: File,
         public val stderr: StringBuilder,
     ) {
         public fun arreter() {
-            runCatching { remote.shutdown().get(20, TimeUnit.SECONDS) }
-            runCatching { remote.exit() }
+            runCatching { distant.shutdown().get(20, TimeUnit.SECONDS) }
+            runCatching { distant.exit() }
             runCatching { processus.outputStream.close() }
             if (!processus.waitFor(20, TimeUnit.SECONDS)) {
                 processus.destroyForcibly()
@@ -423,7 +423,7 @@ public object OutilsHarnais {
         preparerProjet(root)
         val javaExe = File(System.getProperty("java.home"), "bin/java")
         val classpath = System.getProperty("java.class.path")
-        val constructor =
+        val constructeur =
             ProcessBuilder(
                 javaExe.absolutePath,
                 "-Xmx640m",
@@ -432,13 +432,13 @@ public object OutilsHarnais {
                 classpath,
                 "jo.codeide.lsp.host.harnais.ServeurStdio",
             )
-        constructor.environment()["HARNAIS_RACINE"] = root.absolutePath
-        stdlib?.let { constructor.environment()["HARNAIS_STDLIB"] = it.absolutePath }
-        androidJar?.let { constructor.environment()["HARNAIS_ANDROID_JAR"] = it.absolutePath }
-        constructor.environment()["HARNAIS_INDEX"] = dossierIndexPartage.absolutePath
-        constructor.environment()["HARNAIS_INDEX_KOTLIN"] = dossierIndexKotlinPartage.absolutePath
-        constructor.environment()["JO_TEST_JDK_HOME"] = System.getProperty("java.home")
-        val processus = constructor.start()
+        constructeur.environment()["HARNAIS_RACINE"] = root.absolutePath
+        stdlib?.let { constructeur.environment()["HARNAIS_STDLIB"] = it.absolutePath }
+        androidJar?.let { constructeur.environment()["HARNAIS_ANDROID_JAR"] = it.absolutePath }
+        constructeur.environment()["HARNAIS_INDEX"] = dossierIndexPartage.absolutePath
+        constructeur.environment()["HARNAIS_INDEX_KOTLIN"] = dossierIndexKotlinPartage.absolutePath
+        constructeur.environment()["JO_TEST_JDK_HOME"] = System.getProperty("java.home")
+        val processus = constructeur.start()
         val stderr = StringBuilder()
         thread(isDaemon = true, name = "stderr-$nomGroupe") {
             processus.errorStream.bufferedReader().forEachLine { stderr.appendLine(it) }
@@ -475,19 +475,19 @@ public object OutilsHarnais {
         val params = org.eclipse.lsp4j.InitializeParams()
         params.workspaceFolders =
             listOf(org.eclipse.lsp4j.WorkspaceFolder(connexion.root.toURI().toString(), "harnais"))
-        val result = connexion.remote.initialize(params).get(120, TimeUnit.SECONDS)
+        val result = connexion.distant.initialize(params).get(120, TimeUnit.SECONDS)
         assertNotNull(result.capabilities, "capabilities absentes de la réponse initialize")
-        connexion.remote.initialized(org.eclipse.lsp4j.InitializedParams())
+        connexion.distant.initialized(org.eclipse.lsp4j.InitializedParams())
     }
 
     /** Ouvre un document du projet (URI disque) et attend sa première publication. */
     public fun open(
         connexion: Connexion,
-        pathRelative: String,
+        cheminRelatif: String,
         version: Int = 1,
     ): String {
-        val uri = File(connexion.root, pathRelative).toURI().toString()
-        val text = File(connexion.root, pathRelative).readText()
+        val uri = File(connexion.root, cheminRelatif).toURI().toString()
+        val text = File(connexion.root, cheminRelatif).readText()
         return open(connexion, uri, text, version)
     }
 
@@ -498,7 +498,7 @@ public object OutilsHarnais {
         text: String,
         version: Int = 1,
     ): String {
-        connexion.remote.textDocumentService.didOpen(
+        connexion.distant.textDocumentService.didOpen(
             org.eclipse.lsp4j.DidOpenTextDocumentParams(
                 org.eclipse.lsp4j.TextDocumentItem(uri, "kotlin", version, text),
             ),
@@ -513,7 +513,7 @@ public object OutilsHarnais {
         text: String,
         version: Int,
     ) {
-        connexion.remote.textDocumentService.didChange(
+        connexion.distant.textDocumentService.didChange(
             org.eclipse.lsp4j.DidChangeTextDocumentParams(
                 org.eclipse.lsp4j.VersionedTextDocumentIdentifier(uri, version),
                 listOf(org.eclipse.lsp4j.TextDocumentContentChangeEvent(text)),
@@ -525,60 +525,60 @@ public object OutilsHarnais {
     public fun client(connexion: Connexion): ClientCollecteur = connexion.client
 
     /** Position (ligne, colonne UTF-16) d'un décalage dans un texte (miroir de test). */
-    public fun positionOf(
+    public fun positionDe(
         text: String,
         offset: Int,
     ): Position {
         var line = 0
-        var startLine = 0
+        var debutLigne = 0
         for (index in 0 until offset.coerceAtMost(text.length)) {
             if (text[index] == '\n') {
                 line++
-                startLine = index + 1
+                debutLigne = index + 1
             }
         }
-        return Position(line, offset - startLine)
+        return Position(line, offset - debutLigne)
     }
 
     /** Décalage d'une position LSP (UTF-16) — miroir de test, tolérant aux excursions. */
-    public fun offsetOf(
+    public fun decalageDe(
         text: String,
         position: Position,
     ): Int {
-        val lines = text.split("\n")
+        val lignes = text.split("\n")
         var offset = 0
-        for (index in 0 until position.line.coerceAtMost(lines.size)) {
-            offset += lines[index].length + 1
+        for (index in 0 until position.line.coerceAtMost(lignes.size)) {
+            offset += lignes[index].length + 1
         }
-        if (position.line < lines.size) {
-            offset += position.character.coerceAtMost(lines[position.line].length)
+        if (position.line < lignes.size) {
+            offset += position.character.coerceAtMost(lignes[position.line].length)
         }
         return offset
     }
 
     /** Applique des TextEdits LSP à un texte (ordre décroissant, plages indépendantes). */
-    public fun apply(
+    public fun appliquer(
         text: String,
         edits: List<TextEdit>,
     ): String {
-        data class Edit(
+        data class Edition(
             val start: Int,
             val end: Int,
-            val new: String,
+            val nouveau: String,
         )
 
-        val converted =
+        val converties =
             edits
                 .map { edit ->
-                    Edit(
-                        offsetOf(text, edit.range.start),
-                        offsetOf(text, edit.range.end),
+                    Edition(
+                        decalageDe(text, edit.range.start),
+                        decalageDe(text, edit.range.end),
                         edit.newText,
                     )
                 }.sortedByDescending { it.start }
         var result = text
-        for (edit in converted) {
-            result = result.substring(0, edit.start) + edit.new + result.substring(edit.end)
+        for (edit in converties) {
+            result = result.substring(0, edit.start) + edit.nouveau + result.substring(edit.end)
         }
         return result
     }
@@ -588,13 +588,13 @@ public object OutilsHarnais {
         text: String,
         range: Range,
     ): IntRange {
-        val start = offsetOf(text, range.start)
-        val end = offsetOf(text, range.end)
-        return positionOf(text, start).line..positionOf(text, end.let { if (it > start) it - 1 else it }).line
+        val start = decalageDe(text, range.start)
+        val end = decalageDe(text, range.end)
+        return positionDe(text, start).line..positionDe(text, end.let { if (it > start) it - 1 else it }).line
     }
 
     /** Recherche l'offset d'une sous-chaîne, refus explicite si absente. */
-    public fun offsetOf(
+    public fun offsetDe(
         text: String,
         aiguille: String,
         occurrence: Int = 0,
@@ -621,12 +621,12 @@ public object OutilsHarnais {
     public fun assertPlage(
         attendue: Pair<Pair<Int, Int>, Pair<Int, Int>>,
         range: Range,
-        context: String,
+        contexte: String,
     ) {
-        assertEquals(attendue.first.first, range.start.line, "$context — ligne début")
-        assertEquals(attendue.first.second, range.start.character, "$context — colonne début")
-        assertEquals(attendue.second.first, range.end.line, "$context — ligne fin")
-        assertEquals(attendue.second.second, range.end.character, "$context — colonne fin")
+        assertEquals(attendue.first.first, range.start.line, "$contexte — ligne début")
+        assertEquals(attendue.first.second, range.start.character, "$contexte — colonne début")
+        assertEquals(attendue.second.first, range.end.line, "$contexte — ligne fin")
+        assertEquals(attendue.second.second, range.end.character, "$contexte — colonne fin")
     }
 
     /**
@@ -647,7 +647,7 @@ public object OutilsHarnais {
         position: Position,
     ): List<NavigationCible> {
         val proxy =
-            connexion.remote as? NavServeurKotlinHarnais
+            connexion.distant as? NavServeurKotlinHarnais
                 ?: return emptyList()
         val params =
             org.eclipse.lsp4j.TextDocumentPositionParams(

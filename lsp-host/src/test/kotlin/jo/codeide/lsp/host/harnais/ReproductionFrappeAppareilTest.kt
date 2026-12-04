@@ -56,7 +56,7 @@ public class ReproductionFrappeAppareilTest {
 
             // ── Le fil appareil, à la lettre ────────────────────────────
             // 1. didOpen (le connect de cel-lsp l'envoie avant tout).
-            connexion.remote.textDocumentService.didOpen(
+            connexion.distant.textDocumentService.didOpen(
                 DidOpenTextDocumentParams(TextDocumentItem(uri, "java", 1, texteInitial)),
             )
 
@@ -64,32 +64,32 @@ public class ReproductionFrappeAppareilTest {
             //    l'app après la connexion (le simple fait de toucher le
             //    document déclenche le surlignage).
             var result = "OK"
-            val highlights =
+            val surbrillances =
                 runCatching {
-                    connexion.remote.textDocumentService
+                    connexion.distant.textDocumentService
                         .documentHighlight(
                             DocumentHighlightParams(TextDocumentIdentifier(uri), Position(0, 0)),
                         ).get(60, TimeUnit.SECONDS)
-                }.getOrElse { failure ->
-                    result = "ÉCHEC documentHighlight : ${failure.javaClass.simpleName} : ${failure.message}"
+                }.getOrElse { echec ->
+                    result = "ÉCHEC documentHighlight : ${echec.javaClass.simpleName} : ${echec.message}"
                     null
                 }
-            println("[REPRO] documentHighlight → $result (${highlights?.size ?: -1} éléments)")
+            println("[REPRO] documentHighlight → $result (${surbrillances?.size ?: -1} éléments)")
 
             // 3. inlayHint sur les lignes 0-36 (l'app le demande à
             //    l'ouverture puis après chaque frappe).
             result = "OK"
             val indices =
                 runCatching {
-                    connexion.remote.textDocumentService
+                    connexion.distant.textDocumentService
                         .inlayHint(
                             InlayHintParams(
                                 TextDocumentIdentifier(uri),
                                 Range(Position(0, 0), Position(36, 0)),
                             ),
                         ).get(60, TimeUnit.SECONDS)
-                }.getOrElse { failure ->
-                    result = "ÉCHEC inlayHint : ${failure.javaClass.simpleName} : ${failure.message}"
+                }.getOrElse { echec ->
+                    result = "ÉCHEC inlayHint : ${echec.javaClass.simpleName} : ${echec.message}"
                     null
                 }
             println("[REPRO] inlayHint → $result (${indices?.size ?: -1} éléments)")
@@ -97,7 +97,7 @@ public class ReproductionFrappeAppareilTest {
             // 4. didChange v1 : l'utilisateur tape (sync PLEINE, comme
             //    cel-lsp — 1 événement portant le texte intégral).
             val frappe = texteInitial.replace("greeter.saluer();", "greeter.s")
-            connexion.remote.textDocumentService.didChange(
+            connexion.distant.textDocumentService.didChange(
                 DidChangeTextDocumentParams(
                     VersionedTextDocumentIdentifier(uri, 2),
                     listOf(TextDocumentContentChangeEvent(frappe)),
@@ -110,15 +110,15 @@ public class ReproductionFrappeAppareilTest {
             result = "OK"
             val completions =
                 runCatching {
-                    connexion.remote.textDocumentService
+                    connexion.distant.textDocumentService
                         .completion(
                             CompletionParams(
                                 TextDocumentIdentifier(uri),
                                 Position(13, 17),
                             ),
                         ).get(60, TimeUnit.SECONDS)
-                }.getOrElse { failure ->
-                    result = "ÉCHEC completion : ${failure.javaClass.simpleName} : ${failure.message}"
+                }.getOrElse { echec ->
+                    result = "ÉCHEC completion : ${echec.javaClass.simpleName} : ${echec.message}"
                     null
                 }
             println("[REPRO] completion → $result (${completions?.right?.items?.size ?: -1} items)")
@@ -132,7 +132,7 @@ public class ReproductionFrappeAppareilTest {
             )
             Thread.sleep(500)
             val frappe2 = frappe.replace("greeter.s", "greeter.saluer(); int x = 1;")
-            connexion.remote.textDocumentService.didChange(
+            connexion.distant.textDocumentService.didChange(
                 DidChangeTextDocumentParams(
                     VersionedTextDocumentIdentifier(uri, 3),
                     listOf(TextDocumentContentChangeEvent(frappe2)),
@@ -140,11 +140,11 @@ public class ReproductionFrappeAppareilTest {
             )
             result = "OK"
             runCatching {
-                connexion.remote.textDocumentService
+                connexion.distant.textDocumentService
                     .completion(CompletionParams(TextDocumentIdentifier(uri), Position(13, 17)))
                     .get(60, TimeUnit.SECONDS)
-            }.getOrElse { failure ->
-                result = "ÉCHEC completion post-sync : ${failure.javaClass.simpleName} : ${failure.message}"
+            }.getOrElse { echec ->
+                result = "ÉCHEC completion post-sync : ${echec.javaClass.simpleName} : ${echec.message}"
             }
             println("[REPRO] completion post-sync → $result")
 
@@ -159,7 +159,7 @@ public class ReproductionFrappeAppareilTest {
 
             // Le fil défaillant produit des Internal error — on ÉCHOUE
             // explicitement pour faire sortir le stderr du serveur.
-            check(highlights != null) { "documentHighlight a échoué (Internal error ?) — voir stderr" }
+            check(surbrillances != null) { "documentHighlight a échoué (Internal error ?) — voir stderr" }
             check(indices != null) { "inlayHint a échoué (Internal error ?) — voir stderr" }
             check(completions != null) { "completion a échoué (Internal error ?) — voir stderr" }
         } finally {

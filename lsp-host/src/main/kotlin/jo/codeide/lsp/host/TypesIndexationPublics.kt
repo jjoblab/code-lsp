@@ -11,13 +11,13 @@ public enum class PhaseDetailleeIndexation {
     INITIAL,
 
     /** Indexation des bibliothèques et SDK (jars du classpath). */
-    LIBRARIES,
+    BIBLIOTHEQUES,
 
     /** Ré-analyse des fichiers sources du projet (`.java` etc.). */
     SOURCES,
 
     /** Phase inconnue ou non applicable (phase PRET/PARTIEL/ERREUR). */
-    NONE,
+    AUCUNE,
 }
 
 /**
@@ -26,10 +26,10 @@ public enum class PhaseDetailleeIndexation {
  */
 public enum class EtatEntreeTravailIndexation {
     /** En attente de traitement (pas encore commencée). */
-    EN_WAIT,
+    EN_ATTENTE,
 
     /** En cours de traitement (entrée active). */
-    ACTIVE,
+    ACTIF,
 
     /** Terminée avec succès (entrée indexée ou reprise valide). */
     TERMINE,
@@ -49,8 +49,8 @@ public enum class EtatEntreeTravailIndexation {
  * @property etat état courant de l'entrée.
  */
 public data class EntreeTravailIndexation(
-    public val name: String,
-    public val state: EtatEntreeTravailIndexation,
+    public val nom: String,
+    public val etat: EtatEntreeTravailIndexation,
 )
 
 /**
@@ -64,9 +64,9 @@ public data class EntreeTravailIndexation(
  */
 public data class BreakdownIndexeurIndexation(
     public val identifiant: String,
-    public val label: String,
+    public val libelle: String,
     public val millisecondesCumulees: Long,
-    public val nombreEntries: Int,
+    public val nombreEntrees: Int,
 )
 
 /**
@@ -77,7 +77,7 @@ public data class BreakdownIndexeurIndexation(
  * @property sourcesMs durée de la phase sources (ms).
  */
 public data class DureesPhasesIndexation(
-    public val librariesMs: Long,
+    public val bibliothequesMs: Long,
     public val sourcesMs: Long,
 )
 
@@ -95,12 +95,12 @@ public data class DureesPhasesIndexation(
  * @property horodatageMs horodatage du passage (epoch UTC, ms).
  */
 public data class BilanDernierPassageIndexation(
-    public val durationMs: Long,
+    public val dureeMs: Long,
     public val artefactsTotal: Int,
     public val artefactsRepris: Int,
     public val artefactsReconstruits: Int,
-    public val filesParcourus: Int,
-    public val filesReanalyses: Int,
+    public val fichiersParcourus: Int,
+    public val fichiersReanalyses: Int,
     public val indexeurPlusCouteux: String?,
     public val horodatageMs: Long,
 )

@@ -1,7 +1,7 @@
 package jo.codeide.lsp.host.harnais
 
 import jo.codeide.lsp.host.SessionLsp
-import jo.codeide.lsp.java.protocol.JavaLanguageServer
+import jo.codeide.lsp.java.protocole.ServeurLangageJava
 import jo.codeide.tooling.protocol.ClasspathResult
 import kotlinx.serialization.json.Json
 import org.eclipse.lsp4j.InitializeParams
@@ -48,7 +48,7 @@ public object ServeurStdioJava {
      * (miroir des DTO personnalisés de [NavServeurKotlinHarnais]).
      */
     public data class CheminClasspathHarnais(
-        public val path: String,
+        public val chemin: String,
     )
 
     /**
@@ -59,34 +59,34 @@ public object ServeurStdioJava {
      * la notification custom vit ICI.
      */
     private class ServeurHarnaisJava(
-        private val real: JavaLanguageServer,
+        private val reel: ServeurLangageJava,
         private val nourrir: (String) -> Unit,
     ) : LanguageServer {
-        override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> = real.initialize(params)
+        override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> = reel.initialize(params)
 
         override fun initialized(params: InitializedParams) {
-            real.initialized(params)
+            reel.initialized(params)
         }
 
-        override fun shutdown(): CompletableFuture<Any> = real.shutdown()
+        override fun shutdown(): CompletableFuture<Any> = reel.shutdown()
 
         override fun exit() {
-            real.exit()
+            reel.exit()
         }
 
-        override fun getTextDocumentService(): TextDocumentService = real.textDocumentService
+        override fun getTextDocumentService(): TextDocumentService = reel.textDocumentService
 
-        override fun getWorkspaceService(): WorkspaceService = real.workspaceService
+        override fun getWorkspaceService(): WorkspaceService = reel.workspaceService
 
         /** Le connect est propre à l'implémentation — délègue au réel. */
         public fun connect(client: LanguageClient) {
-            real.connect(client)
+            reel.connect(client)
         }
 
         @JsonNotification("harnais/appliquerClasspath")
         fun appliquerClasspathHarnais(params: CheminClasspathHarnais?) {
             if (params == null) return
-            nourrir(params.path)
+            nourrir(params.chemin)
         }
     }
 
@@ -105,7 +105,7 @@ public object ServeurStdioJava {
         // ── Chaîne de production : SessionLsp (routeur D6 posé) ────────
         val session =
             SessionLsp(
-                rootProject = root,
+                racineProjet = root,
                 stockageIndex = directoryIndex ?: File(root, "index"),
                 jdkHome = File(System.getProperty("java.home").orEmpty()).toPath(),
                 androidJar = androidJar,
@@ -114,18 +114,18 @@ public object ServeurStdioJava {
         // Le type statique est LanguageServer (façade publique) — la
         // fabrique de production retourne TOUJOURS le serveur du moteur
         // neuf (régime vivant, bascule §3.2.2).
-        val real = session.server() as JavaLanguageServer
-        val server =
-            ServeurHarnaisJava(real) { path ->
-                val raw = json.decodeFromString(ClasspathResult.serializer(), File(path).readText())
+        val reel = session.serveur() as ServeurLangageJava
+        val serveur =
+            ServeurHarnaisJava(reel) { chemin ->
+                val brut = json.decodeFromString(ClasspathResult.serializer(), File(chemin).readText())
                 // Voie de production : modèle + index + moteurs par
                 // module + PERSISTANCE — puis le ContextListener du
                 // serveur republie les documents ouverts (live-republish).
-                session.appliquerClasspath(raw)
+                session.appliquerClasspath(brut)
             }
 
-        val lanceur = LSPLauncher.createServerLauncher(server, System.`in`, System.out)
-        server.connect(lanceur.remoteProxy)
+        val lanceur = LSPLauncher.createServerLauncher(serveur, System.`in`, System.out)
+        serveur.connect(lanceur.remoteProxy)
         lanceur.startListening().get()
 
         // stdin fermé (le client a fini) : arrêt exhaustif, sortie propre.

@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -43,14 +43,14 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionViewsE2ETest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     private val corpus: File? =
         System.getenv("REPRO_VIEWS_DIR")?.let(::File)?.takeIf { it.isDirectory }
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -58,7 +58,7 @@ class ReproductionViewsE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            received.add(diagnostics)
+            recus.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -161,43 +161,43 @@ class MainActivity : AppCompatActivity() {
 
     /** Ouvre la chaîne complète (Java + Kotlin + serveur espion). */
     private fun ouvrirChaine(
-        name: String,
+        nom: String,
         sources: File,
         jars: List<File>,
     ): Quadruple<SessionLsp, SessionLspKotlin, ServerLanguageKotlin, EspionClient> {
-        val root = directoryTemp.resolve(name)
+        val root = dossierTemp.resolve(nom)
         val result = resultatViews(root, sources, jars)
-        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        val sessionJava = SessionLsp(racineProjet = root, stockageIndex = File(root, "index"))
         sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) { sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET } }
         }
-        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        val facade = SessionLspKotlin(racineProjet = root, sessionJava = sessionJava)
         facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val server = facade.server() as ServerLanguageKotlin
+        val serveur = facade.serveur() as ServerLanguageKotlin
         val espion = EspionClient()
-        server.connect(espion)
-        server.initialize(InitializeParams()).join()
-        server.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(server)
-        return Quadruple(sessionJava, facade, server, espion)
+        serveur.connect(espion)
+        serveur.initialize(InitializeParams()).join()
+        serveur.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(serveur)
+        return Quadruple(sessionJava, facade, serveur, espion)
     }
 
     /** Quatre valeurs groupées (chaîne + espion). */
     private class Quadruple<A, B, C, D>(
-        public val first: A,
+        public val premier: A,
         public val second: B,
-        public val third: C,
+        public val troisieme: C,
         public val quatrieme: D,
     ) {
-        public operator fun component1(): A = first
+        public operator fun component1(): A = premier
 
         public operator fun component2(): B = second
 
-        public operator fun component3(): C = third
+        public operator fun component3(): C = troisieme
 
         public operator fun component4(): D = quatrieme
     }
@@ -218,26 +218,26 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val root = directoryTemp.resolve("projet-views")
+        val root = dossierTemp.resolve("projet-views")
         val sources = ecrireTemplate(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
         val chain = ouvrirChaine("projet-views", sources, jarsDuCorpus(corpus))
-        val sessionJava = chain.first
+        val sessionJava = chain.premier
         val facade = chain.second
-        val server = chain.third
+        val serveur = chain.troisieme
         val espion = chain.quatrieme
 
         val file = File(sources, "com/example/myapplication/MainActivity.kt")
         val source = file.readText()
         val uri = file.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
         TimeUnit.MILLISECONDS.sleep(2500)
         val derniers =
-            espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS VIEWS (${derniers.size}) ===")
         derniers.forEach { System.out.println("  ${it.code} ${it.message} @${it.range.start}") }
 
@@ -248,13 +248,13 @@ class MainActivity : AppCompatActivity() {
         )
 
         // ── Sondages des capacités (miroir Android Studio) ───────────
-        fun position(pattern: String): org.eclipse.lsp4j.Position {
-            val index = source.indexOf(pattern)
-            check(index >= 0) { "motif introuvable : $pattern" }
-            val lines = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
+        fun position(motif: String): org.eclipse.lsp4j.Position {
+            val index = source.indexOf(motif)
+            check(index >= 0) { "motif introuvable : $motif" }
+            val lignes = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
         }
-        val tds = server.textDocumentService
+        val tds = serveur.textDocumentService
 
         // SURVOL du supertype AppCompatActivity (classpath, import exact).
         val survolAppCompat =
@@ -341,14 +341,14 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val root = directoryTemp.resolve("projet-views-neg")
+        val root = dossierTemp.resolve("projet-views-neg")
         val sources = ecrireTemplate(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
         val chain = ouvrirChaine("projet-views-neg", sources, jarsDuCorpus(corpus))
-        val sessionJava = chain.first
+        val sessionJava = chain.premier
         val facade = chain.second
-        val server = chain.third
+        val serveur = chain.troisieme
         val espion = chain.quatrieme
 
         val file = File(sources, "com/example/myapplication/MainActivity.kt")
@@ -368,13 +368,13 @@ class MainActivity : AppCompatActivity() {
             """.trimIndent()
         file.writeText(source)
         val uri = file.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
         TimeUnit.MILLISECONDS.sleep(2500)
         val nonResolus =
-            (espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList())
+            (espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList())
                 .filter { it.message.contains("non résolue") }
         System.out.println("=== VRAI NÉGATIF VIEWS (${nonResolus.size}) : ${nonResolus.map { it.message }} ===")
         assertEquals(
@@ -403,7 +403,7 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val root = directoryTemp.resolve("projet-views-binding")
+        val root = dossierTemp.resolve("projet-views-binding")
         val sources = ecrireTemplate(root)
         // La forme ViewBinding du même écran.
         val source =
@@ -430,18 +430,18 @@ class MainActivity : AppCompatActivity() {
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
         val chain = ouvrirChaine("projet-views-binding", sources, jarsDuCorpus(corpus))
-        val sessionJava = chain.first
+        val sessionJava = chain.premier
         val facade = chain.second
-        val server = chain.third
+        val serveur = chain.troisieme
         val espion = chain.quatrieme
 
         val uri = file.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
         TimeUnit.MILLISECONDS.sleep(2500)
-        val derniers = espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+        val derniers = espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS VIEWBINDING (${derniers.size}) ===")
         derniers.forEach { System.out.println("  ${it.code} ${it.message} @${it.range.start}") }
 
@@ -454,13 +454,13 @@ class MainActivity : AppCompatActivity() {
         )
 
         // ── Sondages des capacités (miroir Android Studio, ADR 0219) ──
-        fun position(pattern: String): org.eclipse.lsp4j.Position {
-            val index = source.indexOf(pattern)
-            check(index >= 0) { "motif introuvable : $pattern" }
-            val lines = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
+        fun position(motif: String): org.eclipse.lsp4j.Position {
+            val index = source.indexOf(motif)
+            check(index >= 0) { "motif introuvable : $motif" }
+            val lignes = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
         }
-        val tds = server.textDocumentService
+        val tds = serveur.textDocumentService
 
         // SURVOL de la PROPRIÉTÉ SYNTHÉTIQUE Java (ADR 0219) —
         // layoutInflater nu : le getter getLayoutInflater()

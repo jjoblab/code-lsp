@@ -1,13 +1,13 @@
 package jo.codeide.lsp.host
 
-import jo.lspxml.api.ChannelsCouleurXml
+import jo.lspxml.api.CanauxCouleurXml
 import jo.lspxml.api.DiagnosticXml
-import jo.lspxml.api.KindCompletionXml
-import jo.lspxml.api.KindSymbolXml
-import jo.lspxml.api.ProposalCompletionXml
-import jo.lspxml.api.XmlLanguageSession
-import jo.lspxml.api.SeverityXml
-import jo.lspxml.api.SymbolDocumentXml
+import jo.lspxml.api.GenreCompletionXml
+import jo.lspxml.api.GenreSymboleXml
+import jo.lspxml.api.PropositionCompletionXml
+import jo.lspxml.api.SessionLangageXml
+import jo.lspxml.api.SeveriteXml
+import jo.lspxml.api.SymboleDocumentXml
 import org.eclipse.lsp4j.CodeAction
 import org.eclipse.lsp4j.CodeActionKind
 import org.eclipse.lsp4j.CodeActionParams
@@ -104,7 +104,7 @@ code-lsp).
  */
 @Suppress("TooManyFunctions")
 internal class XmlLanguageServer(
-    private val session: XmlLanguageSession,
+    private val session: SessionLangageXml,
     private val versionServeur: String,
     private val aLArret: () -> Unit = {},
 ) : LanguageServer {
@@ -129,8 +129,8 @@ internal class XmlLanguageServer(
     // ── LanguageServer ──────────────────────────────────────────────────
 
     override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> {
-        val directories = params.workspaceFolders?.size ?: 0
-        LOGGER.info { "initialize: workspaceFolders=$directories (XE1, mono-espace)" }
+        val dossiers = params.workspaceFolders?.size ?: 0
+        LOGGER.info { "initialize: workspaceFolders=$dossiers (XE1, mono-espace)" }
         // v0.134.4 — XP9 CORRIGÉ : les fournisseurs (hover, définition,
         // quick-fixes, outline) sont déclarés INCONDITIONNELLEMENT.
         // La négociation par capacités clientes (v0.134.1) sous-déclarait :
@@ -195,7 +195,7 @@ internal class XmlLanguageServer(
         // Le client cel-lsp supporte MarkupContent → on l'utilise.
         val result = InitializeResult(capabilities)
         val info = ServerInfo()
-        info.name = NAME_SERVER
+        info.name = NOM_SERVEUR
         info.version = versionServeur
         result.serverInfo = info
         return CompletableFuture.completedFuture(result)
@@ -237,7 +237,7 @@ internal class XmlLanguageServer(
      * (construit UNE fois par version du document) au lieu d'être
      * reconstruit à CHAQUE traduction (scan O(n) par diagnostic).
      */
-    private fun publish(uri: String) {
+    private fun publier(uri: String) {
         val clientCourant = client ?: return
         val document = documents[uri]
         val diagnostics =
@@ -259,7 +259,7 @@ internal class XmlLanguageServer(
      * silence » X4) se re-diagnostiquent dès que l'index est nourri.
      */
     internal fun republierDocumentsOuverts() {
-        documents.keys.forEach { publish(it) }
+        documents.keys.forEach { publier(it) }
     }
 
     /** Traduit les diagnostics neutres en diagnostics LSP. */
@@ -268,11 +268,11 @@ internal class XmlLanguageServer(
         convertisseur: ConvertisseurPositions,
     ): List<Diagnostic> =
         diagnostics.map { diagnostic ->
-            val start = convertisseur.positionOf(diagnostic.start)
-            val end = convertisseur.positionOf(diagnostic.end)
+            val start = convertisseur.positionDe(diagnostic.start)
+            val end = convertisseur.positionDe(diagnostic.end)
             val range =
                 if (end == start && diagnostic.end < convertisseur.length) {
-                    Range(start, convertisseur.positionOf(diagnostic.end + 1))
+                    Range(start, convertisseur.positionDe(diagnostic.end + 1))
                 } else {
                     Range(start, end)
                 }
@@ -280,7 +280,7 @@ internal class XmlLanguageServer(
                 range,
                 diagnostic.message,
                 severiteLspDe(diagnostic.severity),
-                NAME_SERVER,
+                NOM_SERVEUR,
                 diagnostic.code,
             )
         }
@@ -288,16 +288,16 @@ internal class XmlLanguageServer(
     /** Position LSP (ligne, colonne UTF-16) d'un décalage du texte.
      *  v0.134.4 — XP15 : le convertisseur vient du [DocumentLsp] (partagé
      *  pour tout le document, jamais reconstruit par appel). */
-    private fun positionOf(
+    private fun positionDe(
         offset: Int,
         convertisseur: ConvertisseurPositions,
-    ): Position = convertisseur.positionOf(offset)
+    ): Position = convertisseur.positionDe(offset)
 
     /** Gravité LSP d'une gravité neutre. */
-    private fun severiteLspDe(severity: SeverityXml): DiagnosticSeverity =
+    private fun severiteLspDe(severity: SeveriteXml): DiagnosticSeverity =
         when (severity) {
-            SeverityXml.ERROR -> DiagnosticSeverity.Error
-            SeverityXml.WARNING -> DiagnosticSeverity.Warning
+            SeveriteXml.ERREUR -> DiagnosticSeverity.Error
+            SeveriteXml.WARNING -> DiagnosticSeverity.Warning
         }
 
     // ── Services ────────────────────────────────────────────────────────
@@ -327,8 +327,8 @@ internal class XmlLanguageServer(
             val document = params.textDocument
             val uri = document.uri
             documents[uri] = DocumentLsp(document.text, document.version)
-            session.openDocument(uri, document.text)
-            publish(uri)
+            session.ouvrirDocument(uri, document.text)
+            publier(uri)
         }
 
         override fun didChange(params: DidChangeTextDocumentParams) {
@@ -339,27 +339,27 @@ internal class XmlLanguageServer(
             // la dernière gagne, comme la validation atomique de lsp:java.
             if (version != null && current?.version != null && version < current.version!!) return
             var text = current?.text ?: ""
-            for (change in params.contentChanges) {
-                val range = change.range
+            for (changement in params.contentChanges) {
+                val range = changement.range
                 text =
                     if (range == null) {
                         // Synchronisation complète (capacité déclarée).
-                        change.text
+                        changement.text
                     } else {
                         // Changement par plage (client non conforme) :
                         // appliqué au texte courant, jamais d'exception.
-                        appliquerPlage(text, range, change.text)
+                        appliquerPlage(text, range, changement.text)
                     }
             }
             documents[uri] = DocumentLsp(text, version)
             session.modifierDocument(uri, text)
-            publish(uri)
+            publier(uri)
         }
 
         override fun didClose(params: DidCloseTextDocumentParams) {
             val uri = params.textDocument.uri
             documents.remove(uri)
-            session.closeDocument(uri)
+            session.fermerDocument(uri)
             // Vidange LSP : les squiggles partent avec le document.
             try {
                 client?.publishDiagnostics(PublishDiagnosticsParams(uri, emptyList()))
@@ -371,7 +371,7 @@ internal class XmlLanguageServer(
         override fun didSave(params: DidSaveTextDocumentParams) {
             // XP3+XP7 : didSave republice les diagnostics — utile après
             // un push de classpath (rescan des ressources).
-            publish(params.textDocument.uri)
+            publier(params.textDocument.uri)
         }
 
         /** Complétion au curseur (XE2) — traductions seules, moteur neutre. */
@@ -380,7 +380,7 @@ internal class XmlLanguageServer(
         ): CompletableFuture<Either<List<CompletionItem>, CompletionList>> {
             val uri = params.textDocument.uri
             val document = documents[uri]
-            val offset = document?.convertisseur?.offsetOf(params.position) ?: 0
+            val offset = document?.convertisseur?.decalageDe(params.position) ?: 0
             val proposals =
                 try {
                     if (document != null) session.completion(uri, offset) else emptyList()
@@ -388,7 +388,7 @@ internal class XmlLanguageServer(
                     LOGGER.log(Level.WARNING, "complétion XML échouée ($uri)", t)
                     emptyList()
                 }
-            val items = proposals.map { proposal -> itemLspDe(proposal) }
+            val items = proposals.map { proposition -> itemLspDe(proposition) }
             // v0.134.1 — XP16 : isIncomplete=true si le plafond est atteint.
             // Le moteur limite à PLAFOND_PROPOSITIONS (60) — si on a exactement
             // ce nombre, il y a potentiellement PLUS de propositions disponibles
@@ -417,7 +417,7 @@ internal class XmlLanguageServer(
                 val code = diagnostic.code?.left ?: continue
                 if (!code.startsWith(PREFIXE_CODE)) continue
                 val convertisseur = document?.convertisseur ?: continue
-                val offset = convertisseur.offsetOf(diagnostic.range.start)
+                val offset = convertisseur.decalageDe(diagnostic.range.start)
                 val quickfixes =
                     try {
                         session.quickfixes(uri, offset)
@@ -425,18 +425,18 @@ internal class XmlLanguageServer(
                         LOGGER.log(Level.WARNING, "quick-fixes XML échoués ($uri)", t)
                         emptyList()
                     }
-                quickfixes.forEach { quickfix ->
+                quickfixes.forEach { correctif ->
                     val edits =
-                        quickfix.edits.map { edit ->
+                        correctif.edits.map { edit ->
                             TextEdit(
                                 Range(
-                                    positionOf(edit.start, convertisseur),
-                                    positionOf(edit.end, convertisseur),
+                                    positionDe(edit.start, convertisseur),
+                                    positionDe(edit.end, convertisseur),
                                 ),
                                 edit.text,
                             )
                         }
-                    val action = CodeAction(quickfix.title)
+                    val action = CodeAction(correctif.title)
                     action.kind = CodeActionKind.QuickFix
                     action.diagnostics = listOf(diagnostic)
                     action.edit = WorkspaceEdit(linkedMapOf(uri to edits))
@@ -452,7 +452,7 @@ internal class XmlLanguageServer(
         override fun hover(params: HoverParams): CompletableFuture<Hover?> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(null)
-            val offset = document.convertisseur.offsetOf(params.position)
+            val offset = document.convertisseur.decalageDe(params.position)
             val contenu =
                 try {
                     session.hover(uri, offset)
@@ -476,7 +476,7 @@ internal class XmlLanguageServer(
         ): CompletableFuture<Either<List<Location>, List<org.eclipse.lsp4j.LocationLink>>> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyLeft())
-            val offset = document.convertisseur.offsetOf(params.position)
+            val offset = document.convertisseur.decalageDe(params.position)
             val locations =
                 try {
                     session.definitions(uri, offset)
@@ -512,7 +512,7 @@ internal class XmlLanguageServer(
             val document = documents[uri] ?: return CompletableFuture.completedFuture(null)
             val rangeRenamable =
                 try {
-                    session.rangeRenamable(uri, document.convertisseur.offsetOf(params.position))
+                    session.rangeRenamable(uri, document.convertisseur.decalageDe(params.position))
                 } catch (t: Throwable) {
                     LOGGER.log(Level.WARNING, "prepareRename XML échoué ($uri)", t)
                     null
@@ -520,8 +520,8 @@ internal class XmlLanguageServer(
             val result =
                 PrepareRenameResult(
                     Range(
-                        document.convertisseur.positionOf(rangeRenamable.range.start),
-                        document.convertisseur.positionOf(rangeRenamable.range.end),
+                        document.convertisseur.positionDe(rangeRenamable.range.start),
+                        document.convertisseur.positionDe(rangeRenamable.range.end),
                     ),
                     rangeRenamable.placeholder,
                 )
@@ -549,7 +549,7 @@ internal class XmlLanguageServer(
                     ?: return futureEnEchec(sansCible(uri, params.position))
             val locations =
                 try {
-                    session.rename(uri, document.convertisseur.offsetOf(params.position))
+                    session.rename(uri, document.convertisseur.decalageDe(params.position))
                 } catch (t: Throwable) {
                     LOGGER.log(Level.WARNING, "rename XML échoué ($uri)", t)
                     throw org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
@@ -563,7 +563,7 @@ internal class XmlLanguageServer(
             if (locations.isEmpty()) {
                 return futureEnEchec(sansCible(uri, params.position))
             }
-            return CompletableFuture.completedFuture(editsRename(locations, params.newName))
+            return CompletableFuture.completedFuture(editionsRenommage(locations, params.newName))
         }
 
         /**
@@ -576,7 +576,7 @@ internal class XmlLanguageServer(
         override fun references(params: ReferenceParams): CompletableFuture<List<Location>> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
-            val offset = document.convertisseur.offsetOf(params.position)
+            val offset = document.convertisseur.decalageDe(params.position)
             val locations =
                 try {
                     session.references(uri, offset, params.context.isIncludeDeclaration)
@@ -599,7 +599,7 @@ internal class XmlLanguageServer(
         override fun documentHighlight(params: DocumentHighlightParams): CompletableFuture<List<DocumentHighlight>> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
-            val offset = document.convertisseur.offsetOf(params.position)
+            val offset = document.convertisseur.decalageDe(params.position)
             val highlights =
                 try {
                     session.highlightsDocument(uri, offset)
@@ -611,10 +611,10 @@ internal class XmlLanguageServer(
                 highlights.map { highlighting ->
                     DocumentHighlight(
                         Range(
-                            document.convertisseur.positionOf(highlighting.start),
-                            document.convertisseur.positionOf(highlighting.end),
+                            document.convertisseur.positionDe(highlighting.start),
+                            document.convertisseur.positionDe(highlighting.end),
                         ),
-                        if (highlighting.kind == jo.lspxml.api.KindHighlightingXml.WRITE) {
+                        if (highlighting.kind == jo.lspxml.api.GenreSurlignageXml.WRITE) {
                             DocumentHighlightKind.Write
                         } else {
                             DocumentHighlightKind.Read
@@ -635,8 +635,8 @@ internal class XmlLanguageServer(
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
             val taille = styleDesOptions(params.options)
-            val start = document.convertisseur.offsetOf(params.range.start)
-            val end = document.convertisseur.offsetOf(params.range.end)
+            val start = document.convertisseur.decalageDe(params.range.start)
+            val end = document.convertisseur.decalageDe(params.range.end)
             val edits =
                 try {
                     session.formatter(uri, start, end, taille)
@@ -648,8 +648,8 @@ internal class XmlLanguageServer(
                 edits.map { edit ->
                     TextEdit(
                         Range(
-                            document.convertisseur.positionOf(edit.start),
-                            document.convertisseur.positionOf(edit.end),
+                            document.convertisseur.positionDe(edit.start),
+                            document.convertisseur.positionDe(edit.end),
                         ),
                         edit.text,
                     )
@@ -667,7 +667,7 @@ internal class XmlLanguageServer(
         override fun linkedEditingRange(params: LinkedEditingRangeParams): CompletableFuture<LinkedEditingRanges> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(null)
-            val offset = document.convertisseur.offsetOf(params.position)
+            val offset = document.convertisseur.decalageDe(params.position)
             val ranges =
                 try {
                     session.rangesLiees(uri, offset)
@@ -679,12 +679,12 @@ internal class XmlLanguageServer(
                 LinkedEditingRanges(
                     listOf(
                         Range(
-                            document.convertisseur.positionOf(ranges.opening.start),
-                            document.convertisseur.positionOf(ranges.opening.end),
+                            document.convertisseur.positionDe(ranges.opening.start),
+                            document.convertisseur.positionDe(ranges.opening.end),
                         ),
                         Range(
-                            document.convertisseur.positionOf(ranges.closing.start),
-                            document.convertisseur.positionOf(ranges.closing.end),
+                            document.convertisseur.positionDe(ranges.closing.start),
+                            document.convertisseur.positionDe(ranges.closing.end),
                         ),
                     ),
                 )
@@ -700,12 +700,12 @@ internal class XmlLanguageServer(
         override fun selectionRange(params: SelectionRangeParams): CompletableFuture<List<SelectionRange>> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
-            val chains =
+            val chaines =
                 try {
                     session.selections(
                         uri,
                         params.positions.map { position ->
-                            document.convertisseur.offsetOf(position)
+                            document.convertisseur.decalageDe(position)
                         },
                     )
                 } catch (t: Throwable) {
@@ -713,12 +713,12 @@ internal class XmlLanguageServer(
                     emptyList()
                 }
             return CompletableFuture.completedFuture(
-                chains.map { chain ->
+                chaines.map { chain ->
                     val ranges =
                         chain.ranges.map { range ->
                             Range(
-                                document.convertisseur.positionOf(range.start),
-                                document.convertisseur.positionOf(range.end),
+                                document.convertisseur.positionDe(range.start),
+                                document.convertisseur.positionDe(range.end),
                             )
                         }
                     var result = SelectionRange(ranges.last(), null as SelectionRange?)
@@ -750,8 +750,8 @@ internal class XmlLanguageServer(
                 couleurs.map { couleur ->
                     ColorInformation(
                         Range(
-                            document.convertisseur.positionOf(couleur.start),
-                            document.convertisseur.positionOf(couleur.end),
+                            document.convertisseur.positionDe(couleur.start),
+                            document.convertisseur.positionDe(couleur.end),
                         ),
                         Color(couleur.rouge, couleur.vert, couleur.bleu, couleur.alpha),
                     )
@@ -767,15 +767,15 @@ internal class XmlLanguageServer(
         override fun colorPresentation(params: ColorPresentationParams): CompletableFuture<List<ColorPresentation>> {
             val uri = params.textDocument.uri
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
-            val start = document.convertisseur.offsetOf(params.range.start)
-            val end = document.convertisseur.offsetOf(params.range.end)
+            val start = document.convertisseur.decalageDe(params.range.start)
+            val end = document.convertisseur.decalageDe(params.range.end)
             val presentations =
                 try {
                     session.presentationCouleur(
                         uri,
                         start,
                         end,
-                        ChannelsCouleurXml(
+                        CanauxCouleurXml(
                             rouge = params.color.red,
                             vert = params.color.green,
                             bleu = params.color.blue,
@@ -788,14 +788,14 @@ internal class XmlLanguageServer(
                 }
             val result =
                 presentations.map { presentation ->
-                    val rendered = ColorPresentation(presentation.label)
+                    val rendered = ColorPresentation(presentation.libelle)
                     rendered.textEdit =
                         TextEdit(
                             Range(
-                                document.convertisseur.positionOf(presentation.start),
-                                document.convertisseur.positionOf(presentation.end),
+                                document.convertisseur.positionDe(presentation.start),
+                                document.convertisseur.positionDe(presentation.end),
                             ),
-                            presentation.label,
+                            presentation.libelle,
                         )
                     rendered
                 }
@@ -823,8 +823,8 @@ internal class XmlLanguageServer(
                 edits.map { edit ->
                     TextEdit(
                         Range(
-                            document.convertisseur.positionOf(edit.start),
-                            document.convertisseur.positionOf(edit.end),
+                            document.convertisseur.positionDe(edit.start),
+                            document.convertisseur.positionDe(edit.end),
                         ),
                         edit.text,
                     )
@@ -845,10 +845,10 @@ internal class XmlLanguageServer(
         private fun styleDesOptions(
             options: org.eclipse.lsp4j.FormattingOptions?,
         ): Int {
-            @Suppress("DEPRECATION") val properties = options?.properties
-            return jo.lspxml.format.StyleFormattingXml.sinceOptions(
-                properties?.get("style"),
-                properties?.get("indentSize")?.toIntOrNull(),
+            @Suppress("DEPRECATION") val proprietes = options?.properties
+            return jo.lspxml.format.StyleFormattageXml.sinceOptions(
+                proprietes?.get("style"),
+                proprietes?.get("indentSize")?.toIntOrNull(),
                 options?.takeIf { it.tabSize > 0 }?.tabSize,
             )
         }
@@ -879,8 +879,8 @@ internal class XmlLanguageServer(
             )
 
         /** Future en échec, compatible API 26 (miroir Kotlin). */
-        private fun <T> futureEnEchec(error: Throwable): CompletableFuture<T> =
-            CompletableFuture<T>().apply { completeExceptionally(error) }
+        private fun <T> futureEnEchec(erreur: Throwable): CompletableFuture<T> =
+            CompletableFuture<T>().apply { completeExceptionally(erreur) }
 
         /**
          * Emplacements neutres → WorkspaceEdit legacy `changes` : le
@@ -894,13 +894,13 @@ internal class XmlLanguageServer(
          * = occurrence OMISE, jamais une édition fausse).
          */
         @Suppress("SwallowedException")
-        private fun editsRename(
-            locations: List<jo.lspxml.api.LocationXml>,
-            newName: String,
+        private fun editionsRenommage(
+            locations: List<jo.lspxml.api.EmplacementXml>,
+            nouveauNom: String,
         ): WorkspaceEdit {
             val changes = LinkedHashMap<String, List<TextEdit>>()
             for (location in locations) {
-                val textFile =
+                val texteFichier =
                     documents[location.uri]?.text
                         ?: try {
                             java.io.File(java.net.URI(location.uri)).readText()
@@ -908,14 +908,14 @@ internal class XmlLanguageServer(
                             null
                         }
                         ?: continue // illisible : occurrence OMISE
-                val convertisseur = ConvertisseurPositions.pour(textFile)
+                val convertisseur = ConvertisseurPositions.pour(texteFichier)
                 val edit =
                     TextEdit(
                         Range(
-                            convertisseur.positionOf(location.start),
-                            convertisseur.positionOf(location.end),
+                            convertisseur.positionDe(location.start),
+                            convertisseur.positionDe(location.end),
                         ),
-                        newName,
+                        nouveauNom,
                     )
                 changes[location.uri] = (changes[location.uri] ?: emptyList()) + edit
             }
@@ -935,14 +935,14 @@ internal class XmlLanguageServer(
             val document = documents[uri] ?: return CompletableFuture.completedFuture(emptyList())
             val symbols =
                 try {
-                    session.symbolsDocument(uri)
+                    session.symbolesDocument(uri)
                 } catch (t: Throwable) {
                     LOGGER.log(Level.WARNING, "documentSymbol XML échoué ($uri)", t)
                     emptyList()
                 }
             val result =
-                symbols.map { symbol ->
-                    Either.forRight<SymbolInformation, DocumentSymbol>(symboleLspDe(symbol, document.convertisseur))
+                symbols.map { symbole ->
+                    Either.forRight<SymbolInformation, DocumentSymbol>(symboleLspDe(symbole, document.convertisseur))
                 }
             return CompletableFuture.completedFuture(result)
         }
@@ -973,8 +973,8 @@ internal class XmlLanguageServer(
                 }
             val result =
                 ranges.mapNotNull { range ->
-                    val start = document.convertisseur.positionOf(range.start)
-                    val end = document.convertisseur.positionOf(range.end)
+                    val start = document.convertisseur.positionDe(range.start)
+                    val end = document.convertisseur.positionDe(range.end)
                     if (end.line <= start.line) {
                         return@mapNotNull null
                     }
@@ -992,54 +992,54 @@ internal class XmlLanguageServer(
          * l'exception est le signal, pas une perte.
          */
         @Suppress("SwallowedException")
-        private fun locationLspDe(location: jo.lspxml.api.LocationXml): Location? {
+        private fun locationLspDe(location: jo.lspxml.api.EmplacementXml): Location? {
             // Le tampon OUVERT du serveur domine (version vive — un
             // document ouvert sans fichier réel reste servable), le
             // disque sert les fichiers fermés ; illisible = emplacement
             // OMIS (jamais une position fausse — miroir D3).
-            val textTarget =
+            val texteCible =
                 documents[location.uri]?.text
                     ?: try {
                         java.io.File(java.net.URI(location.uri)).readText()
                     } catch (t: Throwable) {
                         null
                     }
-            val text = textTarget ?: return null
+            val text = texteCible ?: return null
             // v0.134.4 — XP15 : convertisseur local au texte cible (une
             // lecture = une construction, le fichier cible n'a pas de
             // DocumentLsp côté hôte).
             val convertisseur = ConvertisseurPositions.pour(text)
             return Location(
                 location.uri,
-                Range(convertisseur.positionOf(location.start), convertisseur.positionOf(location.end)),
+                Range(convertisseur.positionDe(location.start), convertisseur.positionDe(location.end)),
             )
         }
 
         /** Proposition neutre → CompletionItem LSP (kind, détail, tri). */
-        private fun itemLspDe(proposal: ProposalCompletionXml): CompletionItem {
-            val item = CompletionItem(proposal.label)
-            item.kind = genreLspDe(proposal.kind)
-            proposal.detail?.let { item.detail = it }
-            item.sortText = proposal.textTri
+        private fun itemLspDe(proposition: PropositionCompletionXml): CompletionItem {
+            val item = CompletionItem(proposition.libelle)
+            item.kind = genreLspDe(proposition.kind)
+            proposition.detail?.let { item.detail = it }
+            item.sortText = proposition.texteTri
             return item
         }
 
         /** Genre neutre → CompletionItemKind. */
-        private fun genreLspDe(kind: KindCompletionXml): CompletionItemKind =
+        private fun genreLspDe(kind: GenreCompletionXml): CompletionItemKind =
             when (kind) {
-                KindCompletionXml.BALISE -> CompletionItemKind.Class
+                GenreCompletionXml.BALISE -> CompletionItemKind.Class
 
-                KindCompletionXml.ATTRIBUTE -> CompletionItemKind.Field
+                GenreCompletionXml.ATTRIBUT -> CompletionItemKind.Field
 
-                KindCompletionXml.VALUE_ENUM,
-                KindCompletionXml.VALUE_FANION,
+                GenreCompletionXml.VALEUR_ENUM,
+                GenreCompletionXml.VALEUR_FANION,
                 -> CompletionItemKind.EnumMember
 
-                KindCompletionXml.REFERENCE -> CompletionItemKind.Reference
+                GenreCompletionXml.REFERENCE -> CompletionItemKind.Reference
 
-                KindCompletionXml.ENTRY_VALUES -> CompletionItemKind.Value
+                GenreCompletionXml.ENTREE_VALEURS -> CompletionItemKind.Value
 
-                KindCompletionXml.STYLE -> CompletionItemKind.Struct
+                GenreCompletionXml.STYLE -> CompletionItemKind.Struct
             }
 
         /**
@@ -1049,53 +1049,53 @@ internal class XmlLanguageServer(
          * avec le reste du serveur (decalageDe / positionDe).
          */
         private fun symboleLspDe(
-            symbol: SymbolDocumentXml,
+            symbole: SymboleDocumentXml,
             convertisseur: ConvertisseurPositions,
         ): DocumentSymbol {
             val range =
-                Range(convertisseur.positionOf(symbol.startSelection), convertisseur.positionOf(symbol.endSelection))
+                Range(convertisseur.positionDe(symbole.debutSelection), convertisseur.positionDe(symbole.finSelection))
             val selection =
-                Range(convertisseur.positionOf(symbol.startRange), convertisseur.positionOf(symbol.endRange))
-            val children = symbol.children.map { child -> symboleLspDe(child, convertisseur) }
+                Range(convertisseur.positionDe(symbole.startRange), convertisseur.positionDe(symbole.endRange))
+            val children = symbole.children.map { enfant -> symboleLspDe(enfant, convertisseur) }
             val sym =
                 DocumentSymbol(
                     // name =
-                    symbol.name,
+                    symbole.nom,
                     // kind =
-                    kindLspDe(symbol.kind),
+                    kindLspDe(symbole.kind),
                     // range =
                     range,
                     // selectionRange =
                     selection,
                 )
-            symbol.detail?.let { sym.detail = it }
+            symbole.detail?.let { sym.detail = it }
             if (children.isNotEmpty()) sym.children = children
             return sym
         }
 
         /** Genre neutre → SymbolKind LSP. */
-        private fun kindLspDe(kind: KindSymbolXml): SymbolKind =
+        private fun kindLspDe(kind: GenreSymboleXml): SymbolKind =
             when (kind) {
-                KindSymbolXml.ROOT -> SymbolKind.Module
-                KindSymbolXml.VIEW -> SymbolKind.Class
-                KindSymbolXml.CONTAINER -> SymbolKind.Class
-                KindSymbolXml.INCLUSION -> SymbolKind.Object
-                KindSymbolXml.ENTRY_VALUES -> SymbolKind.Field
-                KindSymbolXml.STYLE -> SymbolKind.Struct
-                KindSymbolXml.ITEM -> SymbolKind.Object
-                KindSymbolXml.OTHER -> SymbolKind.Object
+                GenreSymboleXml.ROOT -> SymbolKind.Module
+                GenreSymboleXml.VUE -> SymbolKind.Class
+                GenreSymboleXml.CONTENEUR -> SymbolKind.Class
+                GenreSymboleXml.INCLUSION -> SymbolKind.Object
+                GenreSymboleXml.ENTREE_VALEURS -> SymbolKind.Field
+                GenreSymboleXml.STYLE -> SymbolKind.Struct
+                GenreSymboleXml.ITEM -> SymbolKind.Object
+                GenreSymboleXml.OTHER -> SymbolKind.Object
             }
 
         /** Applique un changement par plage (client non conforme, robustesse). */
         private fun appliquerPlage(
             text: String,
             range: Range,
-            replacement: String,
+            remplacement: String,
         ): String {
             val convertisseur = ConvertisseurPositions.pour(text)
-            val start = convertisseur.offsetOf(range.start)
-            val end = convertisseur.offsetOf(range.end)
-            return StringBuilder(text).replace(start, end.coerceAtLeast(start), replacement).toString()
+            val start = convertisseur.decalageDe(range.start)
+            val end = convertisseur.decalageDe(range.end)
+            return StringBuilder(text).replace(start, end.coerceAtLeast(start), remplacement).toString()
         }
     }
 
@@ -1116,7 +1116,7 @@ internal class XmlLanguageServer(
                 LOGGER.log(Level.WARNING, "rafraîchissement des ressources échoué (ignoré)", t)
             }
             for (uri in documents.keys) {
-                publish(uri)
+                publier(uri)
             }
         }
     }
@@ -1128,7 +1128,7 @@ internal class XmlLanguageServer(
         private val LOGGER: Logger = Logger.getLogger(XmlLanguageServer::class.java.name)
 
         /** Nom du serveur (serverInfo, source des diagnostics). */
-        private const val NAME_SERVER: String = "codeide-xml"
+        private const val NOM_SERVEUR: String = "codeide-xml"
 
         /** Préfixe des codes de diagnostics QUICK-FIXABLES du moteur. */
         private const val PREFIXE_CODE: String = "xml."

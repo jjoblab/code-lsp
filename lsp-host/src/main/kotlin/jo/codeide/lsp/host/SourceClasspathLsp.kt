@@ -30,7 +30,7 @@ public fun interface SourceClasspathLsp {
      *   a échoué (indisponible, connexion morte) — pas d'exception.
      */
     public suspend fun resolve(
-        directory: File,
+        dossier: File,
         arguments: List<String>,
     ): ClasspathResult?
 }

@@ -49,17 +49,17 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class CompletionXmlFluxClientTest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     private class Espion : LanguageClient {
-        public val received: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
+        public val recus: CopyOnWriteArrayList<PublishDiagnosticsParams> = CopyOnWriteArrayList()
 
         override fun telemetryEvent(obj: Any?) {
             // Non sollicité.
         }
 
         override fun publishDiagnostics(params: PublishDiagnosticsParams) {
-            received.add(params)
+            recus.add(params)
         }
 
         override fun showMessage(params: MessageParams) {
@@ -76,7 +76,7 @@ class CompletionXmlFluxClientTest {
 
     /** Montage : plateforme factice (widgets.txt + attrs.xml styleables). */
     private fun plateformeFactice(): File {
-        val plateforme = directoryTemp.resolve("platforms/android-34").apply { mkdirs() }
+        val plateforme = dossierTemp.resolve("platforms/android-34").apply { mkdirs() }
         val data = plateforme.resolve("data")
         data.resolve("res/values").mkdirs()
         data.resolve("widgets.txt").writeText(
@@ -120,19 +120,19 @@ class CompletionXmlFluxClientTest {
     }
 
     /** Position (ligne, colonne) d'un décalage — aide de test. */
-    private fun positionOf(
+    private fun positionDe(
         text: String,
         offset: Int,
     ): Position {
         var line = 0
-        var last = 0
+        var dernier = 0
         for (i in 0 until offset) {
             if (text[i] == '\n') {
                 line += 1
-                last = i + 1
+                dernier = i + 1
             }
         }
-        return Position(line, offset - last)
+        return Position(line, offset - dernier)
     }
 
     /**
@@ -146,10 +146,10 @@ class CompletionXmlFluxClientTest {
     @Test
     public fun `flux cel-lsp - completion balises attributs et valeurs, definition declaree`() {
         val plateforme = plateformeFactice()
-        val facade = SessionLspXml(directoryTemp.resolve("projet"))
+        val facade = SessionLspXml(dossierTemp.resolve("projet"))
         val espion = Espion()
-        val server = facade.server() as XmlLanguageServer
-        server.connect(espion)
+        val serveur = facade.serveur() as XmlLanguageServer
+        serveur.connect(espion)
 
         // 1. initialize avec les caps RÉELLES de cel-lsp 3.69.0 : PAS
         //    de textDocument.definition (le client consomme pourtant la
@@ -164,7 +164,7 @@ class CompletionXmlFluxClientTest {
         textDocCaps.documentSymbol = DocumentSymbolCapabilities()
         clientCaps.textDocument = textDocCaps
         params.capabilities = clientCaps
-        val init = server.initialize(params).join()
+        val init = serveur.initialize(params).join()
         assertTrue(
             init.capabilities.definitionProvider.left,
             "XP9 corrigé : définition déclarée même sans caps client",
@@ -172,16 +172,16 @@ class CompletionXmlFluxClientTest {
         assertTrue(init.capabilities.completionProvider != null)
 
         // 2. Classpath avec plateforme + racine sources.
-        val root = directoryTemp.resolve("src/main").apply { mkdirs() }
+        val root = dossierTemp.resolve("src/main").apply { mkdirs() }
         root.resolve("res/layout").mkdirs()
         facade.appliquerModele(
             ProjetLsp(
-                directoryTemp.path,
+                dossierTemp.path,
                 listOf(
                     ModuleLsp(
-                        name = ":app",
+                        nom = ":app",
                         type = TypeModuleLsp.ANDROID,
-                        variant = "debug",
+                        variante = "debug",
                         sources =
                             EnsemblesSources(
                                 principal = listOf(root.path),
@@ -193,8 +193,8 @@ class CompletionXmlFluxClientTest {
                         androidJar = plateforme.resolve("android.jar").apply { writeBytes(byteArrayOf(1)) }.path,
                         ignore = false,
                         raisonIgnore = null,
-                        warnings = emptyList(),
-                        fingerprint = "module-app",
+                        avertissements = emptyList(),
+                        empreinte = "module-app",
                     ),
                 ),
                 "projet",
@@ -211,31 +211,31 @@ class CompletionXmlFluxClientTest {
                 "android:layout_width=\"match_parent\" android:layout_height=\"match_parent\">\n" +
                 "    <TextView android:text=\"Nom d'utilisateur\" />\n" +
                 "</LinearLayout>\n"
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
 
         fun completionA(
-            textCurrent: String,
+            texteCourant: String,
             offset: Int,
         ): List<String> {
             val paramsCompletion = CompletionParams()
             paramsCompletion.textDocument = TextDocumentIdentifier(uri)
-            paramsCompletion.position = positionOf(textCurrent, offset)
-            val result = server.textDocumentService.completion(paramsCompletion).join()
+            paramsCompletion.position = positionDe(texteCourant, offset)
+            val result = serveur.textDocumentService.completion(paramsCompletion).join()
             return result.right?.items?.map { it.label } ?: emptyList()
         }
 
         // 4a. Balise en frappe : « <Te » (remplacement du TextView).
-        val textB = text.replace("    <TextView", "    <Te")
-        server.textDocumentService.didChange(
+        val texteB = text.replace("    <TextView", "    <Te")
+        serveur.textDocumentService.didChange(
             DidChangeTextDocumentParams(
                 VersionedTextDocumentIdentifier(uri, 2),
-                listOf(TextDocumentContentChangeEvent(textB)),
+                listOf(TextDocumentContentChangeEvent(texteB)),
             ),
         )
-        val decalageTe = textB.indexOf("<Te") + 3
-        assertEquals(listOf("TextView"), completionA(textB, decalageTe), "balise <Te → TextView")
+        val decalageTe = texteB.indexOf("<Te") + 3
+        assertEquals(listOf("TextView"), completionA(texteB, decalageTe), "balise <Te → TextView")
 
         // 4b. Valeur d'attribut en frappe : android:orientation="| — le
         //     curseur est DANS les guillemets (zone refusée par la
@@ -245,7 +245,7 @@ class CompletionXmlFluxClientTest {
                 "android:layout_height=\"match_parent\">",
                 "android:layout_height=\"match_parent\" android:orientation=\"\">",
             )
-        server.textDocumentService.didChange(
+        serveur.textDocumentService.didChange(
             DidChangeTextDocumentParams(
                 VersionedTextDocumentIdentifier(uri, 3),
                 listOf(TextDocumentContentChangeEvent(texteC)),
@@ -261,28 +261,28 @@ class CompletionXmlFluxClientTest {
         // 4c. Attribut en frappe : android:te| dans la balise TextView
         //     (SOUS l'apostrophe française).
         val texteD = text.replace("<TextView android:text", "<TextView android:te")
-        server.textDocumentService.didChange(
+        serveur.textDocumentService.didChange(
             DidChangeTextDocumentParams(
                 VersionedTextDocumentIdentifier(uri, 4),
                 listOf(TextDocumentContentChangeEvent(texteD)),
             ),
         )
         val decalageAttribut = texteD.indexOf("android:te") + "android:te".length
-        val attributes = completionA(texteD, decalageAttribut)
+        val attributs = completionA(texteD, decalageAttribut)
         assertTrue(
-            attributes.contains("android:text"),
-            "attribut android:text proposé sous l'apostrophe : $attributes",
+            attributs.contains("android:text"),
+            "attribut android:text proposé sous l'apostrophe : $attributs",
         )
-        assertFalse(attributes.isEmpty())
+        assertFalse(attributs.isEmpty())
 
         // 4d. isIncomplete honnête (XP16) : une liste courte n'est PAS
         //     marquée incomplète.
         val listeTe =
-            server.textDocumentService
+            serveur.textDocumentService
                 .completion(
                     CompletionParams(
                         TextDocumentIdentifier(uri),
-                        positionOf(texteD, decalageTe.coerceAtMost(texteD.length)),
+                        positionDe(texteD, decalageTe.coerceAtMost(texteD.length)),
                     ),
                 ).join()
                 .right

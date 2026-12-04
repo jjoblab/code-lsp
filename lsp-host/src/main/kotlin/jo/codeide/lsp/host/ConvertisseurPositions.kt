@@ -32,20 +32,20 @@ internal class ConvertisseurPositions private constructor(
      *
      * Recherche binaire dans `lignesDebut` → O(log n) au lieu de O(n).
      */
-    fun positionOf(offset: Int): Position {
-        val bound = offset.coerceIn(0, text.length)
+    fun positionDe(offset: Int): Position {
+        val borne = offset.coerceIn(0, text.length)
         // Recherche binaire : trouver la dernière ligne dont le début <= borne.
-        var low = 0
-        var high = lignesDebut.size - 1
-        while (low < high) {
-            val milieu = (low + high + 1) ushr 1
-            if (lignesDebut[milieu] <= bound) {
-                low = milieu
+        var bas = 0
+        var haut = lignesDebut.size - 1
+        while (bas < haut) {
+            val milieu = (bas + haut + 1) ushr 1
+            if (lignesDebut[milieu] <= borne) {
+                bas = milieu
             } else {
-                high = milieu - 1
+                haut = milieu - 1
             }
         }
-        return Position(low, bound - lignesDebut[low])
+        return Position(bas, borne - lignesDebut[bas])
     }
 
     /**
@@ -53,10 +53,10 @@ internal class ConvertisseurPositions private constructor(
      *
      * Accès direct `lignesDebut[ligne]` → O(1) au lieu de O(n).
      */
-    fun offsetOf(position: Position): Int {
+    fun decalageDe(position: Position): Int {
         val line = position.line.coerceIn(0, lignesDebut.size - 1)
-        val startLine = lignesDebut[line]
-        return (startLine + position.character).coerceIn(0, text.length)
+        val debutLigne = lignesDebut[line]
+        return (debutLigne + position.character).coerceIn(0, text.length)
     }
 
     public companion object {
@@ -65,13 +65,13 @@ internal class ConvertisseurPositions private constructor(
          * UNE FOIS (O(n)) — les conversions suivantes sont O(log n) / O(1).
          */
         public fun pour(text: CharSequence): ConvertisseurPositions {
-            val starts = mutableListOf(0)
+            val debuts = mutableListOf(0)
             for (index in 0 until text.length) {
                 if (text[index] == '\n') {
-                    starts.add(index + 1)
+                    debuts.add(index + 1)
                 }
             }
-            return ConvertisseurPositions(text, starts.toIntArray())
+            return ConvertisseurPositions(text, debuts.toIntArray())
         }
     }
 }

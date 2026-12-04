@@ -51,7 +51,7 @@ import java.util.concurrent.TimeUnit
 class SessionLspKotlinTest {
     /** Dossier temporaire des racines de projet (Jupiter). */
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     // ── Cycle de vie ───────────────────────────────────────────────────
 
@@ -61,10 +61,10 @@ class SessionLspKotlinTest {
         // les sessions des connexions vivantes — la session naît à
         // `initialize` (fabrique du serveur du pack) et meurt à `exit`.
         val engine = MoteurFactice()
-        val facade = SessionLspKotlin(directoryTemp.resolve("vie"), engine, directoryIndex = null)
-        val server = facade.serveurInitialise()
-        server.shutdown().get(10, TimeUnit.SECONDS)
-        server.exit()
+        val facade = SessionLspKotlin(dossierTemp.resolve("vie"), engine, directoryIndex = null)
+        val serveur = facade.serveurInitialise()
+        serveur.shutdown().get(10, TimeUnit.SECONDS)
+        serveur.exit()
         assertEquals(1, engine.sessionsFermees)
         // La façade ne referme PAS deux fois une session déjà arrêtée.
         facade.close()
@@ -74,7 +74,7 @@ class SessionLspKotlinTest {
     @Test
     fun `close rattrape les connexions jamais arretees`() {
         val engine = MoteurFactice()
-        val facade = SessionLspKotlin(directoryTemp.resolve("rattrapage"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("rattrapage"), engine, directoryIndex = null)
         facade.serveurInitialise()
         facade.serveurInitialise()
         facade.close()
@@ -86,15 +86,15 @@ class SessionLspKotlinTest {
 
     @Test
     fun `serveur apres close - erreur explicite`() {
-        val facade = SessionLspKotlin(directoryTemp.resolve("apres-close"), MoteurFactice(), directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("apres-close"), MoteurFactice(), directoryIndex = null)
         facade.close()
         org.junit.jupiter.api.Assertions
-            .assertThrows(IllegalStateException::class.java) { facade.server() }
+            .assertThrows(IllegalStateException::class.java) { facade.serveur() }
     }
 
     @Test
     fun `definitions - deux extensions routees et transport in-process`() {
-        val facade = SessionLspKotlin(directoryTemp.resolve("definitions"), MoteurFactice(), directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("definitions"), MoteurFactice(), directoryIndex = null)
         try {
             val definitions = facade.definitions()
             assertEquals(2, definitions.size)
@@ -124,7 +124,7 @@ class SessionLspKotlinTest {
                         "file:///ecran.kt" to
                             listOf(
                                 PreviewKotlin(
-                                    name = "ApercuEcran",
+                                    nom = "ApercuEcran",
                                     pkg = "com.ex.app",
                                     rangeName =
                                         jo.codeide.lsp.kotlin.parse.kt
@@ -137,13 +137,13 @@ class SessionLspKotlinTest {
                             ),
                     )
             }
-        val facade = SessionLspKotlin(directoryTemp.resolve("previews"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("previews"), engine, directoryIndex = null)
         // Aucune session vivante : VIDE, jamais d'exception.
         assertTrue(facade.previews("file:///ecran.kt").isEmpty())
         facade.serveurInitialise() // session vivante née avec les previews factices
         assertEquals(
             listOf("ApercuEcran"),
-            facade.previews("file:///ecran.kt").map { it.name },
+            facade.previews("file:///ecran.kt").map { it.nom },
         )
         // URI détenue par AUCUNE session : VIDE.
         assertTrue(facade.previews("file:///autre.kt").isEmpty())
@@ -155,10 +155,10 @@ class SessionLspKotlinTest {
     @Test
     fun `appliquerModele - confie le classpath au moteur, les sessions futures naissent nourries`() {
         val engine = MoteurFactice() // nourricier : definirClasspath rend vrai
-        val facade = SessionLspKotlin(directoryTemp.resolve("push"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("push"), engine, directoryIndex = null)
         facade.serveurInitialise() // session vivante, non refermée
-        val root = directoryTemp.resolve("src").apply { mkdirs() }
-        facade.appliquerModele(ProjetLsp(directoryTemp.resolve("push").path, listOf(moduleSimple(root)), "projet"))
+        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        facade.appliquerModele(ProjetLsp(dossierTemp.resolve("push").path, listOf(moduleSimple(root)), "projet"))
         // Le MOTEUR a reçu LE classpath (guichet ADR 0211, une fois par
         // sync) — racines en FORME NEUTRE du pack (chemins absolus).
         assertEquals(1, engine.classpathsRecus.size)
@@ -192,50 +192,50 @@ class SessionLspKotlinTest {
     @Test
     fun `appliquerClasspath - convertit le resultat tooling et le confie au moteur`() {
         val engine = MoteurFactice()
-        val facade = SessionLspKotlin(directoryTemp.resolve("appliquer"), engine, directoryIndex = null)
-        val jar = directoryTemp.resolve("vrai.jar")
+        val facade = SessionLspKotlin(dossierTemp.resolve("appliquer"), engine, directoryIndex = null)
+        val jar = dossierTemp.resolve("vrai.jar")
         jar.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04))
-        val root = directoryTemp.resolve("src").apply { mkdirs() }
+        val root = dossierTemp.resolve("src").apply { mkdirs() }
         val result = resultatSimple(jar, root)
         facade.appliquerClasspath(result)
         val classpath = engine.classpathsRecus.single()
         assertEquals(listOf(root.absolutePath), classpath.rootsSources)
-        assertEquals(1, classpath.entries.size)
-        assertEquals(jo.codeide.lsp.kotlin.api.KindEntryKotlin.JAR, classpath.entries.single().kind)
-        assertEquals(jar.path, classpath.entries.single().path)
+        assertEquals(1, classpath.entrees.size)
+        assertEquals(jo.codeide.lsp.kotlin.api.KindEntryKotlin.JAR, classpath.entrees.single().kind)
+        assertEquals(jar.path, classpath.entrees.single().chemin)
         facade.close()
     }
 
     @Test
     fun `appliquerModele - AAR garde, entree absente filtree, plateforme ajoutee, ignore ecarte`() {
         val engine = MoteurFactice()
-        val facade = SessionLspKotlin(directoryTemp.resolve("filtres"), engine, directoryIndex = null)
-        val jarExistant = directoryTemp.resolve("vrai.jar").apply { writeBytes(byteArrayOf(1)) }
-        val aarExistant = directoryTemp.resolve("vrai.aar").apply { writeBytes(byteArrayOf(2)) }
-        val jarAbsent = directoryTemp.resolve("absent.jar")
-        val plateforme = directoryTemp.resolve("android.jar").apply { writeBytes(byteArrayOf(3)) }
-        val racineApp = directoryTemp.resolve("app").apply { mkdirs() }
-        val racineIgnoree = directoryTemp.resolve("brouillard").apply { mkdirs() }
-        val entries =
+        val facade = SessionLspKotlin(dossierTemp.resolve("filtres"), engine, directoryIndex = null)
+        val jarExistant = dossierTemp.resolve("vrai.jar").apply { writeBytes(byteArrayOf(1)) }
+        val aarExistant = dossierTemp.resolve("vrai.aar").apply { writeBytes(byteArrayOf(2)) }
+        val jarAbsent = dossierTemp.resolve("absent.jar")
+        val plateforme = dossierTemp.resolve("android.jar").apply { writeBytes(byteArrayOf(3)) }
+        val racineApp = dossierTemp.resolve("app").apply { mkdirs() }
+        val racineIgnoree = dossierTemp.resolve("brouillard").apply { mkdirs() }
+        val entrees =
             listOf(
                 entreeNeutre(jo.codeide.lsp.model.KindEntree.JAR, jarExistant.path, "e-jar"),
                 entreeNeutre(jo.codeide.lsp.model.KindEntree.AAR, aarExistant.path, "e-aar"),
                 entreeNeutre(jo.codeide.lsp.model.KindEntree.JAR, jarAbsent.path, "e-absent"),
             )
-        val project =
+        val projet =
             ProjetLsp(
-                directoryTemp.path,
+                dossierTemp.path,
                 listOf(
-                    module(entries, plateforme.path, ignore = false, root = racineApp),
+                    module(entrees, plateforme.path, ignore = false, root = racineApp),
                     module(emptyList(), null, ignore = true, root = racineIgnoree),
                 ),
                 "projet",
             )
-        facade.appliquerModele(project)
+        facade.appliquerModele(projet)
         val classpath = engine.classpathsRecus.single()
         // Le jar ABSENT est filtré (existence vérifiée), l'AAR est gardé,
         // la plateforme rejoint l'union, le module ignoré n'y contribue pas.
-        val chemins = classpath.entries.map { it.path }
+        val chemins = classpath.entrees.map { it.chemin }
         assertEquals(listOf(jarExistant.path, aarExistant.path, plateforme.path), chemins)
         assertEquals(
             listOf(
@@ -243,7 +243,7 @@ class SessionLspKotlinTest {
                 jo.codeide.lsp.kotlin.api.KindEntryKotlin.AAR,
                 jo.codeide.lsp.kotlin.api.KindEntryKotlin.JAR,
             ),
-            classpath.entries.map { it.kind },
+            classpath.entrees.map { it.kind },
         )
         assertEquals(listOf(racineApp.absolutePath), classpath.rootsSources)
         facade.close()
@@ -255,10 +255,10 @@ class SessionLspKotlinTest {
         // guichet rend `false` retombe sur la poussée SYNCHRONE par
         // session (le monde d'avant).
         val engine = MoteurFactice().apply { nourricier = false }
-        val facade = SessionLspKotlin(directoryTemp.resolve("exotique"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("exotique"), engine, directoryIndex = null)
         facade.serveurInitialise()
-        val root = directoryTemp.resolve("src").apply { mkdirs() }
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, listOf(moduleSimple(root)), "projet"))
+        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, listOf(moduleSimple(root)), "projet"))
         assertEquals(1, engine.classpathsRecus.size)
         // La session VIVANTE a reçu la poussée synchrone (naissance + sync).
         assertEquals(
@@ -281,12 +281,12 @@ class SessionLspKotlinTest {
     @Test
     fun `poussee et fermeture defaillantes - la facade absorbe (journal honnete)`() {
         val engine = MoteurFautif()
-        val facade = SessionLspKotlin(directoryTemp.resolve("fautif"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("fautif"), engine, directoryIndex = null)
         facade.serveurInitialise()
-        val root = directoryTemp.resolve("src").apply { mkdirs() }
+        val root = dossierTemp.resolve("src").apply { mkdirs() }
         // La poussée lève : la façade journalise et POURSUIT (jamais
         // d'exception vers l'appelant, le régime dégradé est contractuel).
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, listOf(moduleSimple(root)), "projet"))
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, listOf(moduleSimple(root)), "projet"))
         assertEquals(1, engine.sessionsCrees)
         // La fermeture de session lève aussi : absorbée de la même façon.
         facade.close()
@@ -299,10 +299,10 @@ class SessionLspKotlinTest {
         // fine — l'état public est une FENÊTRE (CONSTRUCTION → PRET au
         // verdict du guichet moteur).
         val engine = MoteurFactice()
-        val facade = SessionLspKotlin(directoryTemp.resolve("fenetre"), engine, directoryIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("fenetre"), engine, directoryIndex = null)
         assertEquals(PhaseIndexation.INITIAL, facade.etatIndexation.value.phase)
-        val root = directoryTemp.resolve("src").apply { mkdirs() }
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, listOf(moduleSimple(root)), "projet"))
+        val root = dossierTemp.resolve("src").apply { mkdirs() }
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, listOf(moduleSimple(root)), "projet"))
         assertEquals(PhaseIndexation.PRET, facade.etatIndexation.value.phase)
         facade.close()
     }
@@ -311,10 +311,10 @@ class SessionLspKotlinTest {
 
     /** Serveur du pack INITIALISÉ : la session naît (fabrique) et devient vivante. */
     private fun SessionLspKotlin.serveurInitialise(): LanguageServer {
-        val server = server()
-        server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
-        server.initialized(InitializedParams())
-        return server
+        val serveur = serveur()
+        serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        serveur.initialized(InitializedParams())
+        return serveur
     }
 
     /** Module JVM simple sans classpath (une racine source suffit). */
@@ -322,38 +322,38 @@ class SessionLspKotlinTest {
 
     /** Module JVM paramétrable (entrées, plateforme, ignorance, racine). */
     private fun module(
-        entries: List<jo.codeide.lsp.model.EntreeClasspathInstantane>,
+        entrees: List<jo.codeide.lsp.model.EntreeClasspathInstantane>,
         androidJar: String?,
         ignore: Boolean,
         root: File,
     ): ModuleLsp =
         ModuleLsp(
-            name = ":${root.name}",
+            nom = ":${root.name}",
             type = TypeModuleLsp.JVM,
-            variant = null,
+            variante = null,
             sources = EnsemblesSources(principal = listOf(root.path), test = emptyList(), generes = emptyList()),
-            classpath = ClasspathInstantane(entries, "instantane"),
+            classpath = ClasspathInstantane(entrees, "instantane"),
             dependancesModules = emptyList(),
             androidJar = androidJar,
             ignore = ignore,
             raisonIgnore = if (ignore) "variante non résolue" else null,
-            warnings = emptyList(),
-            fingerprint = "module-${root.name}",
+            avertissements = emptyList(),
+            empreinte = "module-${root.name}",
         )
 
     /** Entrée du modèle (empreinte et existence contrôlées par l'appelant). */
     private fun entreeNeutre(
         kind: jo.codeide.lsp.model.KindEntree,
-        path: String,
-        fingerprint: String,
+        chemin: String,
+        empreinte: String,
     ): jo.codeide.lsp.model.EntreeClasspathInstantane =
         jo.codeide.lsp.model.EntreeClasspathInstantane(
             kind = kind,
-            path = path,
+            chemin = chemin,
             portee = "compile",
             sources = null,
             aar = null,
-            fingerprint = fingerprint,
+            empreinte = empreinte,
             existe = true,
             taille = 1,
             mtime = 0,
@@ -367,7 +367,7 @@ class SessionLspKotlinTest {
         ClasspathResult(
             id = "k3",
             protocolVersion = 1,
-            projectDir = directoryTemp.path,
+            projectDir = dossierTemp.path,
             modules =
                 listOf(
                     ClasspathModule(
@@ -381,7 +381,7 @@ class SessionLspKotlinTest {
     /** Moteur factice (SPI du pack) : sessions factices + guichet compté. */
     private class MoteurFactice : KotlinLanguageEngineService {
         public val sessionsFermees: Int
-            get() = sessions.count { it.closed }
+            get() = sessions.count { it.fermee }
 
         public val sessions: CopyOnWriteArrayList<SessionFactice> = CopyOnWriteArrayList()
 
@@ -423,7 +423,7 @@ class SessionLspKotlinTest {
      * d'expression évite d'énumérer les types de retour inutilisés).
      */
     private open class SessionFactice : KotlinLanguageSession {
-        public var closed: Boolean = false
+        public var fermee: Boolean = false
 
         /** Classpaths reçus via definirClasspath (naissance + syncs). */
         public val classpathsRecus: CopyOnWriteArrayList<ClasspathKotlin> = CopyOnWriteArrayList()
@@ -477,87 +477,87 @@ class SessionLspKotlinTest {
 
         override fun hover(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ) = null
 
         override fun documentationSymbol(
             uri: String,
-            name: String,
+            nom: String,
         ): String? = null
 
         override fun completion(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.ProposalKotlin> = emptyList()
 
         override fun completionArrangee(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): ResponseCompletionKotlin = ResponseCompletionKotlin(KindContextKotlin.NAME, emptyList(), 0)
 
         override fun importsCandidates(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ) = emptyList<String>()
 
         override fun quickfixesText(uri: String): List<jo.codeide.lsp.kotlin.api.QuickfixTextKotlin> = emptyList()
 
         override fun membersManquants(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.QuickfixTextKotlin> = emptyList()
 
         override fun definition(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun symbols(uri: String): List<jo.codeide.lsp.kotlin.api.SymbolDocumentKotlin> = emptyList()
 
         override fun occurrences(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun references(
             uri: String,
-            move: Int,
-            includeDeclaration: Boolean,
+            deplacement: Int,
+            inclureDeclaration: Boolean,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun highlightsDocument(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.HighlightingDocumentKotlin> = emptyList()
 
         override fun rangeRenamable(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ) = null
 
         override fun rename(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun typeDefinition(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun implementations(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.LocationKotlin> = emptyList()
 
         override fun superDefinition(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.TargetSuperKotlin> = emptyList()
 
         override fun actions(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): List<jo.codeide.lsp.kotlin.api.PlanActionKotlin> = emptyList()
 
         override fun indices(
@@ -570,12 +570,12 @@ class SessionLspKotlinTest {
 
         override fun selections(
             uri: String,
-            moves: List<Int>,
+            deplacements: List<Int>,
         ): List<jo.codeide.lsp.kotlin.api.ChainSelectionKotlin> = emptyList()
 
         override fun signature(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ) = null
 
         // --- Membres du pack 1.14.x (V-I1/V-I2 — ADR 0136 étape B.2/B.3) :
@@ -583,14 +583,14 @@ class SessionLspKotlinTest {
 
         override fun rangesLiees(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): RangesLieesKotlin? = null
 
         override fun couleursDocument(uri: String): List<CouleurDocumentKotlin> = emptyList()
 
-        override fun formattingFrappé(
+        override fun formatageFrappé(
             uri: String,
-            move: Int,
+            deplacement: Int,
             caractere: Char,
             tailleIndentation: Int,
         ): List<jo.codeide.lsp.kotlin.api.EditTextKotlin> = emptyList()
@@ -603,7 +603,7 @@ class SessionLspKotlinTest {
 
         override fun prepareHierarchyTypes(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): ItemHierarchyKotlinApi? = null
 
         override fun supertypesHierarchy(
@@ -618,7 +618,7 @@ class SessionLspKotlinTest {
 
         override fun prepareHierarchyCalls(
             uri: String,
-            move: Int,
+            deplacement: Int,
         ): ItemCallKotlinApi? = null
 
         override fun callsIncoming(
@@ -634,7 +634,7 @@ class SessionLspKotlinTest {
         override fun lenses(uri: String): List<LensDocumentKotlin> = emptyList()
 
         override fun close() {
-            closed = true
+            fermee = true
         }
     }
 

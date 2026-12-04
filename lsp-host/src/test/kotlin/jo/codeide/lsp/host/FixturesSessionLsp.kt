@@ -80,15 +80,15 @@ public class Log {
  * Traduit l'offset D'UN marqueur en position LSP (ligne, caractère —
  * tous deux 0-based) : la position du curseur juste APRÈS le marqueur.
  */
-internal fun positionAfter(
+internal fun positionApres(
     source: String,
     marker: String,
 ): Pair<Int, Int> {
     val offset = source.indexOf(marker)
     check(offset >= 0) { "marqueur absent de la source : $marker" }
     val line = source.substring(0, offset).count { it == '\n' }
-    val startLine = source.lastIndexOf('\n', offset - 1) + 1
-    return Pair(line, offset - startLine + marker.length)
+    val debutLigne = source.lastIndexOf('\n', offset - 1) + 1
+    return Pair(line, offset - debutLigne + marker.length)
 }
 
 /** Racine du projet fixture : racine/lib/src + racine/app/src. */
@@ -99,18 +99,18 @@ internal class ProjetFixture(
     val dossierApp: Path = Files.createDirectories(root.resolve("app/src/app"))
 
     /** Jar fixture : alpha.Alpha compilé au vol (javac du JDK de test). */
-    fun construireJarFixture(target: Path): Path {
-        val compiler = ToolProvider.getSystemJavaCompiler()
+    fun construireJarFixture(cible: Path): Path {
+        val compilateur = ToolProvider.getSystemJavaCompiler()
         org.junit.jupiter.api.Assumptions.assumeTrue(
-            compiler != null,
+            compilateur != null,
             "JDK sans compilateur (JRE)",
         )
         val source = dossierLib.resolve("Alpha.java").toFile()
         Files.writeString(source.toPath(), SOURCE_ALPHA)
-        val classes = Files.createDirectories(target.resolve("classes"))
-        compiler.getStandardFileManager(null, null, null).use { gestionnaire ->
+        val classes = Files.createDirectories(cible.resolve("classes"))
+        compilateur.getStandardFileManager(null, null, null).use { gestionnaire ->
             val ok =
-                compiler
+                compilateur
                     .getTask(
                         null,
                         gestionnaire,
@@ -121,17 +121,17 @@ internal class ProjetFixture(
                     ).call()
             check(ok) { "la fixture Alpha doit compiler" }
         }
-        val jar = target.resolve("fixture-alpha.jar")
-        JarOutputStream(java.io.FileOutputStream(jar.toFile())).use { stream ->
-            Files.walk(classes).sorted().forEach { path ->
-                if (path.toString().endsWith(".class")) {
-                    stream.putNextEntry(
+        val jar = cible.resolve("fixture-alpha.jar")
+        JarOutputStream(java.io.FileOutputStream(jar.toFile())).use { flux ->
+            Files.walk(classes).sorted().forEach { chemin ->
+                if (chemin.toString().endsWith(".class")) {
+                    flux.putNextEntry(
                         ZipEntry(
-                            classes.relativize(path).toString().replace(File.separatorChar, '/'),
+                            classes.relativize(chemin).toString().replace(File.separatorChar, '/'),
                         ),
                     )
-                    stream.write(Files.readAllBytes(path))
-                    stream.closeEntry()
+                    flux.write(Files.readAllBytes(chemin))
+                    flux.closeEntry()
                 }
             }
         }
@@ -141,33 +141,33 @@ internal class ProjetFixture(
     /** Jar de plateforme STUB (lot h4 écart 1) : `android.util.Log`
      *  compilé au vol — joue le android.jar du toolchain pour les tests
      *  SANS SDK Android sur le poste (même garde javac que le jar fixture). */
-    fun buildJarPlateforme(target: Path): Path {
-        val compiler = ToolProvider.getSystemJavaCompiler()
+    fun construireJarPlateforme(cible: Path): Path {
+        val compilateur = ToolProvider.getSystemJavaCompiler()
         org.junit.jupiter.api.Assumptions.assumeTrue(
-            compiler != null,
+            compilateur != null,
             "JDK sans compilateur (JRE)",
         )
-        Files.createDirectories(target)
-        val source = target.resolve("Log.java")
+        Files.createDirectories(cible)
+        val source = cible.resolve("Log.java")
         Files.writeString(source, SOURCE_LOG_STUB)
-        compiler.getStandardFileManager(null, null, null).use { gestionnaire ->
+        compilateur.getStandardFileManager(null, null, null).use { gestionnaire ->
             val ok =
-                compiler
+                compilateur
                     .getTask(
                         null,
                         gestionnaire,
                         null,
-                        listOf("-d", target.toString()),
+                        listOf("-d", cible.toString()),
                         null,
                         gestionnaire.getJavaFileObjectsFromFiles(listOf(source.toFile())),
                     ).call()
             check(ok) { "la fixture Log doit compiler" }
         }
-        val jar = target.resolve("android-stub.jar")
-        JarOutputStream(java.io.FileOutputStream(jar.toFile())).use { stream ->
-            stream.putNextEntry(ZipEntry("android/util/Log.class"))
-            stream.write(Files.readAllBytes(target.resolve("android/util/Log.class")))
-            stream.closeEntry()
+        val jar = cible.resolve("android-stub.jar")
+        JarOutputStream(java.io.FileOutputStream(jar.toFile())).use { flux ->
+            flux.putNextEntry(ZipEntry("android/util/Log.class"))
+            flux.write(Files.readAllBytes(cible.resolve("android/util/Log.class")))
+            flux.closeEntry()
         }
         return jar
     }

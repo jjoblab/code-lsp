@@ -3,7 +3,7 @@ package jo.codeide.lsp.host
 import jo.codeide.lsp.index.Conteneur
 import jo.codeide.lsp.index.PhaseIndex
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.IndexNames
+import jo.codeide.lsp.java.IndexNoms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.logging.Level
@@ -41,9 +41,9 @@ import java.util.logging.Logger
  *        s'arrête avec).
  */
 internal class AdaptateurIndexNoms(
-    private val vue: VueIndex,
+    private val view: VueIndex,
     scope: CoroutineScope,
-) : IndexNames {
+) : IndexNoms {
     init {
         // La collecte vit dans le scope de la session : annulée AVEC
         // lui (close) — pas de référence à retenir au-delà.
@@ -57,9 +57,9 @@ internal class AdaptateurIndexNoms(
     @Volatile
     private var pret: Boolean = false
 
-    override fun isPret(): Boolean = pret || vue.etat.value.phase == PhaseIndex.PRET
+    override fun estPret(): Boolean = pret || view.etat.value.phase == PhaseIndex.PRET
 
-    override fun addObserverPret(observateur: () -> Unit) {
+    override fun ajouterObservateurPret(observateur: () -> Unit) {
         if (estPret()) {
             // Déjà prêt : notification immédiate, une fois (contrat SPI).
             observateur()
@@ -71,10 +71,10 @@ internal class AdaptateurIndexNoms(
     // ReturnCount justifié (règle 8) : chaque clause de garde (vide,
     // introuvable, conteneur non-jar, levée) est une ISSUE distincte.
     @Suppress("ReturnCount")
-    override fun jarOf(fqcn: String): String? {
+    override fun jarDe(fqcn: String): String? {
         if (fqcn.isEmpty()) return null
         return try {
-            val localisation = vue.localiser(fqcn) ?: return null
+            val localisation = view.localiser(fqcn) ?: return null
             val conteneur = localisation.conteneur
             if (conteneur is Conteneur.Jar) {
                 // Le moteur neuf consomme le CHEMIN du jar (String) — la
@@ -91,20 +91,20 @@ internal class AdaptateurIndexNoms(
         }
     }
 
-    override fun namesPerPrefix(
-        prefixe: String,
+    override fun nomsParPrefixe(
+        prefix: String,
         limite: Int,
     ): List<String> =
         try {
-            vue.nomsParPrefixe(prefixe, limite.coerceAtLeast(1)).map { it.nomSimple }
+            view.nomsParPrefixe(prefix, limite.coerceAtLeast(1)).map { it.nomSimple }
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "nomsParPrefixe a levé — $prefixe", t)
+            LOGGER.log(Level.FINE, "nomsParPrefixe a levé — $prefix", t)
             emptyList()
         }
 
     override fun fqnsForSimpleName(nom: String): List<String> =
         try {
-            vue
+            view
                 .nomsParPrefixe(nom, LIMITE_RECHERCHE_EXACTE)
                 .filter { it.nomSimple == nom }
                 .flatMap { it.fqcns }
@@ -113,33 +113,33 @@ internal class AdaptateurIndexNoms(
             emptyList()
         }
 
-    override fun isPkg(paquet: String): Boolean =
+    override fun estPaquet(pkg: String): Boolean =
         try {
-            vue.estPaquet(paquet)
+            view.estPaquet(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "estPaquet a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "estPaquet a levé — $pkg", t)
             false
         }
 
-    override fun subPkgsDirects(paquet: String): List<String> =
+    override fun sousPaquetsDirects(pkg: String): List<String> =
         try {
-            vue.sousPaquetsDirects(paquet)
+            view.sousPaquetsDirects(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "sousPaquetsDirects a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "sousPaquetsDirects a levé — $pkg", t)
             emptyList()
         }
 
-    override fun typesInPkg(paquet: String): List<String> =
+    override fun typesDansPaquet(pkg: String): List<String> =
         try {
-            vue.typesDansPaquet(paquet)
+            view.typesDansPaquet(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "typesDansPaquet a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "typesDansPaquet a levé — $pkg", t)
             emptyList()
         }
 
-    override fun membersStatic(fqcn: String): List<String> =
+    override fun membresStatiques(fqcn: String): List<String> =
         try {
-            vue.membresStatiques(fqcn).map { it.nom }
+            view.membresStatiques(fqcn).map { it.nom }
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "membresStatiques a levé — $fqcn", t)
             emptyList()
@@ -147,7 +147,7 @@ internal class AdaptateurIndexNoms(
 
     /** Attend la transition PRÊT et notifie les observateurs (une fois). */
     private suspend fun observerTransitionPret() {
-        vue.etat.collect { etat ->
+        view.etat.collect { etat ->
             if (etat.phase == PhaseIndex.PRET) {
                 pret = true
                 val aNotifier = observateurs.toList()

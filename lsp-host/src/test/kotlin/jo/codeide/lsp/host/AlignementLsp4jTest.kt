@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,15 +32,15 @@ class AlignementLsp4jTest {
     fun `la resolution prend lsp4j 0-22-0 et le moteur fonctionne dessous`() {
         // La classe LanguageServer vient du jar RESOLU (0.22.0 par
         // cel-lsp — la plus haute gagne).
-        val location =
+        val localisation =
             org.eclipse.lsp4j.services.LanguageServer::class.java
                 .protectionDomain
                 ?.codeSource
                 ?.location
-        assertNotNull(location) { "lsp4j chargé d'un jar connu" }
+        assertNotNull(localisation) { "lsp4j chargé d'un jar connu" }
         assertTrue(
-            location.toString().contains(VERSION_LSP4J),
-            "lsp4j résolu attendu $VERSION_LSP4J, trouvé $location",
+            localisation.toString().contains(VERSION_LSP4J),
+            "lsp4j résolu attendu $VERSION_LSP4J, trouvé $localisation",
         )
 
         // Le moteur vendored sous CE runtime : le cycle nominal complet.
@@ -49,14 +49,14 @@ class AlignementLsp4jTest {
         val jar = fixture.construireJarFixture(tmp.resolve("fixture"))
         val session =
             SessionLsp(
-                rootProject = root.toFile(),
+                racineProjet = root.toFile(),
                 stockageIndex = tmp.resolve("index").toFile(),
             )
         try {
             session.appliquerClasspath(fixture.resultatClasspath(jar))
-            val server = session.server()
+            val serveur = session.serveur()
             val results =
-                server
+                serveur
                     .initialize(
                         org.eclipse.lsp4j.InitializeParams().apply {
                             workspaceFolders =
@@ -68,12 +68,12 @@ class AlignementLsp4jTest {
             // ServerInfo rempli par le moteur (compile 0.21.2, runtime
             // 0.22.0 — la liaison binaire tient).
             assertTrue(results.serverInfo.name.isNotBlank())
-            server.initialized(org.eclipse.lsp4j.InitializedParams())
+            serveur.initialized(org.eclipse.lsp4j.InitializedParams())
 
-            val items = compler(server, fixture)
+            val items = compler(serveur, fixture)
             assertTrue(items.isNotEmpty(), "la complétion propose (liaison 0.21.2 sous 0.22.0)")
-            server.shutdown().get(10, TimeUnit.SECONDS)
-            server.exit()
+            serveur.shutdown().get(10, TimeUnit.SECONDS)
+            serveur.exit()
         } finally {
             session.close()
         }
@@ -81,12 +81,12 @@ class AlignementLsp4jTest {
 
     /** didOpen + complétion sur la source fixture — les items résolus. */
     private fun compler(
-        server: org.eclipse.lsp4j.services.LanguageServer,
+        serveur: org.eclipse.lsp4j.services.LanguageServer,
         fixture: ProjetFixture,
     ): List<org.eclipse.lsp4j.CompletionItem> {
         val compl = fixture.dossierApp.resolve("Compl.java")
         Files.writeString(compl, SOURCE_COMPLETION)
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             org.eclipse.lsp4j.DidOpenTextDocumentParams(
                 org.eclipse.lsp4j.TextDocumentItem(
                     compl.toUri().toString(),
@@ -96,16 +96,16 @@ class AlignementLsp4jTest {
                 ),
             ),
         )
-        val (line, column) = positionAfter(SOURCE_COMPLETION, "Alp")
-        val response =
-            server.textDocumentService
+        val (line, colonne) = positionApres(SOURCE_COMPLETION, "Alp")
+        val reponse =
+            serveur.textDocumentService
                 .completion(
                     org.eclipse.lsp4j.CompletionParams(
                         org.eclipse.lsp4j.TextDocumentIdentifier(compl.toUri().toString()),
-                        org.eclipse.lsp4j.Position(line, column),
+                        org.eclipse.lsp4j.Position(line, colonne),
                     ),
                 ).get(30, TimeUnit.SECONDS)
-        return response.left ?: response.right.items
+        return reponse.left ?: reponse.right.items
     }
 
     /**
@@ -119,38 +119,38 @@ class AlignementLsp4jTest {
      */
     @Test
     fun `kotlin - le serveur du pack (0-21-2) fonctionne sous 0-22-0`() {
-        val server = ServerLanguageKotlin()
+        val serveur = ServerLanguageKotlin()
         run {
             val result =
-                server
+                serveur
                     .initialize(org.eclipse.lsp4j.InitializeParams())
                     .get(10, TimeUnit.SECONDS)
             assertTrue(result.serverInfo.name.isNotBlank(), "serverInfo rempli par le pack")
-            server.initialized(org.eclipse.lsp4j.InitializedParams())
+            serveur.initialized(org.eclipse.lsp4j.InitializedParams())
 
             val uri = (tmp.resolve("sonde.kt")).toUri().toString()
             val source = "fun salut() {}" + "\n" + "fun appel() { sal }" + "\n"
-            server.textDocumentService.didOpen(
+            serveur.textDocumentService.didOpen(
                 org.eclipse.lsp4j.DidOpenTextDocumentParams(
                     org.eclipse.lsp4j.TextDocumentItem(uri, "kotlin", 1, source),
                 ),
             )
-            val response =
-                server.textDocumentService
+            val reponse =
+                serveur.textDocumentService
                     .completion(
                         org.eclipse.lsp4j.CompletionParams(
                             org.eclipse.lsp4j.TextDocumentIdentifier(uri),
                             org.eclipse.lsp4j.Position(1, 17),
                         ),
                     ).get(30, TimeUnit.SECONDS)
-            val items = response.left ?: response.right.items
+            val items = reponse.left ?: reponse.right.items
             assertTrue(
                 items.any { it.label.startsWith("salut") },
                 "la complétion propose la fonction locale (liaison 0.21.2 sous 0.22.0) : " +
                     items.joinToString { it.label },
             )
-            server.shutdown().get(10, TimeUnit.SECONDS)
-            server.exit()
+            serveur.shutdown().get(10, TimeUnit.SECONDS)
+            serveur.exit()
         }
     }
 

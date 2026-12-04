@@ -9,7 +9,7 @@ import jo.codeide.lsp.kotlin.api.KindEntryKotlin
 import jo.codeide.lsp.kotlin.api.PreviewKotlin
 import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import jo.codeide.lsp.kotlin.api.KotlinLanguageSession
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.lsp.model.ConvertisseurModeleLsp
 import jo.codeide.lsp.model.KindEntree
 import jo.codeide.lsp.model.LecteurStatistiquesFichier
@@ -77,7 +77,7 @@ import java.util.logging.Logger
  */
 @Suppress("TooManyFunctions")
 public class SessionLspKotlin(
-    rootProject: File,
+    racineProjet: File,
     private val engine: KotlinLanguageEngineService = KotlinLanguageEngineService.unique,
     private val lecteurStats: LecteurStatistiquesFichier = LecteurStatistiquesFichierDisque(),
     private val directoryIndex: File? =
@@ -86,7 +86,7 @@ public class SessionLspKotlin(
     sessionJava: SessionLsp? = null,
 ) : Closeable {
     /** Racine du projet ouvert (identité de la session). */
-    public val root: File = rootProject
+    public val root: File = racineProjet
 
     /** Sessions moteur des connexions vivantes (fermées à [close] aussi). */
     private val sessionsVivantes = CopyOnWriteArrayList<KotlinLanguageSession>()
@@ -130,7 +130,7 @@ public class SessionLspKotlin(
     public val etatIndexation: StateFlow<EtatIndexation>
         get() = etatIndexationMutable.asStateFlow()
 
-    private var closed = false
+    private var fermee = false
 
     /**
      * Diffusion des événements de fichiers externes aux serveurs
@@ -141,9 +141,9 @@ public class SessionLspKotlin(
      * JSON-RPC n'attend jamais un scan).
      */
     private fun diffuserEvenementsFichiers(params: DidChangeWatchedFilesParams) {
-        for (server in serveursVivants) {
+        for (serveur in serveursVivants) {
             try {
-                server.workspaceService.didChangeWatchedFiles(params)
+                serveur.workspaceService.didChangeWatchedFiles(params)
             } catch (t: Throwable) {
                 LOGGER.log(Level.WARNING, "événements de fichiers à un serveur Kotlin échoués (ignorés)", t)
             }
@@ -158,16 +158,16 @@ public class SessionLspKotlin(
      * du classpath courant s'il y en a un (K3), suivie ici et refermée
      * par le serveur à `exit` — [close] rattrape les autres.
      */
-    public fun server(): LanguageServer {
+    public fun serveur(): LanguageServer {
         synchronized(this) {
-            check(!closed) { "SessionLspKotlin fermée — créer une nouvelle session" }
+            check(!fermee) { "SessionLspKotlin fermée — créer une nouvelle session" }
         }
         // Le rappel aLArret capture le serveur et SA session par variables
         // locales — affectées une fois construites (même patron que
         // [SessionLsp.serveur] côté Java).
         var inscrit: ServerLanguageKotlin? = null
         var sessionInscrite: KotlinLanguageSession? = null
-        val server =
+        val serveur =
             ServerLanguageKotlin(
                 fabriqueSession = { root ->
                     val sessionLangage = engine.createSession()
@@ -180,7 +180,7 @@ public class SessionLspKotlin(
                         sessionLangage.definirClasspath(
                             classpath
                                 ?: ClasspathKotlin(
-                                    entries = emptyList(),
+                                    entrees = emptyList(),
                                     rootsSources =
                                         root?.let { listOf(it.toString()) } ?: emptyList(),
                                     directoryIndex = directoryIndex?.absolutePath,
@@ -194,21 +194,21 @@ public class SessionLspKotlin(
                         )
                     }
                     synchronized(this) {
-                        if (!closed) {
+                        if (!fermee) {
                             sessionsVivantes.add(sessionLangage)
                             sessionInscrite = sessionLangage
                         }
                     }
                     sessionLangage
                 },
-                callbackStop = {
-                    inscrit?.let { live -> serveursVivants.remove(live) }
+                rappelArret = {
+                    inscrit?.let { vivant -> serveursVivants.remove(vivant) }
                     sessionInscrite?.let { session -> sessionsVivantes.remove(session) }
                 },
             )
-        inscrit = server
-        serveursVivants.add(server)
-        return server
+        inscrit = serveur
+        serveursVivants.add(serveur)
+        return serveur
     }
 
     /**
@@ -218,8 +218,8 @@ public class SessionLspKotlin(
      */
     public fun definitions(): List<LanguageServerDefinition> =
         listOf(
-            DefinitionServeurLspKotlin(EXTENSION_KT) { server() },
-            DefinitionServeurLspKotlin(EXTENSION_SCRIPT) { server() },
+            DefinitionServeurLspKotlin(EXTENSION_KT) { serveur() },
+            DefinitionServeurLspKotlin(EXTENSION_SCRIPT) { serveur() },
         )
 
     /**
@@ -233,8 +233,8 @@ public class SessionLspKotlin(
      * @param resultat résultat BRUT du protocole tooling (post-sync).
      */
     public fun appliquerClasspath(result: ClasspathResult) {
-        val project = ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats)
-        appliquerModele(project)
+        val projet = ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats)
+        appliquerModele(projet)
     }
 
     /**
@@ -244,14 +244,14 @@ public class SessionLspKotlin(
      * retrouve ses segments QUASI INSTANTANÉMENT, la sync fraîche
      * remplacera si l'empreinte a changé.
      */
-    public fun appliquerModele(project: ProjetLsp) {
+    public fun appliquerModele(projet: ProjetLsp) {
         val classpath: ClasspathKotlin
         synchronized(this) {
-            if (closed) return
+            if (fermee) return
             classpath =
                 ClasspathKotlin(
-                    entries = entreesIndexables(project),
-                    rootsSources = rootsSources(project).map { it.absolutePath },
+                    entrees = entreesIndexables(projet),
+                    rootsSources = rootsSources(projet).map { it.absolutePath },
                     directoryIndex = directoryIndex?.absolutePath,
                 )
             classpathCurrent = classpath
@@ -266,9 +266,9 @@ public class SessionLspKotlin(
                 phase = PhaseIndexation.CONSTRUCTION,
                 faits = 0,
                 total = 0,
-                entryCurrent = null,
-                warnings = emptyList(),
-                errors = emptyList(),
+                entreeCourante = null,
+                avertissements = emptyList(),
+                erreurs = emptyList(),
             )
         val prisEnCharge =
             try {
@@ -303,9 +303,9 @@ public class SessionLspKotlin(
                 phase = PhaseIndexation.PRET,
                 faits = 0,
                 total = 0,
-                entryCurrent = null,
-                warnings = emptyList(),
-                errors = emptyList(),
+                entreeCourante = null,
+                avertissements = emptyList(),
+                erreurs = emptyList(),
             )
     }
 
@@ -334,7 +334,7 @@ public class SessionLspKotlin(
      *
      * @return `false` (aucune reprise exposée par le pack neuf).
      */
-    public fun reesayerFailures(): Boolean {
+    public fun reesayerEchecs(): Boolean {
         LOGGER.fine("reprise des échecs non exposée par le pack neuf (no-op honnête)")
         return false
     }
@@ -352,35 +352,35 @@ public class SessionLspKotlin(
      * plateforme absente — mêmes exemptions que ladite fonction).
      */
     @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
-    private fun entreesIndexables(project: ProjetLsp): List<EntryClasspathKotlin> {
-        val entries = LinkedHashMap<String, EntryClasspathKotlin>()
-        for (module in project.modules) {
-            for (entry in module.classpath.entries) {
-                if (entry.kind != KindEntree.JAR && entry.kind != KindEntree.AAR) continue
-                if (!entry.existe || !lecteurStats.existe(entry.path)) continue
-                entries.putIfAbsent(
-                    entry.fingerprint,
+    private fun entreesIndexables(projet: ProjetLsp): List<EntryClasspathKotlin> {
+        val entrees = LinkedHashMap<String, EntryClasspathKotlin>()
+        for (module in projet.modules) {
+            for (entree in module.classpath.entrees) {
+                if (entree.kind != KindEntree.JAR && entree.kind != KindEntree.AAR) continue
+                if (!entree.existe || !lecteurStats.existe(entree.chemin)) continue
+                entrees.putIfAbsent(
+                    entree.empreinte,
                     EntryClasspathKotlin(
-                        kind = if (entry.kind == KindEntree.AAR) KindEntryKotlin.AAR else KindEntryKotlin.JAR,
-                        path = entry.path,
-                        fingerprint = entry.fingerprint,
+                        kind = if (entree.kind == KindEntree.AAR) KindEntryKotlin.AAR else KindEntryKotlin.JAR,
+                        chemin = entree.chemin,
+                        empreinte = entree.empreinte,
                     ),
                 )
             }
         }
-        for (module in project.modules) {
+        for (module in projet.modules) {
             if (module.ignore) continue
             val plateforme = module.androidJar ?: continue
             if (!lecteurStats.existe(plateforme)) continue
-            val fingerprint =
+            val empreinte =
                 jo.codeide.lsp.model.Empreintes
-                    .fingerprintFile(plateforme, lecteurStats)
-            entries.putIfAbsent(
-                fingerprint,
-                EntryClasspathKotlin(KindEntryKotlin.JAR, plateforme, fingerprint),
+                    .empreinteFichier(plateforme, lecteurStats)
+            entrees.putIfAbsent(
+                empreinte,
+                EntryClasspathKotlin(KindEntryKotlin.JAR, plateforme, empreinte),
             )
         }
-        return entries.values.toList()
+        return entrees.values.toList()
     }
 
     /**
@@ -388,9 +388,9 @@ public class SessionLspKotlin(
      * suivront avec le raffinement par module ; les sources du frère
      * transitent par le classpath, K3 sous-rapporte sciemment).
      */
-    private fun rootsSources(project: ProjetLsp): List<File> {
+    private fun rootsSources(projet: ProjetLsp): List<File> {
         val roots = LinkedHashSet<File>()
-        for (module in project.modules) {
+        for (module in projet.modules) {
             if (module.ignore) continue
             (module.sources.principal + module.sources.generes).forEach { roots.add(File(it)) }
         }
@@ -430,8 +430,8 @@ public class SessionLspKotlin(
      */
     public override fun close() {
         synchronized(this) {
-            if (closed) return
-            closed = true
+            if (fermee) return
+            fermee = true
         }
         desinscriptionSurveillance?.let { desinscription ->
             try {

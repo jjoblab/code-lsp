@@ -231,6 +231,6 @@ public sealed interface ResultatVidageCache {
 
     /** Vidage refusé — la raison est affichable telle quelle. */
     public data class Refusee(
-        public val reason: RaisonRefusVidage,
+        public val raison: RaisonRefusVidage,
     ) : ResultatVidageCache
 }

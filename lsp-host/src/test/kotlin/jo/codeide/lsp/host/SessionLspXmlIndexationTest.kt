@@ -2,11 +2,11 @@ package jo.codeide.lsp.host
 
 import jo.codeide.lsp.model.ProjetLsp
 import jo.lspxml.api.ClasspathXml
-import jo.lspxml.api.EventIndexationXml
-import jo.lspxml.api.XmlLanguageEngine
-import jo.lspxml.api.ObserverIndexationXml
+import jo.lspxml.api.EvenementIndexationXml
+import jo.lspxml.api.MoteurLangageXml
+import jo.lspxml.api.ObservateurIndexationXml
 import jo.lspxml.api.PhaseIndexationXml
-import jo.lspxml.api.XmlLanguageSession
+import jo.lspxml.api.SessionLangageXml
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -24,42 +24,42 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class SessionLspXmlIndexationTest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     /** Moteur factice OBSERVABLE : le test pousse les événements. */
     private class MoteurObservable(
         var definisPrisEnCharge: Boolean = true,
         var annulation: Boolean = true,
-        var resume: Boolean = true,
-    ) : XmlLanguageEngine {
-        var observer: ObserverIndexationXml? = null
+        var reprise: Boolean = true,
+    ) : MoteurLangageXml {
+        var observateur: ObservateurIndexationXml? = null
         val classpathsMoteur = CopyOnWriteArrayList<ClasspathXml>()
 
         override val identifiant: String = "test.xml.observable"
         override val version: String = "test"
         override val versionMinimaleApp: String = "0"
 
-        override fun analyzeSource(text: CharSequence): jo.lspxml.parse.DocumentXml = error("hors périmètre du test")
+        override fun analyserSource(text: CharSequence): jo.lspxml.parse.DocumentXml = error("hors périmètre du test")
 
-        override fun createSession(): XmlLanguageSession = error("hors périmètre du test")
+        override fun createSession(): SessionLangageXml = error("hors périmètre du test")
 
         override fun definirClasspath(classpath: ClasspathXml): Boolean {
             classpathsMoteur.add(classpath)
             return definisPrisEnCharge
         }
 
-        override fun recordObserverIndexation(observer: ObserverIndexationXml): Closeable {
-            this.observer = observer
-            return Closeable { this.observer = null }
+        override fun enregistrerObservateurIndexation(observateur: ObservateurIndexationXml): Closeable {
+            this.observateur = observateur
+            return Closeable { this.observateur = null }
         }
 
         override fun cancelPassage(): Boolean = annulation
 
-        override fun reesayerFailures(): Boolean = resume
+        override fun reesayerEchecs(): Boolean = reprise
     }
 
-    private fun evenementPret(): EventIndexationXml =
-        EventIndexationXml.INITIAL.copy(
+    private fun evenementPret(): EvenementIndexationXml =
+        EvenementIndexationXml.INITIAL.copy(
             phase = PhaseIndexationXml.PRET,
             faits = 2,
             total = 2,
@@ -70,46 +70,46 @@ class SessionLspXmlIndexationTest {
     fun `etatIndexation - traduction et fenetres pack ancien et neuf`() {
         // Pack NEUF : la fenêtre CONSTRUCTION attend les événements.
         val neuf = MoteurObservable(definisPrisEnCharge = true)
-        val facadeNeuf = SessionLspXml(directoryTemp.resolve("neuf"), neuf)
-        facadeNeuf.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"), null)
+        val facadeNeuf = SessionLspXml(dossierTemp.resolve("neuf"), neuf)
+        facadeNeuf.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"), null)
         assertEquals(PhaseIndexation.CONSTRUCTION, facadeNeuf.etatIndexation.value.phase)
-        neuf.observer?.onEvent(evenementPret())
+        neuf.observateur?.onEvent(evenementPret())
         assertEquals(PhaseIndexation.PRET, facadeNeuf.etatIndexation.value.phase)
         assertEquals(2, facadeNeuf.etatIndexation.value.faits)
         assertTrue(facadeNeuf.etatIndexation.value.settled)
         facadeNeuf.close()
 
         // Pack ANCIEN : la fenêtre referme PRET après la poussée.
-        val old = MoteurObservable(definisPrisEnCharge = false)
-        val facadeAncien = SessionLspXml(directoryTemp.resolve("ancien"), old)
-        facadeAncien.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"), null)
+        val ancien = MoteurObservable(definisPrisEnCharge = false)
+        val facadeAncien = SessionLspXml(dossierTemp.resolve("ancien"), ancien)
+        facadeAncien.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"), null)
         assertEquals(PhaseIndexation.PRET, facadeAncien.etatIndexation.value.phase)
-        assertEquals(1, old.classpathsMoteur.size)
+        assertEquals(1, ancien.classpathsMoteur.size)
         facadeAncien.close()
     }
 
     @Test
     fun `controles - passe-plats gardes vers le moteur (D4 et D5)`() {
-        val engine = MoteurObservable(annulation = false, resume = false)
-        val facade = SessionLspXml(directoryTemp.resolve("controles"), engine)
+        val engine = MoteurObservable(annulation = false, reprise = false)
+        val facade = SessionLspXml(dossierTemp.resolve("controles"), engine)
         assertEquals(false, facade.cancelPassage())
-        assertEquals(false, facade.reesayerFailures())
+        assertEquals(false, facade.reesayerEchecs())
         engine.annulation = true
-        engine.resume = true
+        engine.reprise = true
         assertEquals(true, facade.cancelPassage())
-        assertEquals(true, facade.reesayerFailures())
+        assertEquals(true, facade.reesayerEchecs())
         facade.close()
     }
 
     @Test
     fun `close desinscrit - une facade morte ne recoit plus rien`() {
         val engine = MoteurObservable()
-        val facade = SessionLspXml(directoryTemp.resolve("close"), engine)
-        facade.appliquerModele(ProjetLsp(directoryTemp.path, emptyList(), "projet"), null)
+        val facade = SessionLspXml(dossierTemp.resolve("close"), engine)
+        facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"), null)
         facade.close()
-        val before = facade.etatIndexation.value
-        engine.observer?.onEvent(evenementPret())
-        assertEquals(before, facade.etatIndexation.value)
-        assertTrue(engine.observer == null, "l'observateur est désinscrit")
+        val avant = facade.etatIndexation.value
+        engine.observateur?.onEvent(evenementPret())
+        assertEquals(avant, facade.etatIndexation.value)
+        assertTrue(engine.observateur == null, "l'observateur est désinscrit")
     }
 }

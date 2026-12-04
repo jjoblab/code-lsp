@@ -3,7 +3,7 @@ package jo.codeide.lsp.host.harnais
 import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -58,12 +58,12 @@ public object ServeurStdio {
         // ── Chaîne de production : index réel + vue fusion ─────────────
         val sessionJava =
             SessionLsp(
-                rootProject = root,
+                racineProjet = root,
                 stockageIndex = directoryIndex ?: File(root, "index"),
             )
         // Classpath miroir de la production : stdlib + PLATEFORME
         // (CodeIDE nourrit toujours l'union jars + android.jar).
-        val entries =
+        val entrees =
             listOfNotNull(
                 stdlib?.let { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, "compile") },
                 androidJar?.let { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, "platform") },
@@ -78,7 +78,7 @@ public object ServeurStdio {
                         ClasspathModule(
                             name = ":app",
                             sourceDirs = listOf(sources.absolutePath),
-                            entries = entries,
+                            entries = entrees,
                         ),
                     ),
             )
@@ -91,7 +91,7 @@ public object ServeurStdio {
         // ── Façade Kotlin nourrie + serveur LSP4J sur stdio ────────────
         val facadeKotlin =
             SessionLspKotlin(
-                rootProject = root,
+                racineProjet = root,
                 directoryIndex = dossierIndexKotlin,
                 sessionJava = sessionJava,
             )
@@ -101,10 +101,10 @@ public object ServeurStdio {
         // DÉTERMINISATION des scénarios vit côté CLIENT (la sonde
         // d'index de SondesIndexPack est jouée par le harnais après
         // initialize/initialized, sur le VRAI transport).
-        val server = facadeKotlin.server()
+        val serveur = facadeKotlin.serveur()
 
-        val lanceur = LSPLauncher.createServerLauncher(server, System.`in`, System.out)
-        (server as ServerLanguageKotlin).connect(lanceur.remoteProxy)
+        val lanceur = LSPLauncher.createServerLauncher(serveur, System.`in`, System.out)
+        (serveur as ServerLanguageKotlin).connect(lanceur.remoteProxy)
         lanceur.startListening().get()
 
         // stdin fermé (le client a fini) : arrêt exhaustif, sortie propre.

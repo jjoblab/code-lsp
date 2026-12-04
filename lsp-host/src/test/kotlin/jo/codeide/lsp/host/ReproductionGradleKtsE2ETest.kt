@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import jo.codeide.lsp.kotlin.protocole.ServerLanguageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -31,11 +31,11 @@ import java.util.concurrent.TimeUnit
  */
 class ReproductionGradleKtsE2ETest {
     @field:TempDir
-    public lateinit var directoryTemp: File
+    public lateinit var dossierTemp: File
 
     /** Client espion minimal (même contrat que les suites L2). */
     private class EspionClient : org.eclipse.lsp4j.services.LanguageClient {
-        public val received: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
+        public val recus: MutableList<org.eclipse.lsp4j.PublishDiagnosticsParams> =
             java.util.concurrent.CopyOnWriteArrayList()
 
         override fun telemetryEvent(objet: Any?) {
@@ -43,7 +43,7 @@ class ReproductionGradleKtsE2ETest {
         }
 
         override fun publishDiagnostics(diagnostics: org.eclipse.lsp4j.PublishDiagnosticsParams) {
-            received.add(diagnostics)
+            recus.add(diagnostics)
         }
 
         override fun showMessage(params: org.eclipse.lsp4j.MessageParams) {
@@ -66,7 +66,7 @@ class ReproductionGradleKtsE2ETest {
     @Suppress("LongMethod")
     @Test
     public fun `gradle kts - build gradle kts du template, zero faux positif`() {
-        val root = directoryTemp.resolve("projet-gradle")
+        val root = dossierTemp.resolve("projet-gradle")
         val sources = File(root, "src/main/java")
         sources.mkdirs()
         val jarStdlib =
@@ -92,22 +92,22 @@ class ReproductionGradleKtsE2ETest {
                         ),
                     ),
             )
-        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        val sessionJava = SessionLsp(racineProjet = root, stockageIndex = File(root, "index"))
         sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) { sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET } }
         }
-        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        val facade = SessionLspKotlin(racineProjet = root, sessionJava = sessionJava)
         facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val server = facade.server() as ServerLanguageKotlin
+        val serveur = facade.serveur() as ServerLanguageKotlin
         val espion = EspionClient()
-        server.connect(espion)
-        server.initialize(InitializeParams()).join()
-        server.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(server)
+        serveur.connect(espion)
+        serveur.initialize(InitializeParams()).join()
+        serveur.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(serveur)
 
         // LE build.gradle.kts du template (viewBinding, version catalog).
         val file = File(root, "build.gradle.kts")
@@ -162,12 +162,12 @@ class ReproductionGradleKtsE2ETest {
             """.trimIndent()
         file.writeText(source)
         val uri = file.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val diagnostics =
-            espion.received.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
+            espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
         System.out.println("=== DIAGNOSTICS BUILD.GRADLE.KTS (${diagnostics.size}) ===")
         diagnostics.forEach { System.out.println("  ${it.code} ${it.message}") }
         assertTrue(
@@ -185,12 +185,12 @@ class ReproductionGradleKtsE2ETest {
         val sourceGarde = "val x: java.io.Fichier? = null\n"
         fichierGarde.writeText(sourceGarde)
         val uriGarde = fichierGarde.toURI().toString()
-        server.textDocumentService.didOpen(
+        serveur.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uriGarde, "kotlin", 1, sourceGarde)),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
         val nonResolus =
-            (espion.received.lastOrNull { it.uri == uriGarde }?.diagnostics ?: emptyList())
+            (espion.recus.lastOrNull { it.uri == uriGarde }?.diagnostics ?: emptyList())
                 .filter { it.message.contains("non résolue") }
         assertEquals(
             1,

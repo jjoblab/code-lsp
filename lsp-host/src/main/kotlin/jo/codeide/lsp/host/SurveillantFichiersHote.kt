@@ -52,22 +52,22 @@ internal class SurveillantFichiersHote(
      * scope de la façade (annulé à close) ; le périodique est
      * STABLE aux dérive d'horloge (mtime seul, jamais l'heure murale).
      */
-    internal fun loop(
+    internal fun boucle(
         scope: CoroutineScope,
         dispatcheur: CoroutineDispatcher,
         destination: Destination,
     ): Job {
         if (periodeMs <= 0) return Job()
         return scope.launch(dispatcheur) {
-            var previous = snapshot()
+            var previous = instantane()
             while (isActive) {
                 delay(periodeMs)
-                val current = snapshot()
-                val events = evenementsEntre(previous, current)
+                val current = instantane()
+                val evenements = evenementsEntre(previous, current)
                 previous = current
-                if (events.isNotEmpty()) {
+                if (evenements.isNotEmpty()) {
                     try {
-                        destination.recevoir(DidChangeWatchedFilesParams(events))
+                        destination.recevoir(DidChangeWatchedFilesParams(evenements))
                     } catch (t: Throwable) {
                         // Destination fautive (serveur en arrêt) — le
                         // tour suivant retentera (baseline déjà mise à
@@ -87,18 +87,18 @@ internal class SurveillantFichiersHote(
      * évènements en ordre du chemin.
      */
     internal fun unTour(
-        before: Map<String, Long>,
-        after: Map<String, Long>,
-    ): List<FileEvent> = evenementsEntre(before, after)
+        avant: Map<String, Long>,
+        apres: Map<String, Long>,
+    ): List<FileEvent> = evenementsEntre(avant, apres)
 
     /**
      * Instantané des fichiers surveillés : chemin absolu → mtime. Walk
      * borné (plafond du scan), dossiers cachés/build exclus — le même
      * périmètre que les balayages des moteurs (cohérence des invalidations).
      */
-    internal fun snapshot(): Map<String, Long> {
+    internal fun instantane(): Map<String, Long> {
         val result = LinkedHashMap<String, Long>()
-        traverse(root, result)
+        parcourir(root, result)
         return result
     }
 
@@ -107,28 +107,28 @@ internal class SurveillantFichiersHote(
      * disparu = Deleted — en ordre du chemin (deterministe, testable).
      */
     private fun evenementsEntre(
-        before: Map<String, Long>,
-        after: Map<String, Long>,
+        avant: Map<String, Long>,
+        apres: Map<String, Long>,
     ): List<FileEvent> {
-        val events = mutableListOf<FileEvent>()
-        for ((path, mtime) in after) {
-            val old = before[path]
+        val evenements = mutableListOf<FileEvent>()
+        for ((chemin, mtime) in apres) {
+            val ancien = avant[chemin]
             when {
-                old == null -> events.add(event(path, FileChangeType.Created))
-                old != mtime -> events.add(event(path, FileChangeType.Changed))
+                ancien == null -> evenements.add(evenement(chemin, FileChangeType.Created))
+                ancien != mtime -> evenements.add(evenement(chemin, FileChangeType.Changed))
             }
         }
-        for (path in before.keys) {
-            if (path !in after) events.add(event(path, FileChangeType.Deleted))
+        for (chemin in avant.keys) {
+            if (chemin !in apres) evenements.add(evenement(chemin, FileChangeType.Deleted))
         }
-        return events.sortedBy { it.uri }
+        return evenements.sortedBy { it.uri }
     }
 
     /** Event LSP avec l'URI file:// du chemin (convention des moteurs). */
-    private fun event(
-        path: String,
+    private fun evenement(
+        chemin: String,
         type: FileChangeType,
-    ): FileEvent = FileEvent(File(path).toURI().toString(), type)
+    ): FileEvent = FileEvent(File(chemin).toURI().toString(), type)
 
     /**
      * Marche récursive bornée (miroir ScanProjet.parcourir côté Kotlin) :
@@ -141,23 +141,23 @@ internal class SurveillantFichiersHote(
      * exclusion) sont des ISSUES du parcours borné, miroir du scan.
      */
     @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
-    private fun traverse(
-        directory: File,
+    private fun parcourir(
+        dossier: File,
         result: LinkedHashMap<String, Long>,
     ) {
-        if (result.size >= BORN_FILES) return
-        val children = directory.listFiles() ?: return
-        for (child in children.sortedBy { it.name }) {
-            if (result.size >= BORN_FILES) return
+        if (result.size >= BORN_FICHIERS) return
+        val children = dossier.listFiles() ?: return
+        for (enfant in children.sortedBy { it.name }) {
+            if (result.size >= BORN_FICHIERS) return
             when {
-                child.isDirectory -> {
-                    if (child.name !in EXCLUSIONS && !child.name.startsWith(".")) {
-                        traverse(child, result)
+                enfant.isDirectory -> {
+                    if (enfant.name !in EXCLUSIONS && !enfant.name.startsWith(".")) {
+                        parcourir(enfant, result)
                     }
                 }
 
-                child.isFile && child.extension in EXTENSIONS_SUIVIES -> {
-                    result[child.absolutePath] = child.lastModified()
+                enfant.isFile && enfant.extension in EXTENSIONS_SUIVIES -> {
+                    result[enfant.absolutePath] = enfant.lastModified()
                 }
             }
         }
@@ -165,7 +165,7 @@ internal class SurveillantFichiersHote(
 
     private companion object {
         /** Borne de fichiers suivis (troncation honnête au-delà). */
-        private const val BORN_FILES: Int = 2000
+        private const val BORN_FICHIERS: Int = 2000
 
         /** Dossiers exclus (sorties, caches — mêmes que les scans). */
         private val EXCLUSIONS: Set<String> = setOf("build", ".git", ".gradle")
