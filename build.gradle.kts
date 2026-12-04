@@ -479,9 +479,13 @@ allprojects {
     // JitPack (build à la demande du dépôt public, https://jitpack.io)
     // appelle ce build avec -Pgroup=com.github.jjoblab -Pversion=<tag> :
     // on honore ces propriétés pour publier sous com.github.jjoblab:<tag>
-    // (consommation anonyme). Sans elles (CI, publish.yml, usage local),
-    // les coordonnées du dépôt restent inchangées.
-    version = (findProperty("version") as String?) ?: "2.0.0"
+    // (consommation anonyme). ATTENTION : sans -P, « version » existe
+    // DÉJÀ comme propriété de projet (convention Gradle = "unspecified")
+    // — le repli doit donc filtrer « unspecified » et vide, sinon CI et
+    // publish.yml construiraient tout en version "unspecified".
+    version = (findProperty("version") as? String)
+        ?.takeIf { it.isNotBlank() && it != "unspecified" }
+        ?: "2.0.0"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES

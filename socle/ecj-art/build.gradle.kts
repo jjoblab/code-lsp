@@ -149,7 +149,7 @@ publishing {
     }
     publications {
         create<MavenPublication>("compagnonEcjArt") {
-            groupId = (findProperty("group") as String?) ?: "jo.codeide.lsp.java"
+            groupId = (findProperty("group") as? String)?.takeIf { it.isNotBlank() } ?: "jo.codeide.lsp.java"
             artifactId = "jo-codeide-lsp-java-ecj-art"
             version = project.version.toString()
             artifact(jarEcjPatche)
