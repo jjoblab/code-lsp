@@ -51,7 +51,72 @@ et leurs distributions zip. Les documents d'**intégration historiques**
 [`lsp-java/docs/`](lsp-java/docs/INDEX.md) — ils décrivent un consommateur
 qui n'existe plus en l'état.
 
-## 3. Démarrage rapide
+## 3. Consommer un serveur dans votre projet
+
+Deux voies garanties — choisissez selon que vous branchez un **éditeur**
+ou que vous **embarquez** le moteur dans une application.
+
+### a) Voie « distribution » (éditeur, client LSP — recommandée)
+
+Chaque moteur se lance comme un **process LSP sur stdio**, avec son
+runtime complet embarqué (aucun classpath à monter ; `lspjava` inclut
+le compagnon ECJ patché).
+
+```bash
+# 1. Obtenir la distribution : depuis une release (public, sans jeton)…
+#    https://github.com/jjoblab/code-lsp/releases → lspjava-<v>.zip
+#    (attachée automatiquement au premier tag de la branche refonte ;
+#     avant cela, la construire en une commande :)
+./gradlew :java:distribuer          # → lsp-java/moteur/build/distribution/lspjava/
+
+# 2. Lancer (JDK 21 requis sur la machine)
+bin/lspjava                         # ou : java -jar lib/lspjava.jar
+bin/lspjava --aide                  # options et drapeaux documentés
+bin/lspjava --version
+```
+
+Côté client, n'importe quel client LSP standard fait l'affaire :
+Neovim (lspconfig : `cmd = { "bin/lspjava" }`, `root_dir` du projet
+ouvert), VS Code (extension lançant le binaire via `LanguageClient`),
+eclipse LSP4E, ou votre propre client (LSP4J côté Java). Le protocole
+et la surface exacte de chaque serveur sont documentés dans son
+`USAGE.md` (§ Liens en tête de chaque README moteur).
+
+### b) Voie « artefact Maven » (embarquement applicatif)
+
+Les artefacts vivent sur **GitHub Packages** (jeton PAT `read:packages`
+requis pour télécharger — même depuis un dépôt public) :
+
+```kotlin
+// Gradle (settings ou build) :
+repositories {
+    maven("https://maven.pkg.github.com/jjoblab/code-lsp") {
+        credentials {
+            username = "<votre-utilisateur-GitHub>"
+            password = "<PAT read:packages>"
+        }
+    }
+}
+dependencies {
+    implementation("jo.codeide.lsp.java:jo-codeide-lsp-java:<v>")
+    runtimeOnly("jo.codeide.lsp.java:jo-codeide-lsp-java-ecj-art:<v>") // EPL-2.0, compilateur — requis pour du Java
+    // ou : implementation("jo.codeide.lsp.kotlin:jo-codeide-lsp-kotlin:<v>")
+    //      implementation("jo.codeide.lsp.xml:jo-codeide-lsp-xml:<v>")
+}
+```
+
+Versions **en ligne aujourd'hui : 1.x** (API française, publiées par les
+tags `v1.*`). La **2.0.0** (API anglaise, cette branche) sera publiée par
+le premier tag `v2*`. Le compagnon ECJ est publié séparément du moteur
+(l'artefact moteur reste sans ECJ embarqué — même politique que le dist).
+
+### c) JitPack ?
+
+Le dépôt est public, donc constructible en théorie
+(`com.github.jjoblab:code-lsp`), mais ce n'est **pas** une voie testée
+ni documentée ici : les voies garanties sont a) et b).
+
+## 4. Travailler sur les sources (démarrage rapide)
 
 Prérequis : JDK 21 (le plugin foojay le télécharge sinon). Wrapper Gradle
 8.13 inclus.
@@ -75,7 +140,7 @@ Les bancs à baselines signées échouent volontairement sur toute divergence
 inexpliquée (`-Dparite.majBase=true --rerun-tasks` pour re-signer après un
 changement expliqué).
 
-## 4. État de la CI
+## 5. État de la CI
 
 La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) exécute à
 chaque push : build et tests JDK 21, bancs Java (empreinte/latence N1,
@@ -92,7 +157,7 @@ force push et suppression interdits). Le chantier en cours vit sur
 `etude/moteur-kotlin` sont conservées et tagguées `etude-java-final` /
 `etude-kotlin-final`.
 
-## 5. Gouvernance (clean-room, provenance, licences)
+## 6. Gouvernance (clean-room, provenance, licences)
 
 - **Licence du dépôt : Apache-2.0** ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE),
   ADR 0001). Dépôt propriétaire `jjoblab` (Olson).
@@ -113,7 +178,7 @@ force push et suppression interdits). Le chantier en cours vit sur
   Platform/Android Studio comme références de comportement, ecj/JDT,
   lsp4j, compilateur Kotlin K2…) — aucun autre nom, aucune copie de code.
 
-## 6. Travailler sur le dépôt
+## 7. Travailler sur le dépôt
 
 Les règles complètes (langue, KDoc, commits, push, multi-agents) sont dans
 [`AGENTS.md`](AGENTS.md). En bref :
@@ -127,7 +192,7 @@ Les règles complètes (langue, KDoc, commits, push, multi-agents) sont dans
   squash/rebase des branches publiées — fusions par commit de fusion ;
 - un agent = un périmètre de dossiers déclaré ; la **CI est l'arbitre**.
 
-## 7. Index des documents
+## 8. Index des documents
 
 - Transverse : [`docs/INDEX.md`](docs/INDEX.md),
   [`docs/GOUVERNANCE.md`](docs/GOUVERNANCE.md), journal
