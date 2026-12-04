@@ -1,8 +1,8 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.concurrence.EpoqueRetiree
-import jo.codeide.lsp.java.diagnostics.Plage
-import jo.codeide.lsp.java.interne.LectureAst
+import jo.codeide.lsp.java.concurrency.EpochRemoved
+import jo.codeide.lsp.java.diagnostics.TextRange
+import jo.codeide.lsp.java.internal.ReadAst
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression
 import org.eclipse.jdt.internal.compiler.ast.Assignment
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
@@ -64,10 +64,10 @@ import kotlin.io.path.readText
  *   (services construits hors moteur).
  */
 public class ServiceUsages(
-    private val racines: List<Path>,
-    private val indexMots: IndexMotsSources,
-    private val resoudre: (String, String) -> CompilationUnitDeclaration?,
-    private val estCoupe: () -> Boolean = { false },
+    private val roots: List<Path>,
+    private val indexWords: IndexWordsSources,
+    private val resolve: (String, String) -> CompilationUnitDeclaration?,
+    private val isCut: () -> Boolean = { false },
 ) {
 
     // ------------------------------------------------------------------ //
@@ -88,51 +88,51 @@ public class ServiceUsages(
      * @return les usages triés (chemin, offset) — vide honnête.
      */
     public fun references(
-        chemin: String,
+        path: String,
         source: String,
         offset: Int,
-        inclureDeclaration: Boolean = true,
+        includeDeclaration: Boolean = true,
     ): List<Usage> {
-        val arbre = runCatching { resoudre(chemin, source) }.getOrNull() ?: return emptyList()
-        val symbole = CollecteurSymbole(source, offset)
-        LectureAst.traverserResilient(arbre, symbole)
-        val cible = symbole.symbole() ?: return emptyList()
-        val tous = ArrayList<Usage>()
-        val cheminCourant = fichierCourant(chemin)?.toString() ?: chemin
+        val tree = runCatching { resolve(path, source) }.getOrNull() ?: return emptyList()
+        val symbol = CollectorSymbol(source, offset)
+        ReadAst.traverseResilient(tree, symbol)
+        val target = symbol.symbol() ?: return emptyList()
+        val all = ArrayList<Usage>()
+        val pathCurrent = fileCurrent(path)?.toString() ?: path
 
         // LOCALE : périmètre de l'unité courante (identité de binding).
-        if (cible.nature == NatureSymbole.LOCALE) {
-            val locale = cible.bindingEcj as? LocalVariableBinding ?: return emptyList()
-            val collecteur = CollecteurUsages(source, null, locale)
-            LectureAst.traverserResilient(arbre, collecteur)
-            tous.addAll(collecteur.occurrences.map { Usage(cheminCourant, it.plage, it.estDeclaration) })
-            return filtrerDeclaration(tous, inclureDeclaration)
+        if (target.nature == NatureSymbol.LOCALE) {
+            val locale = target.bindingEcj as? LocalVariableBinding ?: return emptyList()
+            val collector = CollectorUsages(source, null, locale)
+            ReadAst.traverseResilient(tree, collector)
+            all.addAll(collector.occurrences.map { Usage(pathCurrent, it.range, it.isDeclaration) })
+            return filterDeclaration(all, includeDeclaration)
         }
 
-        val cle = cible.cleUsages ?: return emptyList()
-        val mot = motDe(cle)
+        val key = target.keyUsages ?: return emptyList()
+        val word = wordOf(key)
 
         // Document courant : la source DONNÉE (overlay tampon ouvert).
-        val collecteurCourant = CollecteurUsages(source, cle, null)
-        LectureAst.traverserResilient(arbre, collecteurCourant)
-        tous.addAll(collecteurCourant.occurrences.map { Usage(cheminCourant, it.plage, it.estDeclaration) })
+        val collectorCurrent = CollectorUsages(source, key, null)
+        ReadAst.traverseResilient(tree, collectorCurrent)
+        all.addAll(collectorCurrent.occurrences.map { Usage(pathCurrent, it.range, it.isDeclaration) })
 
         // Autres fichiers : candidats de l'index de mots, texte disque.
-        val disqueCourant = fichierCourant(chemin)
-        for (fichier in indexMots.fichiersPour(mot)) {
-            pointDeControle() // V-F1 : coupure fine par fichier balayé
-            if (disqueCourant != null && fichier == disqueCourant) continue // déjà servi (overlay)
-            val texte = try {
-                fichier.readText()
+        val diskCurrent = fileCurrent(path)
+        for (file in indexWords.filesFor(word)) {
+            pointOfControl() // V-F1 : coupure fine par fichier balayé
+            if (diskCurrent != null && file == diskCurrent) continue // déjà servi (overlay)
+            val text = try {
+                file.readText()
             } catch (_: Exception) {
                 continue
             }
-            val arbreFichier = runCatching { resoudre(fichier.toString(), texte) }.getOrNull() ?: continue
-            val collecteur = CollecteurUsages(texte, cle, null)
-            LectureAst.traverserResilient(arbreFichier, collecteur)
-            tous.addAll(collecteur.occurrences.map { Usage(fichier.toString(), it.plage, it.estDeclaration) })
+            val treeFile = runCatching { resolve(file.toString(), text) }.getOrNull() ?: continue
+            val collector = CollectorUsages(text, key, null)
+            ReadAst.traverseResilient(treeFile, collector)
+            all.addAll(collector.occurrences.map { Usage(file.toString(), it.range, it.isDeclaration) })
         }
-        return filtrerDeclaration(tous, inclureDeclaration)
+        return filterDeclaration(all, includeDeclaration)
     }
 
     /**
@@ -146,45 +146,45 @@ public class ServiceUsages(
      * @param offset la position du caret.
      * @return les usages exhaustifs (même forme que [references]).
      */
-    public fun referencesParBalayageComplet(chemin: String, source: String, offset: Int): List<Usage> {
-        val arbre = runCatching { resoudre(chemin, source) }.getOrNull() ?: return emptyList()
-        val symbole = CollecteurSymbole(source, offset)
-        LectureAst.traverserResilient(arbre, symbole)
-        val cible = symbole.symbole() ?: return emptyList()
-        val disqueCourant = fichierCourant(chemin)
-        val cheminCourant = disqueCourant?.toString() ?: chemin
-        val tous = ArrayList<Usage>()
+    public fun referencesPerScanComplet(path: String, source: String, offset: Int): List<Usage> {
+        val tree = runCatching { resolve(path, source) }.getOrNull() ?: return emptyList()
+        val symbol = CollectorSymbol(source, offset)
+        ReadAst.traverseResilient(tree, symbol)
+        val target = symbol.symbol() ?: return emptyList()
+        val diskCurrent = fileCurrent(path)
+        val pathCurrent = diskCurrent?.toString() ?: path
+        val all = ArrayList<Usage>()
 
-        if (cible.nature == NatureSymbole.LOCALE) {
-            val locale = cible.bindingEcj as? LocalVariableBinding ?: return emptyList()
-            val collecteur = CollecteurUsages(source, null, locale)
-            LectureAst.traverserResilient(arbre, collecteur)
-            tous.addAll(collecteur.occurrences.map { Usage(cheminCourant, it.plage, it.estDeclaration) })
-            return tous
+        if (target.nature == NatureSymbol.LOCALE) {
+            val locale = target.bindingEcj as? LocalVariableBinding ?: return emptyList()
+            val collector = CollectorUsages(source, null, locale)
+            ReadAst.traverseResilient(tree, collector)
+            all.addAll(collector.occurrences.map { Usage(pathCurrent, it.range, it.isDeclaration) })
+            return all
         }
-        val cle = cible.cleUsages ?: return emptyList()
+        val key = target.keyUsages ?: return emptyList()
 
         // Le document courant d'abord (source DONNÉE — overlay).
         run {
-            val collecteur = CollecteurUsages(source, cle, null)
-            LectureAst.traverserResilient(arbre, collecteur)
-            tous.addAll(collecteur.occurrences.map { Usage(cheminCourant, it.plage, it.estDeclaration) })
+            val collector = CollectorUsages(source, key, null)
+            ReadAst.traverseResilient(tree, collector)
+            all.addAll(collector.occurrences.map { Usage(pathCurrent, it.range, it.isDeclaration) })
         }
         // Puis TOUTES les sources des racines.
-        for (fichier in balayerSources()) {
-            pointDeControle() // V-F1 : coupure fine par fichier balayé
-            if (disqueCourant != null && fichier == disqueCourant) continue
-            val texte = try {
-                fichier.readText()
+        for (file in scanSources()) {
+            pointOfControl() // V-F1 : coupure fine par fichier balayé
+            if (diskCurrent != null && file == diskCurrent) continue
+            val text = try {
+                file.readText()
             } catch (_: Exception) {
                 continue
             }
-            val arbreFichier = runCatching { resoudre(fichier.toString(), texte) }.getOrNull() ?: continue
-            val collecteur = CollecteurUsages(texte, cle, null)
-            LectureAst.traverserResilient(arbreFichier, collecteur)
-            tous.addAll(collecteur.occurrences.map { Usage(fichier.toString(), it.plage, it.estDeclaration) })
+            val treeFile = runCatching { resolve(file.toString(), text) }.getOrNull() ?: continue
+            val collector = CollectorUsages(text, key, null)
+            ReadAst.traverseResilient(treeFile, collector)
+            all.addAll(collector.occurrences.map { Usage(file.toString(), it.range, it.isDeclaration) })
         }
-        return tous
+        return all
     }
 
     // ------------------------------------------------------------------ //
@@ -197,8 +197,8 @@ public class ServiceUsages(
      * volatile par FICHIER — le balayage paie lecture disque + résolution
      * par itération, le contrôle est négligeable).
      */
-    private fun pointDeControle() {
-        if (estCoupe()) throw EpoqueRetiree()
+    private fun pointOfControl() {
+        if (isCut()) throw EpochRemoved()
     }
 
     /**
@@ -216,21 +216,21 @@ public class ServiceUsages(
      * @param offset la position du caret.
      * @return les surbrillances (vide honnête).
      */
-    public fun surbrillances(chemin: String, source: String, offset: Int): List<Surbrillance> {
-        val arbre = runCatching { resoudre(chemin, source) }.getOrNull() ?: return emptyList()
+    public fun highlights(path: String, source: String, offset: Int): List<Highlight> {
+        val tree = runCatching { resolve(path, source) }.getOrNull() ?: return emptyList()
         // identification du symbole d'abord (le collecteur d'usages a
         // besoin de la clé ou du binding local).
-        val identificateur = CollecteurSymbole(source, offset)
-        LectureAst.traverserResilient(arbre, identificateur)
-        val cible = identificateur.symbole() ?: return emptyList()
-        val collecteur = if (cible.nature == NatureSymbole.LOCALE) {
-            val locale = cible.bindingEcj as? LocalVariableBinding ?: return emptyList()
-            CollecteurUsages(source, null, locale)
+        val identifier = CollectorSymbol(source, offset)
+        ReadAst.traverseResilient(tree, identifier)
+        val target = identifier.symbol() ?: return emptyList()
+        val collector = if (target.nature == NatureSymbol.LOCALE) {
+            val locale = target.bindingEcj as? LocalVariableBinding ?: return emptyList()
+            CollectorUsages(source, null, locale)
         } else {
-            CollecteurUsages(source, cible.cleUsages ?: return emptyList(), null)
+            CollectorUsages(source, target.keyUsages ?: return emptyList(), null)
         }
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.occurrences.map { Surbrillance(it.plage, it.genre) }
+        ReadAst.traverseResilient(tree, collector)
+        return collector.occurrences.map { Highlight(it.range, it.kind) }
     }
 
     // ------------------------------------------------------------------ //
@@ -238,46 +238,46 @@ public class ServiceUsages(
     // ------------------------------------------------------------------ //
 
     /** Le mot-indexable d'une clé (sélecteur, nom de champ, nom simple). */
-    private fun motDe(cle: CleUsages): String = when (cle) {
-        is CleUsages.Methode -> cle.selecteur
-        is CleUsages.Champ -> cle.nom
+    private fun wordOf(key: KeyUsages): String = when (key) {
+        is KeyUsages.Method -> key.selector
+        is KeyUsages.Field -> key.name
         // Le nom composé d'un type membre porte un « $ » (forme binaire
         // ecj) : le mot indexé est le nom SIMPLE, après le « $ ».
-        is CleUsages.Type -> cle.fqn.substringAfterLast('.').substringAfterLast('$')
+        is KeyUsages.Type -> key.fqn.substringAfterLast('.').substringAfterLast('$')
     }
 
     /** Filtre (ou pas) les déclarations selon le paramètre LSP. */
-    private fun filtrerDeclaration(usages: List<Usage>, inclure: Boolean): List<Usage> =
-        if (inclure) usages.sortedWith(compareBy({ it.chemin }, { it.plage.debutOffset })) else
-            usages.filterNot { it.estDeclaration }.sortedWith(compareBy({ it.chemin }, { it.plage.debutOffset }))
+    private fun filterDeclaration(usages: List<Usage>, include: Boolean): List<Usage> =
+        if (include) usages.sortedWith(compareBy({ it.path }, { it.range.startOffset })) else
+            usages.filterNot { it.isDeclaration }.sortedWith(compareBy({ it.path }, { it.range.startOffset }))
 
     /** Le fichier disque d'un chemin logique (null si purement en mémoire). */
-    internal fun fichierCourant(chemin: String): Path? {
+    internal fun fileCurrent(path: String): Path? {
         runCatching {
-            val direct = Path.of(chemin)
+            val direct = Path.of(path)
             if (Files.isRegularFile(direct)) return direct
         }
-        for (racine in racines) {
-            val candidat = racine.resolve(chemin)
-            if (Files.isRegularFile(candidat)) return candidat
+        for (root in roots) {
+            val candidate = root.resolve(path)
+            if (Files.isRegularFile(candidate)) return candidate
         }
         return null
     }
 
     /** L'énumération complète des sources (balayage de l'ORACLE seulement). */
-    private fun balayerSources(): List<Path> {
-        val fichiers = ArrayList<Path>()
-        for (racine in racines) {
-            if (!Files.isDirectory(racine)) continue
+    private fun scanSources(): List<Path> {
+        val files = ArrayList<Path>()
+        for (root in roots) {
+            if (!Files.isDirectory(root)) continue
             try {
-                Files.walk(racine).use { flux ->
-                    flux.filter { it.fileName?.toString()?.endsWith(".java") == true }.forEach { fichiers.add(it) }
+                Files.walk(root).use { stream ->
+                    stream.filter { it.fileName?.toString()?.endsWith(".java") == true }.forEach { files.add(it) }
                 }
             } catch (_: Exception) {
                 // Racine illisible écartée.
             }
         }
-        return fichiers.sorted()
+        return files.sorted()
     }
 
     /**
@@ -286,75 +286,75 @@ public class ServiceUsages(
      * de surbrillance (écriture = cible d'affectation ou déclaration
      * d'une variable ; lecture = le reste des variables ; texte sinon).
      */
-    private class CollecteurUsages(
+    private class CollectorUsages(
         private val source: String,
-        private val cle: CleUsages?,
-        private val localeCible: LocalVariableBinding?,
-    ) : LectureAst.VisiteurResilient() {
+        private val key: KeyUsages?,
+        private val localeTarget: LocalVariableBinding?,
+    ) : ReadAst.VisitorResilient() {
 
         val occurrences = ArrayList<Occurrence>()
 
         /** Une occurrence : plage du JETON, drapeau déclaration, genre. */
-        data class Occurrence(val plage: Plage, val estDeclaration: Boolean, val genre: GenreSurbrillance)
+        data class Occurrence(val range: TextRange, val isDeclaration: Boolean, val kind: KindHighlight)
 
         /** Les plages des CIBLES d'affectation vues jusqu'ici (écritures). */
-        private val ciblesAffectation = ArrayList<IntRange>()
+        private val targetsAssignment = ArrayList<IntRange>()
 
         /** Le sélecteur LISIBLE d'un binding : le nom du type pour un CONSTRUCTEUR (le sélecteur brut est `<init>` — mesuré V-D2). */
-        private fun selecteurDe(b: MethodBinding): String = runCatching {
+        private fun selectorOf(b: MethodBinding): String = runCatching {
             if (b.isConstructor()) String(b.declaringClass.compoundName.last()) else String(b.selector)
         }.getOrDefault(String(b.selector))
 
         /** Vrai ssi la méthode binding correspond à la clé méthode. */
-        private fun correspond(b: MethodBinding): Boolean {
-            val m = cle as? CleUsages.Methode ?: return false
-            val proprietaire = fqnTopDe(b.declaringClass) ?: return false
-            return proprietaire == m.fqnProprietaire &&
-                selecteurDe(b) == m.selecteur &&
-                (b.parameters?.size ?: 0) == m.nbParametres
+        private fun matches(b: MethodBinding): Boolean {
+            val m = key as? KeyUsages.Method ?: return false
+            val owner = fqnTopOf(b.declaringClass) ?: return false
+            return owner == m.fqnOwner &&
+                selectorOf(b) == m.selector &&
+                (b.parameters?.size ?: 0) == m.nbParameters
         }
 
         /** Vrai ssi le champ binding correspond à la clé champ. */
-        private fun correspond(b: FieldBinding): Boolean {
-            val c = cle as? CleUsages.Champ ?: return false
-            return fqnTopDe(b.declaringClass) == c.fqnProprietaire && String(b.name) == c.nom
+        private fun matches(b: FieldBinding): Boolean {
+            val c = key as? KeyUsages.Field ?: return false
+            return fqnTopOf(b.declaringClass) == c.fqnOwner && String(b.name) == c.name
         }
 
         /** Vrai ssi le type binding correspond à la clé type. */
-        private fun correspond(b: ReferenceBinding): Boolean {
-            val t = cle as? CleUsages.Type ?: return false
-            return fqnCompletDe(b) == t.fqn
+        private fun matches(b: ReferenceBinding): Boolean {
+            val t = key as? KeyUsages.Type ?: return false
+            return fqnCompletOf(b) == t.fqn
         }
 
         /** Vrai ssi la locale binding EST la locale cible (identité). */
-        private fun correspond(b: LocalVariableBinding): Boolean = b === localeCible
+        private fun matches(b: LocalVariableBinding): Boolean = b === localeTarget
 
         /** Retient une occurrence de variable (lecture/écriture selon l'affectation). */
-        private fun retenirVariable(debut: Int, fin: Int, estDeclaration: Boolean) {
-            val jeton = Plage(debut, fin + 1)
-            val genre = if (estDeclaration || estCibleAffectation(debut, fin)) {
-                GenreSurbrillance.ECRITURE
+        private fun retainVariable(start: Int, end: Int, isDeclaration: Boolean) {
+            val token = TextRange(start, end + 1)
+            val kind = if (isDeclaration || isTargetAssignment(start, end)) {
+                KindHighlight.WRITE
             } else {
-                GenreSurbrillance.LECTURE
+                KindHighlight.READ
             }
-            occurrences.add(Occurrence(jeton, estDeclaration, genre))
+            occurrences.add(Occurrence(token, isDeclaration, kind))
         }
 
         /** Retient une occurrence textuelle (méthode ou type). */
-        private fun retenirTexte(debut: Int, fin: Int, estDeclaration: Boolean) {
-            occurrences.add(Occurrence(Plage(debut, fin + 1), estDeclaration, GenreSurbrillance.TEXTE))
+        private fun retainText(start: Int, end: Int, isDeclaration: Boolean) {
+            occurrences.add(Occurrence(TextRange(start, end + 1), isDeclaration, KindHighlight.TEXT))
         }
 
         /** Vrai ssi la plage est la cible (membre gauche) d'une affectation. */
-        private fun estCibleAffectation(debut: Int, fin: Int): Boolean =
-            ciblesAffectation.any { debut >= it.first && fin <= it.last }
+        private fun isTargetAssignment(start: Int, end: Int): Boolean =
+            targetsAssignment.any { start >= it.first && end <= it.last }
 
-        override fun visiteEnvoi(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null }
-            if (b is MethodBinding && correspond(b)) {
-                val nom = try { String(b.selector) } catch (_: Exception) { null }
-                val plage = if (nom != null) plageJeton(node.sourceStart, node.sourceEnd, nom) else null
-                if (plage != null) retenirTexte(plage.debutOffset, plage.finOffset - 1, false)
+            if (b is MethodBinding && matches(b)) {
+                val name = try { String(b.selector) } catch (_: Exception) { null }
+                val range = if (name != null) rangeToken(node.sourceStart, node.sourceEnd, name) else null
+                if (range != null) retainText(range.startOffset, range.endOffset - 1, false)
             }
             return true
         }
@@ -364,7 +364,7 @@ public class ServiceUsages(
         // EST le MethodBinding du constructeur — son sélecteur est le nom
         // simple du type). Sans ce pont, supprimer un constructeur utilisé
         // passerait la garde des usages.
-        override fun visiteAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             considererInvocation(node.binding, node.type?.sourceStart ?: node.sourceStart, node.type?.sourceEnd ?: node.sourceEnd)
             return true
         }
@@ -383,104 +383,104 @@ public class ServiceUsages(
         // côté usages, la garde safe-delete refuse alors via l'oracle).
         override fun visit(node: ReferenceExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.getExactMethod() } catch (_: Exception) { null }
-            val nom = try { String(node.selector) } catch (_: Exception) { null }
-            if (b is MethodBinding && correspond(b) && nom != null) {
-                val debut = node.nameSourceStart
-                retenirTexte(debut, debut + nom.length - 1, false)
+            val name = try { String(node.selector) } catch (_: Exception) { null }
+            if (b is MethodBinding && matches(b) && name != null) {
+                val start = node.nameSourceStart
+                retainText(start, start + name.length - 1, false)
             }
             return true
         }
 
         /** Le binding d'un site d'invocation (constructeur ou méthode) contre la clé MÉTHODE. */
-        private fun considererInvocation(b: org.eclipse.jdt.internal.compiler.lookup.Binding?, debutType: Int, finType: Int) {
-            if (b !is MethodBinding || !correspond(b)) return
+        private fun considererInvocation(b: org.eclipse.jdt.internal.compiler.lookup.Binding?, startType: Int, endType: Int) {
+            if (b !is MethodBinding || !matches(b)) return
             // Le JETON cherché est le sélecteur LISIBLE (le nom du type pour
             // un constructeur — `<init>` n'existe pas dans le texte source).
             // La LIMITE de plageJeton est EXCLUE (mesuré) : sourceEnd du type
             // est INCLUSIF — +1 pour ne pas couper la dernière lettre du nom.
-            val nom = selecteurDe(b)
-            val plage = plageJeton(debutType, finType + 1, nom) ?: return
-            retenirTexte(plage.debutOffset, plage.finOffset - 1, false)
+            val name = selectorOf(b)
+            val range = rangeToken(startType, endType + 1, name) ?: return
+            retainText(range.startOffset, range.endOffset - 1, false)
         }
 
-        override fun visiteMethode(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+        override fun visitMethod(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null }
-            if (b is MethodBinding && correspond(b)) {
-                val plage = plageJeton(node.sourceStart, node.sourceStart + 120, String(node.selector))
-                if (plage != null) retenirTexte(plage.debutOffset, plage.finOffset - 1, true)
+            if (b is MethodBinding && matches(b)) {
+                val range = rangeToken(node.sourceStart, node.sourceStart + 120, String(node.selector))
+                if (range != null) retainText(range.startOffset, range.endOffset - 1, true)
             }
             return true
         }
 
-        override fun visiteReferenceSimple(node: SingleNameReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitReferenceSimple(node: SingleNameReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null }
             when {
-                b is LocalVariableBinding && correspond(b) -> retenirVariable(node.sourceStart, node.sourceEnd, false)
-                b is FieldBinding && correspond(b) -> retenirVariable(node.sourceStart, node.sourceEnd, false)
-                b is ReferenceBinding && correspond(b) -> retenirTexte(node.sourceStart, node.sourceEnd, false)
+                b is LocalVariableBinding && matches(b) -> retainVariable(node.sourceStart, node.sourceEnd, false)
+                b is FieldBinding && matches(b) -> retainVariable(node.sourceStart, node.sourceEnd, false)
+                b is ReferenceBinding && matches(b) -> retainText(node.sourceStart, node.sourceEnd, false)
             }
             return true
         }
 
-        override fun visiteReferenceQualifiee(node: QualifiedNameReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitReferenceQualifiee(node: QualifiedNameReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val positions = try { node.sourcePositions } catch (_: Exception) { null } ?: return true
-            val autres = try { node.otherBindings } catch (_: Exception) { null }
+            val others = try { node.otherBindings } catch (_: Exception) { null }
             // Segment 0 : le récepteur.
             runCatching {
                 val b = node.binding
                 val p0 = positions.getOrNull(0) ?: return@runCatching
-                val debut = (p0 ushr 32).toInt()
-                val fin = p0.toInt()
+                val start = (p0 ushr 32).toInt()
+                val end = p0.toInt()
                 when {
-                    b is LocalVariableBinding && correspond(b) -> retenirVariable(debut, fin, false)
-                    b is FieldBinding && correspond(b) -> retenirVariable(debut, fin, false)
-                    b is ReferenceBinding && correspond(b) -> retenirTexte(debut, fin, false)
+                    b is LocalVariableBinding && matches(b) -> retainVariable(start, end, false)
+                    b is FieldBinding && matches(b) -> retainVariable(start, end, false)
+                    b is ReferenceBinding && matches(b) -> retainText(start, end, false)
                 }
             }
             // Segments suivants.
             for (i in 1 until positions.size) {
-                val b = autres?.getOrNull(i - 1) ?: continue
+                val b = others?.getOrNull(i - 1) ?: continue
                 runCatching {
                     val p = positions[i]
-                    val debut = (p ushr 32).toInt()
-                    val fin = p.toInt()
-                    if (b is FieldBinding && correspond(b)) retenirVariable(debut, fin, false)
+                    val start = (p ushr 32).toInt()
+                    val end = p.toInt()
+                    if (b is FieldBinding && matches(b)) retainVariable(start, end, false)
                 }
             }
             return true
         }
 
-        override fun visiteReferenceChamp(node: FieldReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitReferenceField(node: FieldReference, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null } as? FieldBinding ?: return true
-            if (correspond(b)) {
-                val nom = try { String(node.token) } catch (_: Exception) { null }
-                if (nom != null) {
-                    val plage = plageJeton(node.sourceStart, node.sourceEnd, nom)
-                    if (plage != null) retenirVariable(plage.debutOffset, plage.finOffset - 1, false)
+            if (matches(b)) {
+                val name = try { String(node.token) } catch (_: Exception) { null }
+                if (name != null) {
+                    val range = rangeToken(node.sourceStart, node.sourceEnd, name)
+                    if (range != null) retainVariable(range.startOffset, range.endOffset - 1, false)
                 }
             }
             return true
         }
 
-        override fun visiteLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null } ?: return true
-            if (b is LocalVariableBinding && correspond(b)) {
-                retenirVariable(node.sourceStart, node.sourceStart + node.name.size - 1, true)
+            if (b is LocalVariableBinding && matches(b)) {
+                retainVariable(node.sourceStart, node.sourceStart + node.name.size - 1, true)
             }
             return true
         }
 
-        override fun visiteChamp(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean {
+        override fun visitField(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null } ?: return true
-            if (b is FieldBinding && correspond(b)) {
-                retenirVariable(node.sourceStart, node.sourceStart + node.name.size - 1, true)
+            if (b is FieldBinding && matches(b)) {
+                retainVariable(node.sourceStart, node.sourceStart + node.name.size - 1, true)
             }
             return true
         }
 
-        override fun visiteType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+        override fun visitType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null } as? ReferenceBinding ?: return true
-            if (correspond(b)) retenirTexte(node.sourceStart, node.sourceStart + node.name.size - 1, true)
+            if (matches(b)) retainText(node.sourceStart, node.sourceStart + node.name.size - 1, true)
             return true
         }
 
@@ -539,8 +539,8 @@ public class ServiceUsages(
         /** Enregistre les cibles d'affectation AVANT de visiter leurs références. */
         override fun visit(node: Assignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             try {
-                val cible = node.lhs
-                if (cible != null) ciblesAffectation.add(cible.sourceStart..cible.sourceEnd)
+                val target = node.lhs
+                if (target != null) targetsAssignment.add(target.sourceStart..target.sourceEnd)
             } catch (_: Exception) {
                 // Affectation malade : ignorée.
             }
@@ -555,50 +555,50 @@ public class ServiceUsages(
         // d'une composée est portée par le data flow, pas par le surlignage).
 
         /** Cible d'une affectation composée (`+=`, `-=`, …) : une écriture. */
-        override fun visiteAffectationComposee(node: CompoundAssignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
-            enregistrerCibleEcriture(node.lhs)
+        override fun visitAssignmentComposee(node: CompoundAssignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+            recordTargetWrite(node.lhs)
             return true
         }
 
         /** Cible d'un postfixe (`x++`) : une écriture. */
-        override fun visitePostfixe(node: PostfixExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
-            enregistrerCibleEcriture(node.lhs)
+        override fun visitPostfixe(node: PostfixExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+            recordTargetWrite(node.lhs)
             return true
         }
 
         /** Cible d'un préfixe (`++x`) : une écriture. */
-        override fun visitePrefixe(node: PrefixExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
-            enregistrerCibleEcriture(node.lhs)
+        override fun visitPrefix(node: PrefixExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+            recordTargetWrite(node.lhs)
             return true
         }
 
         /** Enregistre la plage du membre gauche d'une écriture (résiliente). */
-        private fun enregistrerCibleEcriture(cible: org.eclipse.jdt.internal.compiler.ast.Expression?) {
+        private fun recordTargetWrite(target: org.eclipse.jdt.internal.compiler.ast.Expression?) {
             try {
-                if (cible != null) ciblesAffectation.add(cible.sourceStart..cible.sourceEnd)
+                if (target != null) targetsAssignment.add(target.sourceStart..target.sourceEnd)
             } catch (_: Exception) {
                 // Membre gauche malade : ignoré.
             }
         }
 
         /** Considère une référence de type. */
-        private fun considererType(debut: Int, fin: Int, type: org.eclipse.jdt.internal.compiler.lookup.TypeBinding?) {
+        private fun considererType(start: Int, end: Int, type: org.eclipse.jdt.internal.compiler.lookup.TypeBinding?) {
             val reference = type as? ReferenceBinding ?: return
-            if (correspond(reference)) retenirTexte(debut, fin, false)
+            if (matches(reference)) retainText(start, end, false)
         }
 
         /** Cherche [mot] aux bornes de mots dans `[debut, fin]` du texte. */
-        private fun plageJeton(debut: Int, limite: Int, mot: String): Plage? {
-            val borne = limite.coerceAtMost(source.length)
-            if (debut >= borne) return null
-            val tete = source.substring(debut, borne)
+        private fun rangeToken(start: Int, limit: Int, word: String): TextRange? {
+            val bound = limit.coerceAtMost(source.length)
+            if (start >= bound) return null
+            val head = source.substring(start, bound)
             var i = 0
-            while (i < tete.length) {
-                if (tete[i].isJavaIdentifierStart() && tete.regionMatches(i, mot, 0, mot.length)) {
-                    val apres = i + mot.length
-                    val borneAvant = i == 0 || !tete[i - 1].isJavaIdentifierPart()
-                    val borneApres = apres >= tete.length || !tete[apres].isJavaIdentifierPart()
-                    if (borneAvant && borneApres) return Plage(debut + i, debut + apres)
+            while (i < head.length) {
+                if (head[i].isJavaIdentifierStart() && head.regionMatches(i, word, 0, word.length)) {
+                    val after = i + word.length
+                    val boundBefore = i == 0 || !head[i - 1].isJavaIdentifierPart()
+                    val boundAfter = after >= head.length || !head[after].isJavaIdentifierPart()
+                    if (boundBefore && boundAfter) return TextRange(start + i, start + after)
                 }
                 i++
             }
@@ -606,17 +606,17 @@ public class ServiceUsages(
         }
 
         /** FQN complet d'un type (imbriqués compris). */
-        private fun fqnCompletDe(type: ReferenceBinding?): String? = try {
+        private fun fqnCompletOf(type: ReferenceBinding?): String? = try {
             type?.compoundName?.joinToString(".") { String(it) }
         } catch (_: Exception) {
             null
         }
 
         /** FQN du type TOP-NIVEAU porteur. */
-        private fun fqnTopDe(type: ReferenceBinding?): String? = try {
-            var courant = type ?: return null
-            while (courant.enclosingType() != null) courant = courant.enclosingType()
-            courant.compoundName?.joinToString(".") { String(it) }
+        private fun fqnTopOf(type: ReferenceBinding?): String? = try {
+            var current = type ?: return null
+            while (current.enclosingType() != null) current = current.enclosingType()
+            current.compoundName?.joinToString(".") { String(it) }
         } catch (_: Exception) {
             null
         }

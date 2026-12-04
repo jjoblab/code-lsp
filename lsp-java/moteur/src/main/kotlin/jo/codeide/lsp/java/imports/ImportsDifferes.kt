@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.imports
 
-import jo.codeide.lsp.java.outils.EditionTexte
+import jo.codeide.lsp.java.tools.EditText
 
 /**
  * Les éditions d'import DIFFÉRÉES (vague V-G — ADR 0031 (f),
@@ -34,57 +34,57 @@ public object ImportsDifferes {
      * @return l'édition d'insertion, ou null si l'import est inutile
      *   (déjà présent, `java.lang`, paquet courant, imbriqué).
      */
-    public fun edition(source: String, fqn: String, statique: Boolean): EditionTexte? {
+    public fun edit(source: String, fqn: String, static: Boolean): EditText? {
         if (fqn.contains('$')) return null // imbriqué : jamais importé directement
-        val paquetCourant = paquetCourant(source)
-        val imports = importsPresents(source, statique)
-        if (statique) {
-            for (importe in imports) {
-                if (importe == fqn) return null
-                if (importe.endsWith(".*") && fqn.startsWith(importe.removeSuffix(".*") + ".")) return null
+        val pkgCurrent = pkgCurrent(source)
+        val imports = importsPresents(source, static)
+        if (static) {
+            for (imported in imports) {
+                if (imported == fqn) return null
+                if (imported.endsWith(".*") && fqn.startsWith(imported.removeSuffix(".*") + ".")) return null
             }
         } else {
-            val paquetType = fqn.substringBeforeLast('.')
-            if (paquetType == paquetCourant) return null
-            if (paquetType == "java.lang") return null
-            for (importe in imports) {
-                if (importe == fqn) return null
-                if (importe.endsWith(".*") && fqn.startsWith(importe.removeSuffix(".*") + ".")) return null
+            val pkgType = fqn.substringBeforeLast('.')
+            if (pkgType == pkgCurrent) return null
+            if (pkgType == "java.lang") return null
+            for (imported in imports) {
+                if (imported == fqn) return null
+                if (imported.endsWith(".*") && fqn.startsWith(imported.removeSuffix(".*") + ".")) return null
             }
         }
-        val texte = if (statique) "import static $fqn;\n" else "import $fqn;\n"
-        return EditionTexte(offset = pointInsertion(source), longueur = 0, texte = texte)
+        val text = if (static) "import static $fqn;\n" else "import $fqn;\n"
+        return EditText(offset = pointInsertion(source), length = 0, text = text)
     }
 
     /** Le paquet déclaré du fichier (balayage lexical de la ligne `package`). */
-    private fun paquetCourant(source: String): String? {
-        for (ligne in source.lineSequence()) {
-            val amorce = ligne.trimStart()
-            if (amorce.startsWith("package ") && amorce.contains(';')) {
-                return amorce.removePrefix("package ").substringBefore(';').trim().takeIf { it.isNotEmpty() }
+    private fun pkgCurrent(source: String): String? {
+        for (line in source.lineSequence()) {
+            val primer = line.trimStart()
+            if (primer.startsWith("package ") && primer.contains(';')) {
+                return primer.removePrefix("package ").substringBefore(';').trim().takeIf { it.isNotEmpty() }
             }
-            if (amorce.startsWith("import ") || amorce.startsWith("class ") || amorce.startsWith("public ")) break
+            if (primer.startsWith("import ") || primer.startsWith("class ") || primer.startsWith("public ")) break
         }
         return null
     }
 
     /** Les imports présents (statiques ou simples selon [statique]). */
-    private fun importsPresents(source: String, statique: Boolean): List<String> {
-        val resultats = mutableListOf<String>()
-        for (ligne in source.lineSequence()) {
-            val amorce = ligne.trimStart()
-            if (amorce.startsWith("import ")) {
-                val reste = amorce.removePrefix("import ").trimStart()
-                val estStatique = reste.startsWith("static ")
-                if (estStatique == statique) {
-                    val cible = if (estStatique) reste.removePrefix("static ").trimStart() else reste
-                    if (cible.contains(';')) {
-                        resultats.add(cible.substringBefore(';').trim())
+    private fun importsPresents(source: String, static: Boolean): List<String> {
+        val results = mutableListOf<String>()
+        for (line in source.lineSequence()) {
+            val primer = line.trimStart()
+            if (primer.startsWith("import ")) {
+                val reste = primer.removePrefix("import ").trimStart()
+                val isStatic = reste.startsWith("static ")
+                if (isStatic == static) {
+                    val target = if (isStatic) reste.removePrefix("static ").trimStart() else reste
+                    if (target.contains(';')) {
+                        results.add(target.substringBefore(';').trim())
                     }
                 }
             }
         }
-        return resultats
+        return results
     }
 
     /**
@@ -95,15 +95,15 @@ public object ImportsDifferes {
     private fun pointInsertion(source: String): Int {
         var position = 0
         var point = 0
-        for (ligne in source.lineSequence()) {
-            val amorce = ligne.trimStart()
-            if (amorce.startsWith("package ")) {
-                position += ligne.length + 1
-                if (amorce.contains(';')) point = position
+        for (line in source.lineSequence()) {
+            val primer = line.trimStart()
+            if (primer.startsWith("package ")) {
+                position += line.length + 1
+                if (primer.contains(';')) point = position
                 continue
             }
-            if (amorce.startsWith("import ") || amorce.startsWith("import\t")) {
-                position += ligne.length + 1
+            if (primer.startsWith("import ") || primer.startsWith("import\t")) {
+                position += line.length + 1
                 point = position
                 continue
             }

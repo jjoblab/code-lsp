@@ -3,7 +3,7 @@ package jo.codeide.lsp.host.harnais
 import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -48,41 +48,41 @@ public object ServeurStdio {
     @Suppress("LongMethod")
     @JvmStatic
     public fun main(args: Array<String>) {
-        val racine = File(System.getenv("HARNAIS_RACINE") ?: error("HARNAIS_RACINE requis"))
+        val root = File(System.getenv("HARNAIS_RACINE") ?: error("HARNAIS_RACINE requis"))
         val stdlib = System.getenv("HARNAIS_STDLIB")?.let(::File)?.takeIf { it.isFile }
         val androidJar = System.getenv("HARNAIS_ANDROID_JAR")?.let(::File)?.takeIf { it.isFile }
         val dossierIndex = System.getenv("HARNAIS_INDEX")?.let(::File)
         val dossierIndexKotlin = System.getenv("HARNAIS_INDEX_KOTLIN")?.let(::File)
-        val sources = File(racine, "src").apply { mkdirs() }
+        val sources = File(root, "src").apply { mkdirs() }
 
         // ── Chaîne de production : index réel + vue fusion ─────────────
         val sessionJava =
             SessionLsp(
-                racineProjet = racine,
-                stockageIndex = dossierIndex ?: File(racine, "index"),
+                rootProject = root,
+                stockageIndex = dossierIndex ?: File(root, "index"),
             )
         // Classpath miroir de la production : stdlib + PLATEFORME
         // (CodeIDE nourrit toujours l'union jars + android.jar).
-        val entrees =
+        val entries =
             listOfNotNull(
                 stdlib?.let { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, "compile") },
                 androidJar?.let { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, "platform") },
             )
-        val resultat =
+        val result =
             ClasspathResult(
                 id = "harnais",
                 protocolVersion = 1,
-                projectDir = racine.absolutePath,
+                projectDir = root.absolutePath,
                 modules =
                     listOf(
                         ClasspathModule(
                             name = ":app",
                             sourceDirs = listOf(sources.absolutePath),
-                            entries = entrees,
+                            entries = entries,
                         ),
                     ),
             )
-        sessionJava.appliquerClasspath(resultat)
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(240_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
@@ -91,20 +91,20 @@ public object ServeurStdio {
         // ── Façade Kotlin nourrie + serveur LSP4J sur stdio ────────────
         val facadeKotlin =
             SessionLspKotlin(
-                racineProjet = racine,
+                rootProject = root,
                 dossierIndex = dossierIndexKotlin,
                 sessionJava = sessionJava,
             )
-        facadeKotlin.appliquerClasspath(resultat)
+        facadeKotlin.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état (CONSTRUCTION → PRET au
         // verdict du guichet) ne dit rien de la couverture réelle — la
         // DÉTERMINISATION des scénarios vit côté CLIENT (la sonde
         // d'index de SondesIndexPack est jouée par le harnais après
         // initialize/initialized, sur le VRAI transport).
-        val serveur = facadeKotlin.serveur()
+        val server = facadeKotlin.server()
 
-        val lanceur = LSPLauncher.createServerLauncher(serveur, System.`in`, System.out)
-        (serveur as ServeurLangageKotlin).connect(lanceur.remoteProxy)
+        val lanceur = LSPLauncher.createServerLauncher(server, System.`in`, System.out)
+        (server as ServeurLangageKotlin).connect(lanceur.remoteProxy)
         lanceur.startListening().get()
 
         // stdin fermé (le client a fini) : arrêt exhaustif, sortie propre.

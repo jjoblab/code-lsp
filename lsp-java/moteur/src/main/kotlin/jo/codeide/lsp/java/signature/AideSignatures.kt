@@ -1,9 +1,9 @@
 package jo.codeide.lsp.java.signature
 
-import jo.codeide.lsp.java.interne.AideSignature
-import jo.codeide.lsp.java.interne.CandidatSignature
-import jo.codeide.lsp.java.interne.LectureAst
-import jo.codeide.lsp.java.interne.LectureAst.VisiteurResilient
+import jo.codeide.lsp.java.internal.AideSignature
+import jo.codeide.lsp.java.internal.CandidateSignature
+import jo.codeide.lsp.java.internal.ReadAst
+import jo.codeide.lsp.java.internal.ReadAst.VisitorResilient
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
 import org.eclipse.jdt.internal.compiler.ast.MessageSend
@@ -38,7 +38,7 @@ import org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding
 public object AideSignatures {
 
     /** Littéraux de secours du niveau 4, du plus large au plus typé. */
-    private val LITTERAUX_SECOURS = listOf("0", "true", "null", "\"x\"")
+    private val LITERALS_FALLBACK = listOf("0", "true", "null", "\"x\"")
 
     /**
      * Aide de signature au caret sur un arbre RÉSOLU : l'appel (envoi ou
@@ -50,13 +50,13 @@ public object AideSignatures {
      * @param offset la position du caret.
      * @return l'aide, ou null si aucun appel ne couvre l'offset.
      */
-    public fun aide(arbre: CompilationUnitDeclaration?, source: String, offset: Int): AideSignature? {
-        if (arbre == null) return null
-        val collecteur = CollecteurAppels()
-        LectureAst.traverserResilient(arbre, collecteur)
-        val enveloppant = collecteur.appels
-            .filter { it.contient(offset) }
-            .minByOrNull { it.fin - it.debut } ?: return null
+    public fun aide(tree: CompilationUnitDeclaration?, source: String, offset: Int): AideSignature? {
+        if (tree == null) return null
+        val collector = CollectorCalls()
+        ReadAst.traverseResilient(tree, collector)
+        val enveloppant = collector.calls
+            .filter { it.contains(offset) }
+            .minByOrNull { it.end - it.start } ?: return null
         return enveloppant.aide(source, offset)
     }
 
@@ -71,31 +71,31 @@ public object AideSignatures {
      * @param caret la position du caret.
      * @return l'index d'argument en cours de saisie.
      */
-    public fun compterParametreActif(source: String, debutListe: Int, caret: Int): Int {
+    public fun compterParameterActive(source: String, startList: Int, caret: Int): Int {
         var compte = 0
-        var profondeur = 0
-        var dansChaine = false
-        var dansCaractere = false
-        var echappe = false
-        val borne = caret.coerceAtMost(source.length)
-        var i = debutListe.coerceAtLeast(0)
-        while (i < borne) {
+        var depth = 0
+        var inChain = false
+        var inCaractere = false
+        var escaped = false
+        val bound = caret.coerceAtMost(source.length)
+        var i = startList.coerceAtLeast(0)
+        while (i < bound) {
             val c = source[i]
-            if (echappe) {
-                echappe = false
+            if (escaped) {
+                escaped = false
             } else if (c == '\\') {
-                echappe = true
-            } else if (dansChaine) {
-                if (c == '"') dansChaine = false
-            } else if (dansCaractere) {
-                if (c == '\'') dansCaractere = false
+                escaped = true
+            } else if (inChain) {
+                if (c == '"') inChain = false
+            } else if (inCaractere) {
+                if (c == '\'') inCaractere = false
             } else {
                 when (c) {
-                    '"' -> dansChaine = true
-                    '\'' -> dansCaractere = true
-                    '(', '[', '{' -> profondeur++
-                    ')', ']', '}' -> if (profondeur > 0) profondeur--
-                    ',' -> if (profondeur == 0) compte++
+                    '"' -> inChain = true
+                    '\'' -> inCaractere = true
+                    '(', '[', '{' -> depth++
+                    ')', ']', '}' -> if (depth > 0) depth--
+                    ',' -> if (depth == 0) compte++
                 }
             }
             i++
@@ -121,37 +121,37 @@ public object AideSignatures {
      * @param caret la position du caret.
      * @return les variantes réparées, dans l'ordre d'essai.
      */
-    public fun variantesReparees(source: String, caret: Int): List<String> {
+    public fun variantsReparees(source: String, caret: Int): List<String> {
         if (caret < 0 || caret > source.length) return emptyList()
-        val etat = EtatLexical(source, caret)
-        if (!etat.parentheseOuverte) return emptyList()
-        val variantes = mutableListOf<String>()
+        val state = StateLexical(source, caret)
+        if (!state.parenthesisOpened) return emptyList()
+        val variants = mutableListOf<String>()
         when {
-            etat.dansLitteral -> {
+            state.inLiteral -> {
                 // Famille A : refermer le littéral OUVERT au caret.
-                val fermeture = if (etat.dansChaine) "\"" else "'"
-                val base = StringBuilder(source).insert(caret, fermeture).toString()
-                variantes.add(refermer(base, caret))
+                val closing = if (state.inChain) "\"" else "'"
+                val base = StringBuilder(source).insert(caret, closing).toString()
+                variants.add(refermer(base, caret))
             }
 
-            etat.identifiantPartiel != null -> {
+            state.identifiantPartial != null -> {
                 // Famille D : substituer l'identifiant à moitié tapé.
-                val debut = etat.identifiantPartiel ?: 0
-                for (litteral in LITTERAUX_SECOURS) {
-                    val base = source.substring(0, debut) + litteral + source.substring(caret)
-                    variantes.add(refermer(base, debut + litteral.length))
+                val start = state.identifiantPartial ?: 0
+                for (literal in LITERALS_FALLBACK) {
+                    val base = source.substring(0, start) + literal + source.substring(caret)
+                    variants.add(refermer(base, start + literal.length))
                 }
             }
 
-            etat.positionArgument -> {
+            state.positionArgument -> {
                 // Familles B/F : apposer un littéral de secours au caret.
-                for (litteral in LITTERAUX_SECOURS) {
-                    val base = StringBuilder(source).insert(caret, litteral).toString()
-                    variantes.add(refermer(base, caret + litteral.length))
+                for (literal in LITERALS_FALLBACK) {
+                    val base = StringBuilder(source).insert(caret, literal).toString()
+                    variants.add(refermer(base, caret + literal.length))
                 }
             }
         }
-        return variantes.distinct()
+        return variants.distinct()
     }
 
     /**
@@ -175,74 +175,74 @@ public object AideSignatures {
      *   « caret » du texte candidat).
      * @return le texte refermé.
      */
-    private fun refermer(texte: String, insertion: Int): String {
+    private fun refermer(text: String, insertion: Int): String {
         // Phase 1 — pile des ouvrants AVANT l'insertion (littéraux franchis).
         // Chaque élément porte son ORIGINE : ouvert avant le caret (true) ou
         // dans la suite (false) — seules les listes d'AVANT le caret exigent
         // la fermeture avant l'accolade du bloc englobant.
-        val pileAvant = ArrayDeque<Pair<Char, Boolean>>()
-        var dansChaine = false
-        var dansCaractere = false
-        var echappe = false
-        val borneAvant = insertion.coerceIn(0, texte.length)
+        val stackBefore = ArrayDeque<Pair<Char, Boolean>>()
+        var inChain = false
+        var inCaractere = false
+        var escaped = false
+        val boundBefore = insertion.coerceIn(0, text.length)
         var i = 0
-        while (i < borneAvant) {
-            val c = texte[i]
-            if (echappe) {
-                echappe = false
+        while (i < boundBefore) {
+            val c = text[i]
+            if (escaped) {
+                escaped = false
             } else if (c == '\\') {
-                echappe = true
-            } else if (dansChaine) {
-                if (c == '"') dansChaine = false
-            } else if (dansCaractere) {
-                if (c == '\'') dansCaractere = false
+                escaped = true
+            } else if (inChain) {
+                if (c == '"') inChain = false
+            } else if (inCaractere) {
+                if (c == '\'') inCaractere = false
             } else {
                 when (c) {
-                    '"' -> dansChaine = true
-                    '\'' -> dansCaractere = true
-                    '(', '[', '{' -> pileAvant.addLast(c to true)
-                    ')' -> if (pileAvant.isNotEmpty() && pileAvant.last().first == '(') pileAvant.removeLast()
-                    ']' -> if (pileAvant.isNotEmpty() && pileAvant.last().first == '[') pileAvant.removeLast()
-                    '}' -> if (pileAvant.isNotEmpty() && pileAvant.last().first == '{') pileAvant.removeLast()
+                    '"' -> inChain = true
+                    '\'' -> inCaractere = true
+                    '(', '[', '{' -> stackBefore.addLast(c to true)
+                    ')' -> if (stackBefore.isNotEmpty() && stackBefore.last().first == '(') stackBefore.removeLast()
+                    ']' -> if (stackBefore.isNotEmpty() && stackBefore.last().first == '[') stackBefore.removeLast()
+                    '}' -> if (stackBefore.isNotEmpty() && stackBefore.last().first == '{') stackBefore.removeLast()
                 }
             }
             i++
         }
         // Listes ouvertes avant le caret encore non refermées.
-        var listesOuvertes = pileAvant.count { it.second && (it.first == '(' || it.first == '[') }
+        var listsOuvertes = stackBefore.count { it.second && (it.first == '(' || it.first == '[') }
 
         // Phase 2 — recherche du point de COUPE : la première accolade
         // fermante rencontrée alors que des listes ouvertes avant le caret
         // restent non refermées. C'est l'accolade qui referme le bloc
         // englobant (ouvrante d'avant le caret) : la fermeture de l'appel
         // doit précéder — sinon le «)» atterrirait après le «}» (v1.1.6).
-        val pile = ArrayDeque(pileAvant)
-        var coupe = -1
-        while (i < texte.length) {
-            val c = texte[i]
-            if (echappe) {
-                echappe = false
-            } else if (dansChaine) {
-                if (c == '"') dansChaine = false
-            } else if (dansCaractere) {
-                if (c == '\'') dansCaractere = false
+        val stack = ArrayDeque(stackBefore)
+        var cut = -1
+        while (i < text.length) {
+            val c = text[i]
+            if (escaped) {
+                escaped = false
+            } else if (inChain) {
+                if (c == '"') inChain = false
+            } else if (inCaractere) {
+                if (c == '\'') inCaractere = false
             } else {
                 when (c) {
-                    '"' -> dansChaine = true
-                    '\'' -> dansCaractere = true
-                    '(', '[', '{' -> pile.addLast(c to false)
-                    ')' -> if (pile.isNotEmpty() && pile.last().first == '(') {
-                        if (pile.removeLast().second) listesOuvertes--
+                    '"' -> inChain = true
+                    '\'' -> inCaractere = true
+                    '(', '[', '{' -> stack.addLast(c to false)
+                    ')' -> if (stack.isNotEmpty() && stack.last().first == '(') {
+                        if (stack.removeLast().second) listsOuvertes--
                     }
-                    ']' -> if (pile.isNotEmpty() && pile.last().first == '[') {
-                        if (pile.removeLast().second) listesOuvertes--
+                    ']' -> if (stack.isNotEmpty() && stack.last().first == '[') {
+                        if (stack.removeLast().second) listsOuvertes--
                     }
                     '}' -> {
-                        if (listesOuvertes > 0) {
-                            coupe = i
+                        if (listsOuvertes > 0) {
+                            cut = i
                             break
                         }
-                        if (pile.isNotEmpty() && pile.last().first == '{') pile.removeLast()
+                        if (stack.isNotEmpty() && stack.last().first == '{') stack.removeLast()
                     }
                 }
             }
@@ -252,15 +252,15 @@ public object AideSignatures {
         // Pas de coupe : fermeture complète concaténée à la fin (l'ancienne
         // queue — caret en fin de texte, toutes les listes refermées d'un
         // coup, `;` avant la première accolade fermante).
-        if (coupe < 0) {
+        if (cut < 0) {
             val fermetures = buildString {
-                var instructionTerminee = pile.isEmpty() || pile.last().first != '{'
-                while (pile.isNotEmpty()) {
-                    when (val ouvrant = pile.removeLast().first) {
+                var instructionCompleted = stack.isEmpty() || stack.last().first != '{'
+                while (stack.isNotEmpty()) {
+                    when (val opening = stack.removeLast().first) {
                         '{' -> {
-                            if (!instructionTerminee) {
+                            if (!instructionCompleted) {
                                 append(';')
-                                instructionTerminee = true
+                                instructionCompleted = true
                             }
                             append('}')
                         }
@@ -268,17 +268,17 @@ public object AideSignatures {
                         else -> append(']')
                     }
                 }
-                if (!instructionTerminee) append(';')
+                if (!instructionCompleted) append(';')
             }
-            return texte + fermetures
+            return text + fermetures
         }
 
         // Coupe trouvée : refermer les listes restantes JUSTE AVANT
         // l'accolade du bloc englobant, l'instruction terminée par «;» —
         // les accolades ouvertes restent à la charge du texte suivant.
-        val fermante = buildString {
-            while (pile.isNotEmpty()) {
-                when (val ouvrant = pile.removeLast().first) {
+        val closing = buildString {
+            while (stack.isNotEmpty()) {
+                when (val opening = stack.removeLast().first) {
                     '{' -> break // le bloc englobant : refermé par le texte
                     '(' -> append(')')
                     else -> append(']')
@@ -286,44 +286,44 @@ public object AideSignatures {
             }
             append(';')
         }
-        return texte.substring(0, coupe) + fermante + texte.substring(coupe)
+        return text.substring(0, cut) + closing + text.substring(cut)
     }
 
     /**
      * État lexical au caret : littéral ouvert, parenthèse d'appel ouverte,
      * identifiant partiel, position d'argument vide.
      */
-    private class EtatLexical(private val source: String, private val caret: Int) {
-        var dansChaine = false
-        var dansCaractere = false
-        var parentheseOuverte = false
+    private class StateLexical(private val source: String, private val caret: Int) {
+        var inChain = false
+        var inCaractere = false
+        var parenthesisOpened = false
         var positionArgument = false
-        var identifiantPartiel: Int? = null
+        var identifiantPartial: Int? = null
 
         init {
-            var echappe = false
-            var profondeur = 0
-            var dernierOuvrant = -1
+            var escaped = false
+            var depth = 0
+            var lastOpening = -1
             var i = 0
             while (i < caret) {
                 val c = source[i]
-                if (echappe) {
-                    echappe = false
+                if (escaped) {
+                    escaped = false
                 } else if (c == '\\') {
-                    echappe = true
-                } else if (dansChaine) {
-                    if (c == '"') dansChaine = false
-                } else if (dansCaractere) {
-                    if (c == '\'') dansCaractere = false
+                    escaped = true
+                } else if (inChain) {
+                    if (c == '"') inChain = false
+                } else if (inCaractere) {
+                    if (c == '\'') inCaractere = false
                 } else {
                     when (c) {
-                        '"' -> dansChaine = true
-                        '\'' -> dansCaractere = true
+                        '"' -> inChain = true
+                        '\'' -> inCaractere = true
                         '(', '[', '{' -> {
-                            profondeur++
-                            dernierOuvrant = i
+                            depth++
+                            lastOpening = i
                         }
-                        ')', ']', '}' -> if (profondeur > 0) profondeur--
+                        ')', ']', '}' -> if (depth > 0) depth--
                     }
                 }
                 i++
@@ -332,33 +332,33 @@ public object AideSignatures {
             // fermé est une parenthèse (pas un crochet ni une accolade)
             // précédée d'un identifiant, d'une fermeture ou d'un crochet —
             // la position d'un appel, pas d'un bloc de contrôle nu.
-            parentheseOuverte = profondeur > 0 && dernierOuvrant >= 0 &&
-                source[dernierOuvrant] == '(' && estPositionAppel(dernierOuvrant)
+            parenthesisOpened = depth > 0 && lastOpening >= 0 &&
+                source[lastOpening] == '(' && isPositionCall(lastOpening)
             // Identification de la famille de réparation quand une
             // parenthèse d'appel est ouverte : identifiant partiel en
             // position d'argument, sinon position d'argument vide.
-            if (parentheseOuverte && !dansLitteral) {
-                var debut = caret
-                while (debut > 0 && source[debut - 1].isJavaIdentifierPart()) debut--
-                if (debut < caret && ouvreListe(source, debut)) {
-                    identifiantPartiel = debut
-                } else if (ouvreListe(source, caret)) {
+            if (parenthesisOpened && !inLiteral) {
+                var start = caret
+                while (start > 0 && source[start - 1].isJavaIdentifierPart()) start--
+                if (start < caret && opensList(source, start)) {
+                    identifiantPartial = start
+                } else if (opensList(source, caret)) {
                     positionArgument = true
                 }
             }
         }
 
         /** Vrai si le caractère non blanc précédant la position ouvre une liste. */
-        private fun ouvreListe(texte: String, position: Int): Boolean {
+        private fun opensList(text: String, position: Int): Boolean {
             var i = position
-            while (i > 0 && texte[i - 1].isWhitespace()) i--
+            while (i > 0 && text[i - 1].isWhitespace()) i--
             if (i == 0) return false
-            return texte[i - 1] == '(' || texte[i - 1] == ','
+            return text[i - 1] == '(' || text[i - 1] == ','
         }
 
         /** Vrai si la parenthèse ouvrante est en position d'appel. */
-        private fun estPositionAppel(ouvrant: Int): Boolean {
-            var i = ouvrant
+        private fun isPositionCall(opening: Int): Boolean {
+            var i = opening
             while (i > 0 && source[i - 1].isWhitespace()) i--
             if (i == 0) return false
             val c = source[i - 1]
@@ -366,19 +366,19 @@ public object AideSignatures {
         }
 
         /** Littéral (chaîne ou caractère) ouvert au caret. */
-        val dansLitteral: Boolean
-            get() = dansChaine || dansCaractere
+        val inLiteral: Boolean
+            get() = inChain || inCaractere
     }
 
     /** Un appel (envoi ou allocation) repéré, avec sa plage et ses arguments. */
-    private class AppelEnveloppant(
-        val debut: Int,
-        val fin: Int,
+    private class CallEnveloppant(
+        val start: Int,
+        val end: Int,
         val arguments: List<Pair<Int, Int>>,
         val binding: MethodBinding?,
         val allocation: Boolean,
     ) {
-        fun contient(offset: Int): Boolean = offset in debut..fin
+        fun contains(offset: Int): Boolean = offset in start..end
 
         /**
          * Construit l'aide au caret : le résolu en tête, puis les
@@ -387,76 +387,76 @@ public object AideSignatures {
          * séparation hors littéraux, borné au nombre de paramètres.
          */
         fun aide(source: String, caret: Int): AideSignature {
-            val candidats = mutableListOf<CandidatSignature>()
+            val candidates = mutableListOf<CandidateSignature>()
             val vus = mutableSetOf<String>()
             if (binding != null && binding.isValidBinding) {
-                candidat(binding)?.let {
-                    candidats.add(it)
-                    vus.add(cle(binding))
+                candidate(binding)?.let {
+                    candidates.add(it)
+                    vus.add(key(binding))
                 }
             }
-            val surcharges = surcharges()
-            for (surcharge in surcharges) {
-                if (!surcharge.isValidBinding) continue
-                val cle = cle(surcharge)
-                if (cle in vus) continue
-                candidat(surcharge)?.let {
-                    candidats.add(it)
-                    vus.add(cle)
+            val overloads = overloads()
+            for (overload in overloads) {
+                if (!overload.isValidBinding) continue
+                val key = key(overload)
+                if (key in vus) continue
+                candidate(overload)?.let {
+                    candidates.add(it)
+                    vus.add(key)
                 }
             }
-            val debutListe = debutDeListe(source, caret)
-            val nbParametres = binding?.parameters?.size ?: candidats.maxOfOrNull { it.parametres.size } ?: 0
-            val actif = compterParametreActif(source, debutListe, caret).coerceAtMost(nbParametres)
+            val startList = startOfList(source, caret)
+            val nbParameters = binding?.parameters?.size ?: candidates.maxOfOrNull { it.parameters.size } ?: 0
+            val active = compterParameterActive(source, startList, caret).coerceAtMost(nbParameters)
             return AideSignature(
-                signatures = candidats,
+                signatures = candidates,
                 signatureActive = 0,
-                parametreActif = actif,
+                parameterActive = active,
             )
         }
 
         /** Le candidat d'affichage d'un binding : label et noms de paramètres. */
-        private fun candidat(binding: MethodBinding): CandidatSignature? {
-            val selecteur = if (allocation) {
-                court(binding.declaringClass) ?: LectureAst.lisible(binding.declaringClass) ?: return null
+        private fun candidate(binding: MethodBinding): CandidateSignature? {
+            val selector = if (allocation) {
+                court(binding.declaringClass) ?: ReadAst.readable(binding.declaringClass) ?: return null
             } else {
                 String(binding.selector)
             }
-            val parametres = binding.parameters ?: emptyArray()
-            val noms = binding.parameterNames
-            val libelle = buildString {
+            val parameters = binding.parameters ?: emptyArray()
+            val names = binding.parameterNames
+            val label = buildString {
                 if (!allocation && !binding.isConstructor()) {
-                    append(LectureAst.lisible(binding.returnType) ?: "?")
+                    append(ReadAst.readable(binding.returnType) ?: "?")
                     append(' ')
                 }
-                append(selecteur)
+                append(selector)
                 append('(')
                 append(
-                    parametres.withIndex().joinToString(", ") { (i, type) ->
-                        val nom = noms?.getOrNull(i)?.let(::String)
-                        LectureAst.lisible(type)?.let { lisible ->
-                            if (nom != null) "$lisible $nom" else lisible
-                        } ?: nom ?: "?"
+                    parameters.withIndex().joinToString(", ") { (i, type) ->
+                        val name = names?.getOrNull(i)?.let(::String)
+                        ReadAst.readable(type)?.let { readable ->
+                            if (name != null) "$readable $name" else readable
+                        } ?: name ?: "?"
                     },
                 )
                 append(')')
             }
-            val listeNoms = parametres.withIndex().map { (i, _) ->
-                noms?.getOrNull(i)?.let(::String) ?: LectureAst.lisible(parametres[i]) ?: "?"
+            val listNames = parameters.withIndex().map { (i, _) ->
+                names?.getOrNull(i)?.let(::String) ?: ReadAst.readable(parameters[i]) ?: "?"
             }
-            return CandidatSignature(libelle, listeNoms)
+            return CandidateSignature(label, listNames)
         }
 
         /** Clé de dédoublonnage d'un binding (sélecteur + types de paramètres). */
-        private fun cle(binding: MethodBinding): String = buildString {
+        private fun key(binding: MethodBinding): String = buildString {
             append(String(binding.selector))
             append('(')
-            append((binding.parameters ?: emptyArray()).joinToString(",") { LectureAst.lisible(it) ?: "?" })
+            append((binding.parameters ?: emptyArray()).joinToString(",") { ReadAst.readable(it) ?: "?" })
             append(')')
         }
 
         /** Surcharges du sélecteur sur la classe déclarante (binaires comprises). */
-        private fun surcharges(): List<MethodBinding> {
+        private fun overloads(): List<MethodBinding> {
             val b = binding ?: return emptyList()
             val classe = b.declaringClass as? ReferenceBinding ?: return emptyList()
             return try {
@@ -484,45 +484,45 @@ public object AideSignatures {
          * la première parenthèse du chaînage. Pile vide (caret avant la
          * liste) : le caret lui-même — zéro séparateur compté.
          */
-        private fun debutDeListe(source: String, caret: Int): Int {
-            val pile = mutableListOf<Int>()
-            var dansChaine = false
-            var dansCaractere = false
-            var echappe = false
-            val borne = caret.coerceAtMost(source.length)
-            var i = debut.coerceAtLeast(0)
-            while (i < borne) {
+        private fun startOfList(source: String, caret: Int): Int {
+            val stack = mutableListOf<Int>()
+            var inChain = false
+            var inCaractere = false
+            var escaped = false
+            val bound = caret.coerceAtMost(source.length)
+            var i = start.coerceAtLeast(0)
+            while (i < bound) {
                 val c = source[i]
-                if (echappe) {
-                    echappe = false
-                } else if (dansChaine) {
-                    if (c == '"') dansChaine = false
-                } else if (dansCaractere) {
-                    if (c == '\'') dansCaractere = false
+                if (escaped) {
+                    escaped = false
+                } else if (inChain) {
+                    if (c == '"') inChain = false
+                } else if (inCaractere) {
+                    if (c == '\'') inCaractere = false
                 } else {
                     when (c) {
-                        '"' -> dansChaine = true
-                        '\'' -> dansCaractere = true
-                        '(' -> pile.add(i)
-                        ')' -> if (pile.isNotEmpty()) pile.removeAt(pile.size - 1)
+                        '"' -> inChain = true
+                        '\'' -> inCaractere = true
+                        '(' -> stack.add(i)
+                        ')' -> if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
                     }
                 }
                 i++
             }
-            return if (pile.isEmpty()) caret else pile.last() + 1
+            return if (stack.isEmpty()) caret else stack.last() + 1
         }
     }
 
     /** Collecteur des appels (envois ET allocations — fiche 023). */
-    private class CollecteurAppels : VisiteurResilient() {
-        val appels = mutableListOf<AppelEnveloppant>()
+    private class CollectorCalls : VisitorResilient() {
+        val calls = mutableListOf<CallEnveloppant>()
 
-        override fun visiteEnvoi(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val arguments = node.arguments ?: emptyArray()
-            appels.add(
-                AppelEnveloppant(
-                    debut = node.sourceStart,
-                    fin = node.sourceEnd,
+            calls.add(
+                CallEnveloppant(
+                    start = node.sourceStart,
+                    end = node.sourceEnd,
                     arguments = arguments.map { it.sourceStart to it.sourceEnd },
                     binding = node.binding as? MethodBinding,
                     allocation = false,
@@ -531,12 +531,12 @@ public object AideSignatures {
             return true
         }
 
-        override fun visiteAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val arguments = node.arguments ?: emptyArray()
-            appels.add(
-                AppelEnveloppant(
-                    debut = node.sourceStart,
-                    fin = node.sourceEnd,
+            calls.add(
+                CallEnveloppant(
+                    start = node.sourceStart,
+                    end = node.sourceEnd,
                     arguments = arguments.map { it.sourceStart to it.sourceEnd },
                     binding = node.binding as? MethodBinding,
                     allocation = true,
@@ -570,94 +570,94 @@ public object AideSignatures {
      * @return l'édition + le caret d'arrivée, ou null si l'instruction est déjà
      *   complète (rien à équilibrer — jamais d'édition vide).
      */
-    public fun completerInstruction(source: String, caret: Int): EditionInstruction? {
+    public fun completerInstruction(source: String, caret: Int): EditInstruction? {
         if (caret < 0 || caret > source.length) return null
         // Début de l'instruction : le précédent `;`, `{` ou `}` (hors littéraux).
-        var debut = 0
-        var dansChaine = false
-        var dansCaractere = false
-        var echappe = false
+        var start = 0
+        var inChain = false
+        var inCaractere = false
+        var escaped = false
         for (i in 0 until caret) {
             val c = source[i]
-            if (echappe) {
-                echappe = false
+            if (escaped) {
+                escaped = false
             } else if (c == '\\') {
-                echappe = true
-            } else if (dansChaine) {
-                if (c == '"') dansChaine = false
-            } else if (dansCaractere) {
-                if (c == '\'') dansCaractere = false
+                escaped = true
+            } else if (inChain) {
+                if (c == '"') inChain = false
+            } else if (inCaractere) {
+                if (c == '\'') inCaractere = false
             } else {
                 when (c) {
-                    '"' -> dansChaine = true
-                    '\'' -> dansCaractere = true
-                    ';', '{', '}' -> debut = i + 1
+                    '"' -> inChain = true
+                    '\'' -> inCaractere = true
+                    ';', '{', '}' -> start = i + 1
                 }
             }
         }
-        val tete = source.substring(debut, caret)
-        if (tete.isBlank()) return null
+        val head = source.substring(start, caret)
+        if (head.isBlank()) return null
         // Tête de CONTRÔLE ? (premier jeton de l'instruction)
-        val premierJeton = tete.trim().substringBefore(' ').substringBefore('(').substringBefore('{')
-        val controle = premierJeton in TETES_DE_CONTROLE
+        val firstToken = head.trim().substringBefore(' ').substringBefore('(').substringBefore('{')
+        val control = firstToken in TETES_OF_CONTROL
         // Pile des ouvrants depuis le début de l'instruction (littéraux franchis) —
         // état lexical RÉINITIALIÉ : le second balayage repart du début de
         // l'instruction, son état FINAL est celui du caret.
-        dansChaine = false
-        dansCaractere = false
-        echappe = false
-        val pile = ArrayDeque<Char>()
-        var i = debut
+        inChain = false
+        inCaractere = false
+        escaped = false
+        val stack = ArrayDeque<Char>()
+        var i = start
         while (i < caret) {
             val c = source[i]
-            if (echappe) {
-                echappe = false
+            if (escaped) {
+                escaped = false
             } else if (c == '\\') {
-                echappe = true
-            } else if (dansChaine) {
-                if (c == '"') dansChaine = false
-            } else if (dansCaractere) {
-                if (c == '\'') dansCaractere = false
+                escaped = true
+            } else if (inChain) {
+                if (c == '"') inChain = false
+            } else if (inCaractere) {
+                if (c == '\'') inCaractere = false
             } else {
                 when (c) {
-                    '"' -> dansChaine = true
-                    '\'' -> dansCaractere = true
-                    '(', '[' -> pile.addLast(c)
-                    ')' -> if (pile.isNotEmpty() && pile.last() == '(') pile.removeLast()
-                    ']' -> if (pile.isNotEmpty() && pile.last() == '[') pile.removeLast()
+                    '"' -> inChain = true
+                    '\'' -> inCaractere = true
+                    '(', '[' -> stack.addLast(c)
+                    ')' -> if (stack.isNotEmpty() && stack.last() == '(') stack.removeLast()
+                    ']' -> if (stack.isNotEmpty() && stack.last() == '[') stack.removeLast()
                 }
             }
             i++
         }
         // Rien à équilibrer : honnête, null (instruction déjà complète).
-        if (!dansChaine && !dansCaractere && pile.isEmpty()) {
-            if (tete.trimEnd().endsWith(";") || tete.trimEnd().endsWith("{")) return null
+        if (!inChain && !inCaractere && stack.isEmpty()) {
+            if (head.trimEnd().endsWith(";") || head.trimEnd().endsWith("{")) return null
             // une instruction nue sans rien à refermer : un `;` la termine
             val pointVirgule = ";"
-            return EditionInstruction(caret, 0, pointVirgule, caret + pointVirgule.length)
+            return EditInstruction(caret, 0, pointVirgule, caret + pointVirgule.length)
         }
-        val virguleTrainante = tete.trimEnd().endsWith(",")
+        val virguleTrainante = head.trimEnd().endsWith(",")
         val insertion = buildString {
-            if (dansChaine) append('"')
-            if (dansCaractere) append('\'')
+            if (inChain) append('"')
+            if (inCaractere) append('\'')
             if (virguleTrainante) append("0") // argument de secours (famille B du niveau 4)
-            while (pile.isNotEmpty()) {
-                when (pile.removeLast()) {
+            while (stack.isNotEmpty()) {
+                when (stack.removeLast()) {
                     '(' -> append(')')
                     '[' -> append(']')
                 }
             }
-            if (controle) {
+            if (control) {
                 append(" {")
             } else {
                 append(';')
             }
         }
-        return EditionInstruction(caret, 0, insertion, caret + insertion.length)
+        return EditInstruction(caret, 0, insertion, caret + insertion.length)
     }
 
     /** Têtes d'instruction de CONTRÔLE (la complétion ouvre le bloc). */
-    private val TETES_DE_CONTROLE: Set<String> = setOf(
+    private val TETES_OF_CONTROL: Set<String> = setOf(
         "if", "while", "for", "switch", "do", "try", "else", "catch", "finally", "synchronized",
     )
 }
@@ -672,9 +672,9 @@ public object AideSignatures {
  * @property texte le texte inséré (refermetures + terminateur).
  * @property caret la position du caret APRÈS application de l'édition.
  */
-public class EditionInstruction(
+public class EditInstruction(
     public val offset: Int,
-    public val longueur: Int,
-    public val texte: String,
+    public val length: Int,
+    public val text: String,
     public val caret: Int,
 )

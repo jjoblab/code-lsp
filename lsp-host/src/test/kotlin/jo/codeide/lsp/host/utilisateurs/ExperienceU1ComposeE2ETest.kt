@@ -4,7 +4,7 @@ import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SondesIndexPack
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit
  */
 class ExperienceU1ComposeE2ETest {
     /** Racine du projet MesCourses (réel, déjà buildé vert). */
-    private val projet: File? =
+    private val project: File? =
         System.getenv("U1_PROJET")?.let(::File)
             ?: File("/home/z/my-project/utilisateurs/u1/projet")
 
@@ -100,24 +100,24 @@ class ExperienceU1ComposeE2ETest {
      * build/generated) + classes compilées built-in kotlinc.
      */
     private fun resultatMesCourses(
-        racine: File,
+        root: File,
         corpus: File,
     ): ClasspathResult {
-        val sources = File(racine, "app/src/main/java")
+        val sources = File(root, "app/src/main/java")
         val androidJar = File(corpus, "android-37.2.jar")
         val jars =
             corpus
-                .listFiles { fichier -> fichier.extension == "jar" }!!
+                .listFiles { file -> file.extension == "jar" }!!
                 .filter { it.name != "android-37.2.jar" }
                 .sortedBy { it.name }
         val rJar =
-            File(racine, "app/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar")
+            File(root, "app/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar")
         val classesCompilees =
-            File(racine, "app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")
+            File(root, "app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")
         return ClasspathResult(
             id = "u1-mescourses",
             protocolVersion = 1,
-            projectDir = racine.absolutePath,
+            projectDir = root.absolutePath,
             modules =
                 listOf(
                     ClasspathModule(
@@ -150,8 +150,8 @@ class ExperienceU1ComposeE2ETest {
     @Suppress("LongMethod")
     @Test
     public fun `mescourses - experience complete, zero faux positif`() {
-        val projet =
-            this.projet?.takeIf { it.isDirectory } ?: run {
+        val project =
+            this.project?.takeIf { it.isDirectory } ?: run {
                 System.out.println("U1_PROJET introuvable — test ignoré")
                 return
             }
@@ -160,19 +160,19 @@ class ExperienceU1ComposeE2ETest {
                 System.out.println("U1_CORPUS introuvable — test ignoré")
                 return
             }
-        val sources = File(projet, "app/src/main/java/com/mescourses/app")
-        val fichiers =
+        val sources = File(project, "app/src/main/java/com/mescourses/app")
+        val files =
             sources
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
                 .sortedBy { it.relativeTo(sources).path }
                 .toList()
-        System.out.println("=== U1 : ${fichiers.size} fichiers Kotlin ouverts (projet ${projet.name}) ===")
-        val resultat = resultatMesCourses(projet, corpus)
+        System.out.println("=== U1 : ${files.size} fichiers Kotlin ouverts (projet ${project.name}) ===")
+        val result = resultatMesCourses(project, corpus)
 
         // ── Chaîne Java : index disque réel + attente PRET ─────────────
-        val sessionJava = SessionLsp(racineProjet = projet, stockageIndex = File(projet, "index-lsp"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = project, stockageIndex = File(project, "index-lsp"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
@@ -180,25 +180,25 @@ class ExperienceU1ComposeE2ETest {
         }
 
         // ── Façade Kotlin nourrie + attente du PRET moteur ─────────────
-        val facade = SessionLspKotlin(racineProjet = projet, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         // ── didOpen de CHAQUE fichier, comme un éditeur au démarrage ──
         val contenus = mutableMapOf<File, String>()
-        for (fichier in fichiers) {
-            val contenu = fichier.readText()
-            contenus[fichier] = contenu
-            val uri = fichier.toURI().toString()
-            serveur.textDocumentService.didOpen(
+        for (file in files) {
+            val contenu = file.readText()
+            contenus[file] = contenu
+            val uri = file.toURI().toString()
+            server.textDocumentService.didOpen(
                 DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
@@ -207,12 +207,12 @@ class ExperienceU1ComposeE2ETest {
         // ── Le tableau : diagnostics publiés par fichier ───────────────
         System.out.println("=== U1 DIAGNOSTICS PAR FICHIER ===")
         val diagnosticsParFichier = mutableMapOf<File, List<org.eclipse.lsp4j.Diagnostic>>()
-        for (fichier in fichiers) {
-            val uri = fichier.toURI().toString()
+        for (file in files) {
+            val uri = file.toURI().toString()
             val derniers =
                 espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
-            diagnosticsParFichier[fichier] = derniers
-            System.out.println("--- ${fichier.relativeTo(sources).path} : ${derniers.size} diagnostic(s)")
+            diagnosticsParFichier[file] = derniers
+            System.out.println("--- ${file.relativeTo(sources).path} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
                 val code = it.code?.left ?: it.code?.right ?: "?"
                 System.out.println(
@@ -224,8 +224,8 @@ class ExperienceU1ComposeE2ETest {
         }
 
         // ── Sondes d'abord : survols et complétions, comme quand je tape ─
-        sonderHovers(serveur, contenus, sources)
-        sonderCompletions(serveur, contenus, sources)
+        sonderHovers(server, contenus, sources)
+        sonderCompletions(server, contenus, sources)
 
         // ── Asserts souples : tout le constat en UNE failure (assertAll)
         //    — n'échoue QUE si (1) faux positifs sur fichiers corrects,
@@ -239,25 +239,25 @@ class ExperienceU1ComposeE2ETest {
         // liste de limitations est VIDE : le monde Compose de Léa est
         // PROPRE — TOUT NOUVEAU faux positif fait ÉCHOUER le test.
         val limitationsConnues = setOf<String>()
-        val fauxPositifs =
+        val falsePositifs =
             diagnosticsParFichier
                 .filterKeys { it.name !in fichiersAvecErreurs }
-                .flatMap { (fichier, diags) ->
+                .flatMap { (file, diags) ->
                     diags
                         .filter { estNonResolue(it) }
                         .filter { diag -> limitationsConnues.none { diag.message.contains(it) } }
-                        .map { "${fichier.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
+                        .map { "${file.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
                 }
-        val ecranListe = fichiers.first { it.name == "ListeCoursesScreen.kt" }
-        val ecranAjout = fichiers.first { it.name == "AjoutArticleScreen.kt" }
+        val ecranListe = files.first { it.name == "ListeCoursesScreen.kt" }
+        val ecranAjout = files.first { it.name == "AjoutArticleScreen.kt" }
         val diagsListe = diagnosticsParFichier.getValue(ecranListe)
         val diagsAjout = diagnosticsParFichier.getValue(ecranAjout)
         org.junit.jupiter.api.Assertions.assertAll(
             {
                 org.junit.jupiter.api.Assertions.assertTrue(
-                    fauxPositifs.isEmpty(),
+                    falsePositifs.isEmpty(),
                     "FAUX POSITIFS sur fichiers corrects (référence non résolue) — obtenu :\n" +
-                        fauxPositifs.joinToString("\n"),
+                        falsePositifs.joinToString("\n"),
                 )
             },
             {
@@ -305,32 +305,32 @@ class ExperienceU1ComposeE2ETest {
             diagnostic.message.contains("unresolved", ignoreCase = true)
 
     /** Position (0-based) juste APRÈS la fin du [motif] dans [contenu]. */
-    private fun positionApres(
+    private fun positionAfter(
         contenu: String,
-        motif: String,
+        pattern: String,
         occurrence: Int = 0,
     ): Position {
         var index = -1
-        repeat(occurrence + 1) { index = contenu.indexOf(motif, index + 1) }
-        check(index >= 0) { "motif introuvable : $motif (occurrence $occurrence)" }
-        index += motif.length
-        val lignes = contenu.substring(0, index).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        repeat(occurrence + 1) { index = contenu.indexOf(pattern, index + 1) }
+        check(index >= 0) { "motif introuvable : $pattern (occurrence $occurrence)" }
+        index += pattern.length
+        val lines = contenu.substring(0, index).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /** Position (0-based) sur le mot-cible : début du [motif] + [decalage]. */
     private fun positionSur(
         contenu: String,
-        motif: String,
-        decalage: Int = 0,
+        pattern: String,
+        offset: Int = 0,
         occurrence: Int = 0,
     ): Position {
         var index = -1
-        repeat(occurrence + 1) { index = contenu.indexOf(motif, index + 1) }
-        check(index >= 0) { "motif introuvable : $motif (occurrence $occurrence)" }
-        index += decalage
-        val lignes = contenu.substring(0, index).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        repeat(occurrence + 1) { index = contenu.indexOf(pattern, index + 1) }
+        check(index >= 0) { "motif introuvable : $pattern (occurrence $occurrence)" }
+        index += offset
+        val lines = contenu.substring(0, index).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /**
@@ -339,7 +339,7 @@ class ExperienceU1ComposeE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderHovers(
-        serveur: ServeurLangageKotlin,
+        server: ServeurLangageKotlin,
         contenus: Map<File, String>,
         sources: File,
     ) {
@@ -351,22 +351,22 @@ class ExperienceU1ComposeE2ETest {
                 Triple("ui/screens/ListeCoursesScreen.kt", "Scaffold(", 0),
                 Triple("ui/components/ArticleCard.kt", "modifier: Modifier", 11),
             )
-        for ((chemin, motif, decalage) in sondes) {
-            val fichier = contenus.keys.first { it.relativeTo(sources).path == chemin }
-            val contenu = contenus.getValue(fichier)
-            val survol =
-                serveur
+        for ((path, pattern, offset) in sondes) {
+            val file = contenus.keys.first { it.relativeTo(sources).path == path }
+            val contenu = contenus.getValue(file)
+            val hover =
+                server
                     .textDocumentService
                     .hover(
                         HoverParams(
-                            TextDocumentIdentifier(fichier.toURI().toString()),
-                            positionSur(contenu, motif, decalage),
+                            TextDocumentIdentifier(file.toURI().toString()),
+                            positionSur(contenu, pattern, offset),
                         ),
                     ).join()
             System.out.println(
-                "U1 SURVOL [$chemin sur « $motif »] => " +
+                "U1 SURVOL [$path sur « $pattern »] => " +
                     (
-                        survol
+                        hover
                             ?.contents
                             ?.right
                             ?.toString()
@@ -383,7 +383,7 @@ class ExperienceU1ComposeE2ETest {
      * après le point, comme un vrai Ctrl+Espace.
      */
     private fun sonderCompletions(
-        serveur: ServeurLangageKotlin,
+        server: ServeurLangageKotlin,
         contenus: Map<File, String>,
         sources: File,
     ) {
@@ -393,21 +393,21 @@ class ExperienceU1ComposeE2ETest {
                 "ui/screens/ListeCoursesScreen.kt" to "MaterialTheme.",
                 "ui/components/ArticleCard.kt" to "article.",
             )
-        for ((chemin, motif) in sondes) {
-            val fichier = contenus.keys.first { it.relativeTo(sources).path == chemin }
-            val contenu = contenus.getValue(fichier)
+        for ((path, pattern) in sondes) {
+            val file = contenus.keys.first { it.relativeTo(sources).path == path }
+            val contenu = contenus.getValue(file)
             val completion =
-                serveur
+                server
                     .textDocumentService
                     .completion(
                         CompletionParams(
-                            TextDocumentIdentifier(fichier.toURI().toString()),
-                            positionApres(contenu, motif),
+                            TextDocumentIdentifier(file.toURI().toString()),
+                            positionAfter(contenu, pattern),
                         ),
                     ).join()
             val items = completion?.right?.items ?: completion?.left ?: emptyList()
             System.out.println(
-                "U1 COMPLETION [$chemin après « $motif »] => ${items.size} items — " +
+                "U1 COMPLETION [$path après « $pattern »] => ${items.size} items — " +
                     items.take(12).joinToString { it.label },
             )
         }

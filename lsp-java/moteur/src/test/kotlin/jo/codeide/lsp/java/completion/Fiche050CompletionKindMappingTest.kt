@@ -1,10 +1,10 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.OutilsFixture
-import jo.codeide.lsp.java.completion.CorrespondanceKindsLsp
-import jo.codeide.lsp.java.interne.ItemCompletion
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.ToolsFixture
+import jo.codeide.lsp.java.completion.MappingKindsLsp
+import jo.codeide.lsp.java.internal.ItemCompletion
+import jo.codeide.lsp.java.internal.NatureItem
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -36,10 +36,10 @@ class Fiche050CompletionKindMappingTest {
 
     private companion object {
 
-        lateinit var MOTEUR: MoteurJava
+        lateinit var ENGINE: JavaEngine
 
         /** Classe avec champ `myField` et méthode `myMethod` (le cahier). */
-        val SOURCE_MEMBRE = """
+        val SOURCE_MEMBER = """
             package com.example.e;
 
             public class Main {
@@ -53,34 +53,34 @@ class Fiche050CompletionKindMappingTest {
         """.trimIndent()
 
         /** Le squelette import (paquet + import + classe vide). */
-        fun squeletteImport(tete: String): String = """
+        fun skeletonImport(head: String): String = """
             package com.example.e;
 
-            $tete
+            $head
 
             public class Main {
             }
         """.trimIndent()
 
         /** Complétion au caret marqué « ¦ » (remplacé par rien). */
-        fun completerA(source: String): ReponseCompletion {
-            val marque = source.indexOf('¦')
-            val texte = source.replace("¦", "")
-            return MOTEUR.completer("/com/example/e/Main.java", texte, if (marque >= 0) marque else texte.length)
+        fun completerA(source: String): ResponseCompletion {
+            val marked = source.indexOf('¦')
+            val text = source.replace("¦", "")
+            return ENGINE.completer("/com/example/e/Main.java", text, if (marked >= 0) marked else text.length)
         }
 
         /** Le kind LSP d'un item (chaîne complète, bout en bout). */
-        fun ItemCompletion.kindLsp(): KindLsp = CorrespondanceKindsLsp.kindDe(nature)
+        fun ItemCompletion.kindLsp(): KindLsp = MappingKindsLsp.kindOf(nature)
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val jar = OutilsFixture.androidJar()
+        fun beforeAll() {
+            val jar = ToolsFixture.androidJar()
             assumeTrue(jar != null, "android.jar absent (ANDROID_JAR/ANDROID_HOME/chemins machine) — kinds ignorés")
-            val dossier = Files.createTempDirectory("fiche050")
-            val racine = Files.createDirectories(dossier.resolve("src/com/example/e"))
-            racine.resolve("Main.java").writeText(SOURCE_MEMBRE.replace("BLOC", ""))
-            MOTEUR = MoteurJava(racines = listOf(racine), jars = listOf(jar!!))
+            val directory = Files.createTempDirectory("fiche050")
+            val root = Files.createDirectories(directory.resolve("src/com/example/e"))
+            root.resolve("Main.java").writeText(SOURCE_MEMBER.replace("BLOC", ""))
+            ENGINE = JavaEngine(roots = listOf(root), jars = listOf(jar!!))
         }
     }
 
@@ -88,10 +88,10 @@ class Fiche050CompletionKindMappingTest {
     fun memberCompletionCarriesMethodAndFieldKinds() {
         // Préfixe « my » dans un corps de méthode : myMethod porte METHOD
         // (code 2), myField porte FIELD (code 5).
-        val reponse = completerA(SOURCE_MEMBRE.replace("BLOC", "int v = my¦"))
-        val myMethod = reponse.items.firstOrNull { it.libelle == "myMethod" }
-        val myField = reponse.items.firstOrNull { it.libelle == "myField" }
-        assertNotNull(myMethod, "« myMethod » est proposé — items=${reponse.items.take(8).map { it.libelle }}")
+        val response = completerA(SOURCE_MEMBER.replace("BLOC", "int v = my¦"))
+        val myMethod = response.items.firstOrNull { it.label == "myMethod" }
+        val myField = response.items.firstOrNull { it.label == "myField" }
+        assertNotNull(myMethod, "« myMethod » est proposé — items=${response.items.take(8).map { it.label }}")
         assertNotNull(myField, "« myField » est proposé")
         assertEquals(KindLsp.METHOD, myMethod!!.kindLsp(), "myMethod porte kind METHOD (code ${KindLsp.METHOD.code})")
         assertEquals(KindLsp.FIELD, myField!!.kindLsp(), "myField porte kind FIELD (code ${KindLsp.FIELD.code})")
@@ -102,9 +102,9 @@ class Fiche050CompletionKindMappingTest {
     @Test
     fun packageCompletionCarriesModuleKind() {
         // `import android.` : le sous-paquet « content » porte MODULE (9).
-        val reponse = completerA(squeletteImport("import android.¦"))
-        val content = reponse.items.firstOrNull { it.libelle == "content" }
-        assertNotNull(content, "le sous-paquet « content » est proposé — items=${reponse.items.take(8).map { it.libelle }}")
+        val response = completerA(skeletonImport("import android.¦"))
+        val content = response.items.firstOrNull { it.label == "content" }
+        assertNotNull(content, "le sous-paquet « content » est proposé — items=${response.items.take(8).map { it.label }}")
         assertEquals(KindLsp.MODULE, content!!.kindLsp(), "le sous-paquet porte kind MODULE")
         assertEquals(9, KindLsp.MODULE.code, "le code numérique du protocole pour MODULE est 9")
     }
@@ -123,13 +123,13 @@ class Fiche050CompletionKindMappingTest {
                 }
             }
         """.trimIndent()
-        val reponse = completerA(source)
-        val override = reponse.items.firstOrNull { it.libelle == "Override" }
-        assertNotNull(override, "« Override » est proposé — items=${reponse.items.take(8).map { it.libelle }}")
+        val response = completerA(source)
+        val override = response.items.firstOrNull { it.label == "Override" }
+        assertNotNull(override, "« Override » est proposé — items=${response.items.take(8).map { it.label }}")
         assertEquals(KindLsp.CLASS, override!!.kindLsp(), "l'annotation porte kind CLASS (le protocole n'a rien de mieux)")
         assertEquals(
-            CorrespondanceKindsLsp.MARQUEUR_ANNOTATION,
-            CorrespondanceKindsLsp.marqueurDe(override.nature),
+            MappingKindsLsp.MARKER_ANNOTATION,
+            MappingKindsLsp.markerOf(override.nature),
             "le champ data vaut « annotation » exactement (badge « @ » côté client)",
         )
     }
@@ -145,23 +145,23 @@ class Fiche050CompletionKindMappingTest {
                 Strin¦ x;
             }
         """.trimIndent()
-        val reponse = completerA(source)
-        val string = reponse.items.firstOrNull { it.libelle == "String" }
-        assertNotNull(string, "« String » est proposé — items=${reponse.items.take(8).map { it.libelle }}")
+        val response = completerA(source)
+        val string = response.items.firstOrNull { it.label == "String" }
+        assertNotNull(string, "« String » est proposé — items=${response.items.take(8).map { it.label }}")
         assertEquals(KindLsp.CLASS, string!!.kindLsp(), "le type porte kind CLASS")
         assertEquals(7, KindLsp.CLASS.code, "le code numérique du protocole pour CLASS est 7")
     }
 
     @Test
-    fun naturesSansMarqueurDataNePortentRien() {
+    fun naturesWithoutMarkerDataNePortentNothing() {
         // Seuls les types annotation portent un data ; une méthode ne
         // porte RIEN (le miroir exact du contrat fiche 050).
-        val reponse = completerA(SOURCE_MEMBRE.replace("BLOC", "int v = my¦"))
-        val myMethod = reponse.items.first { it.libelle == "myMethod" }
-        assertEquals(null, CorrespondanceKindsLsp.marqueurDe(myMethod.nature), "une méthode ne porte aucun data")
+        val response = completerA(SOURCE_MEMBER.replace("BLOC", "int v = my¦"))
+        val myMethod = response.items.first { it.label == "myMethod" }
+        assertEquals(null, MappingKindsLsp.markerOf(myMethod.nature), "une méthode ne porte aucun data")
         assertEquals(
             null,
-            CorrespondanceKindsLsp.marqueurDe(NatureItem.PAQUET),
+            MappingKindsLsp.markerOf(NatureItem.PKG),
             "un paquet ne porte aucun data",
         )
     }

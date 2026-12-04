@@ -6,8 +6,8 @@ import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SessionLspXml
 import jo.codeide.lsp.host.SondesIndexPack
 import jo.codeide.lsp.host.XmlLanguageServer
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.java.protocol.JavaLanguageServer
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -66,7 +66,7 @@ import java.util.concurrent.TimeUnit
  */
 class ExperienceU2ViewsE2ETest {
     /** Racine du projet AtelierVinyle (réel, déjà buildé vert). */
-    private val projet: File? =
+    private val project: File? =
         System.getenv("U2_PROJET")?.let(::File)
             ?: File("/home/z/my-project/utilisateurs/u2/projet")
 
@@ -117,34 +117,34 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun resultatAtelierVinyle(
-        racine: File,
+        root: File,
         corpus: File,
     ): ClasspathResult {
-        val sources = File(racine, "app/src/main/java")
+        val sources = File(root, "app/src/main/java")
         val androidJarCorpus = File(corpus, "android-37.2.jar")
         val androidJarSdk = File("/home/z/android-sdk/platforms/android-37.2/android.jar")
         val provenance =
             File(corpus, "provenance.txt")
                 .takeIf { it.isFile }
                 ?.readLines()
-                ?.mapNotNull { ligne ->
-                    ligne.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
+                ?.mapNotNull { line ->
+                    line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
                 }?.toMap() ?: emptyMap()
         val jars =
             corpus
-                .listFiles { fichier -> fichier.extension == "jar" }!!
+                .listFiles { file -> file.extension == "jar" }!!
                 .filter { it.name != "android-37.2.jar" }
                 .sortedBy { it.name }
         val rJar =
-            File(racine, "app/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar")
+            File(root, "app/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar")
         val classesKotlinc =
-            File(racine, "app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")
+            File(root, "app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")
         val classesJavac =
-            File(racine, "app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes")
+            File(root, "app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes")
         return ClasspathResult(
             id = "u2-ateliervinyle",
             protocolVersion = 1,
-            projectDir = racine.absolutePath,
+            projectDir = root.absolutePath,
             modules =
                 listOf(
                     ClasspathModule(
@@ -169,17 +169,17 @@ class ExperienceU2ViewsE2ETest {
                                         ?.let { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, null) },
                                     classesJavac
                                         .takeIf { it.isDirectory }
-                                        ?.let { ClasspathEntry(it.absolutePath, ClasspathKind.DOSSIER, null) },
+                                        ?.let { ClasspathEntry(it.absolutePath, ClasspathKind.DIRECTORY, null) },
                                     classesKotlinc
                                         .takeIf { it.isDirectory }
-                                        ?.let { ClasspathEntry(it.absolutePath, ClasspathKind.DOSSIER, null) },
+                                        ?.let { ClasspathEntry(it.absolutePath, ClasspathKind.DIRECTORY, null) },
                                 ),
                         fichiersGeneres =
                             listOfNotNull(
                                 // Sources ViewBinding générées (miroir du modèle v2 :
                                 // generatedSourceFolders — des SOURCES scannées).
                                 File(
-                                    racine,
+                                    root,
                                     "app/build/generated/data_binding_base_class_source_out/debug/out",
                                 ).takeIf { it.isDirectory }?.absolutePath,
                             ),
@@ -202,8 +202,8 @@ class ExperienceU2ViewsE2ETest {
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     @Test
     public fun `ateliervinyle - experience complete trois serveurs`() {
-        val projet =
-            this.projet?.takeIf { it.isDirectory } ?: run {
+        val project =
+            this.project?.takeIf { it.isDirectory } ?: run {
                 System.out.println("U2_PROJET introuvable — test ignoré")
                 return
             }
@@ -212,7 +212,7 @@ class ExperienceU2ViewsE2ETest {
                 System.out.println("U2_CORPUS introuvable — test ignoré")
                 return
             }
-        val sources = File(projet, "app/src/main/java/com/ateliervinyle/app")
+        val sources = File(project, "app/src/main/java/com/ateliervinyle/app")
         val fichiersJava =
             sources
                 .walkTopDown()
@@ -225,24 +225,24 @@ class ExperienceU2ViewsE2ETest {
                 .filter { it.isFile && it.extension == "kt" }
                 .sortedBy { it.relativeTo(sources).path }
                 .toList()
-        val fichiersXml =
+        val filesXml =
             listOf(
-                File(projet, "app/src/main/res/layout/activity_main.xml"),
-                File(projet, "app/src/main/res/layout/item_vinyle.xml"),
-                File(projet, "app/src/main/res/values/strings.xml"),
-                File(projet, "app/src/main/AndroidManifest.xml"),
+                File(project, "app/src/main/res/layout/activity_main.xml"),
+                File(project, "app/src/main/res/layout/item_vinyle.xml"),
+                File(project, "app/src/main/res/values/strings.xml"),
+                File(project, "app/src/main/AndroidManifest.xml"),
             ).filter { it.isFile }
         System.out.println(
             "=== U2 : ${fichiersJava.size} .java, ${fichiersKotlin.size} .kt, " +
-                "${fichiersXml.size} .xml — projet ${projet.name}",
+                "${filesXml.size} .xml — projet ${project.name}",
         )
-        val resultat = resultatAtelierVinyle(projet, corpus)
+        val result = resultatAtelierVinyle(project, corpus)
 
         // ── Chaîne JAVA : index disque réel + attente PRET ────────────
         // (index FROID au premier run — le stockage disque rendra les
         // suivants rapides ; l'état est imprimé en cas de dépassement)
-        val sessionJava = SessionLsp(racineProjet = projet, stockageIndex = File(projet, "index-lsp"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = project, stockageIndex = File(project, "index-lsp"))
+        sessionJava.appliquerClasspath(result)
         val etatPret =
             runBlocking {
                 withTimeout(540_000) {
@@ -254,7 +254,7 @@ class ExperienceU2ViewsE2ETest {
         // ── Le MÊME espion pour les trois serveurs (comme l'éditeur) ──
         val espion = EspionClient()
 
-        val serveurJava = sessionJava.serveur() as ServeurLangageJava
+        val serveurJava = sessionJava.server() as JavaLanguageServer
         serveurJava.connect(espion)
         serveurJava.initialize(InitializeParams()).join()
         // Le protocole LSP EXIGE la notification initialized APRÈS la
@@ -265,11 +265,11 @@ class ExperienceU2ViewsE2ETest {
 
         // ── didOpen des fichiers JAVA, comme un éditeur ───────────────
         val contenus = mutableMapOf<File, String>()
-        for (fichier in fichiersJava) {
-            val contenu = fichier.readText()
-            contenus[fichier] = contenu
+        for (file in fichiersJava) {
+            val contenu = file.readText()
+            contenus[file] = contenu
             serveurJava.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(fichier.toURI().toString(), "java", 1, contenu)),
+                DidOpenTextDocumentParams(TextDocumentItem(file.toURI().toString(), "java", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
         }
@@ -278,27 +278,27 @@ class ExperienceU2ViewsE2ETest {
         // propres jars — la vue fusion n'est plus consommée ; la fenêtre
         // d'état se referme au verdict du guichet, la couverture réelle
         // est attendue par la SONDE ci-dessous) ───────────────────────
-        val facadeKotlin = SessionLspKotlin(racineProjet = projet, sessionJava = sessionJava)
-        facadeKotlin.appliquerClasspath(resultat)
-        val serveurKotlin = facadeKotlin.serveur() as ServeurLangageKotlin
+        val facadeKotlin = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
+        facadeKotlin.appliquerClasspath(result)
+        val serveurKotlin = facadeKotlin.server() as ServeurLangageKotlin
         serveurKotlin.connect(espion)
         serveurKotlin.initialize(InitializeParams()).join()
         serveurKotlin.initialized(InitializedParams())
         SondesIndexPack.attendreClasspath(serveurKotlin)
 
         // ── didOpen des fichiers KOTLIN ────────────────────────────────
-        for (fichier in fichiersKotlin) {
-            val contenu = fichier.readText()
-            contenus[fichier] = contenu
+        for (file in fichiersKotlin) {
+            val contenu = file.readText()
+            contenus[file] = contenu
             serveurKotlin.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(fichier.toURI().toString(), "kotlin", 1, contenu)),
+                DidOpenTextDocumentParams(TextDocumentItem(file.toURI().toString(), "kotlin", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
         }
 
         // ── Façade XML nourrie de la vue de noms de la session Java ───
-        val facadeXml = SessionLspXml(racineProjet = projet, sessionJava = sessionJava)
-        facadeXml.appliquerClasspath(resultat, sessionJava.vueNomsXml())
+        val facadeXml = SessionLspXml(rootProject = project, sessionJava = sessionJava)
+        facadeXml.appliquerClasspath(result, sessionJava.vueNomsXml())
         runBlocking {
             withTimeout(300_000) {
                 facadeXml.etatIndexation.first {
@@ -306,7 +306,7 @@ class ExperienceU2ViewsE2ETest {
                 }
             }
         }
-        val serveurXml = facadeXml.serveur() as XmlLanguageServer
+        val serveurXml = facadeXml.server() as XmlLanguageServer
         serveurXml.connect(espion)
         val parametresXml = InitializeParams()
         val capacitesTexte = org.eclipse.lsp4j.TextDocumentClientCapabilities()
@@ -317,11 +317,11 @@ class ExperienceU2ViewsE2ETest {
         serveurXml.initialize(parametresXml).join()
 
         // ── didOpen des fichiers XML (layouts, values, manifest) ──────
-        for (fichier in fichiersXml) {
-            val contenu = fichier.readText()
-            contenus[fichier] = contenu
+        for (file in filesXml) {
+            val contenu = file.readText()
+            contenus[file] = contenu
             serveurXml.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(fichier.toURI().toString(), "xml", 1, contenu)),
+                DidOpenTextDocumentParams(TextDocumentItem(file.toURI().toString(), "xml", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
         }
@@ -329,11 +329,11 @@ class ExperienceU2ViewsE2ETest {
         // ── Le tableau : diagnostics publiés par fichier, 3 serveurs ──
         System.out.println("=== U2 DIAGNOSTICS PAR FICHIER (java, kotlin, xml) ===")
         val diagnosticsParFichier = mutableMapOf<File, List<org.eclipse.lsp4j.Diagnostic>>()
-        for (fichier in fichiersJava + fichiersKotlin + fichiersXml) {
-            val uri = fichier.toURI().toString()
+        for (file in fichiersJava + fichiersKotlin + filesXml) {
+            val uri = file.toURI().toString()
             val derniers = espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
-            diagnosticsParFichier[fichier] = derniers
-            System.out.println("--- ${fichier.relativeTo(projet).path} : ${derniers.size} diagnostic(s)")
+            diagnosticsParFichier[file] = derniers
+            System.out.println("--- ${file.relativeTo(project).path} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
                 val code = it.code?.left ?: it.code?.right ?: "?"
                 System.out.println(
@@ -346,9 +346,9 @@ class ExperienceU2ViewsE2ETest {
         val tousDiagnostics = diagnosticsParFichier.values.flatten()
 
         // ── Sondes : survols et complétions, comme quand je tape ───────
-        sonderHovers(serveurJava, serveurKotlin, contenus, sources, projet)
+        sonderHovers(serveurJava, serveurKotlin, contenus, sources, project)
         val completionsKotlin =
-            sonderCompletions(Triple(serveurJava, serveurKotlin, serveurXml), contenus, sources, projet)
+            sonderCompletions(Triple(serveurJava, serveurKotlin, serveurXml), contenus, sources, project)
 
         // ── Asserts souples : tout le constat en UNE failure ──────────
         // CONTRAT VAGUE 4 (26/10/2026) : la liste des limitations
@@ -368,21 +368,21 @@ class ExperienceU2ViewsE2ETest {
         // ItemDecoration/State/addItemDecoration/setOnClickListener.
         // TOUT NOUVEAU faux positif fait échouer la CI.
         val limitationsConnues = setOf<String>()
-        val fauxPositifs =
+        val falsePositifs =
             diagnosticsParFichier
                 .filterKeys { it.name !in fichiersAvecErreurs }
-                .flatMap { (fichier, diags) ->
+                .flatMap { (file, diags) ->
                     diags
                         .filter { estNonResolue(it) }
                         .filter { diag -> limitationsConnues.none { diag.message.contains(it) } }
-                        .map { "${fichier.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
+                        .map { "${file.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
                 }
         org.junit.jupiter.api.Assertions.assertAll(
             {
                 org.junit.jupiter.api.Assertions.assertTrue(
-                    fauxPositifs.isEmpty(),
+                    falsePositifs.isEmpty(),
                     "FAUX POSITIFS sur fichiers corrects (référence non résolue) — obtenu :\n" +
-                        fauxPositifs.joinToString("\n"),
+                        falsePositifs.joinToString("\n"),
                 )
             },
             {
@@ -423,10 +423,10 @@ class ExperienceU2ViewsE2ETest {
                 // seulement que l'absence est STABLE (aucun diagnostic
                 // mensonger sur les fichiers XML corrects).
                 org.junit.jupiter.api.Assertions.assertTrue(
-                    fichiersXml.none { f -> diagnosticsParFichier[f].orEmpty().isNotEmpty() },
+                    filesXml.none { f -> diagnosticsParFichier[f].orEmpty().isNotEmpty() },
                     "Les fichiers XML CORRECTS ne doivent porter AUCUN diagnostic mensonger — obtenu : " +
                         diagnosticsParFichier
-                            .filterKeys { it in fichiersXml }
+                            .filterKeys { it in filesXml }
                             .flatMap { (f, d) -> d.map { "${f.name} : ${it.message}" } }
                             .joinToString(" | "),
                 )
@@ -444,28 +444,28 @@ class ExperienceU2ViewsE2ETest {
             diagnostic.message.contains("unresolved", ignoreCase = true)
 
     /** Position (0-based) juste APRÈS la fin du [motif] dans [contenu]. */
-    private fun positionApres(
+    private fun positionAfter(
         contenu: String,
-        motif: String,
+        pattern: String,
     ): Position {
-        val index = contenu.indexOf(motif)
-        check(index >= 0) { "motif introuvable : $motif" }
-        val fin = index + motif.length
-        val lignes = contenu.substring(0, fin).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        val index = contenu.indexOf(pattern)
+        check(index >= 0) { "motif introuvable : $pattern" }
+        val end = index + pattern.length
+        val lines = contenu.substring(0, end).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /** Position (0-based) sur le mot-cible : début du [motif] + [decalage]. */
     private fun positionSur(
         contenu: String,
-        motif: String,
-        decalage: Int = 0,
+        pattern: String,
+        offset: Int = 0,
     ): Position {
-        val index = contenu.indexOf(motif)
-        check(index >= 0) { "motif introuvable : $motif" }
-        val cible = index + decalage
-        val lignes = contenu.substring(0, cible).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        val index = contenu.indexOf(pattern)
+        check(index >= 0) { "motif introuvable : $pattern" }
+        val target = index + offset
+        val lines = contenu.substring(0, target).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /**
@@ -475,11 +475,11 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderHovers(
-        serveurJava: ServeurLangageJava,
+        serveurJava: JavaLanguageServer,
         serveurKotlin: ServeurLangageKotlin,
         contenus: Map<File, String>,
         sources: File,
-        projet: File,
+        project: File,
     ) {
         // (serveur, chemin, motif, décalage) — curseur posé SUR le symbole.
         val sondesKotlin =
@@ -493,23 +493,23 @@ class ExperienceU2ViewsE2ETest {
                 Triple("adapter/VinyleAdapter.kt", "results?.values", 3),
                 Triple("adapter/VinyleAdapter.kt", "texteAnnee.context", 12),
             )
-        for ((chemin, motif, decalage) in sondesKotlin) {
-            val fichier = contenus.keys.first { it.relativeTo(sources).path == chemin }
-            val contenu = contenus.getValue(fichier)
+        for ((path, pattern, offset) in sondesKotlin) {
+            val file = contenus.keys.first { it.relativeTo(sources).path == path }
+            val contenu = contenus.getValue(file)
             runCatching {
                 serveurKotlin
                     .textDocumentService
                     .hover(
                         HoverParams(
-                            TextDocumentIdentifier(fichier.toURI().toString()),
-                            positionSur(contenu, motif, decalage),
+                            TextDocumentIdentifier(file.toURI().toString()),
+                            positionSur(contenu, pattern, offset),
                         ),
                     ).join()
-            }.onSuccess { survol ->
+            }.onSuccess { hover ->
                 System.out.println(
-                    "U2 SURVOL KOTLIN [$chemin sur « $motif »] => " +
+                    "U2 SURVOL KOTLIN [$path sur « $pattern »] => " +
                         (
-                            survol
+                            hover
                                 ?.contents
                                 ?.right
                                 ?.toString()
@@ -517,8 +517,8 @@ class ExperienceU2ViewsE2ETest {
                                 ?.take(160) ?: "null"
                         ),
                 )
-            }.onFailure { echec ->
-                System.out.println("U2 SURVOL KOTLIN [$chemin] ÉCHEC : ${echec.message}")
+            }.onFailure { failure ->
+                System.out.println("U2 SURVOL KOTLIN [$path] ÉCHEC : ${failure.message}")
             }
         }
         val fichierJava = contenus.keys.first { it.name == "NormaliseurTitre.java" }
@@ -531,11 +531,11 @@ class ExperienceU2ViewsE2ETest {
                         positionSur(contenus.getValue(fichierJava), "normaliser(", 0),
                     ),
                 ).join()
-        }.onSuccess { survol ->
+        }.onSuccess { hover ->
             System.out.println(
                 "U2 SURVOL JAVA [NormaliseurTitre.java sur « normaliser »] => " +
                     (
-                        survol
+                        hover
                             ?.contents
                             ?.right
                             ?.toString()
@@ -543,11 +543,11 @@ class ExperienceU2ViewsE2ETest {
                             ?.take(160) ?: "null"
                     ),
             )
-        }.onFailure { echec ->
-            System.out.println("U2 SURVOL JAVA ÉCHEC : ${echec.message}")
+        }.onFailure { failure ->
+            System.out.println("U2 SURVOL JAVA ÉCHEC : ${failure.message}")
         }
         // Manifest survolé aussi ? on note juste que l'API existe.
-        System.out.println("U2 manifest : ${File(projet, "app/src/main/AndroidManifest.xml").isFile}")
+        System.out.println("U2 manifest : ${File(project, "app/src/main/AndroidManifest.xml").isFile}")
     }
 
     /**
@@ -558,10 +558,10 @@ class ExperienceU2ViewsE2ETest {
      */
     @Suppress("LongMethod")
     private fun sonderCompletions(
-        serveurs: Triple<ServeurLangageJava, ServeurLangageKotlin, XmlLanguageServer>,
+        serveurs: Triple<JavaLanguageServer, ServeurLangageKotlin, XmlLanguageServer>,
         contenus: Map<File, String>,
         sources: File,
-        projet: File,
+        project: File,
     ): Map<String, List<String>> {
         val (serveurJava, serveurKotlin, serveurXml) = serveurs
         // Le motif « vinyle. » DOIT viser l'instance de lier() : le
@@ -573,34 +573,34 @@ class ExperienceU2ViewsE2ETest {
                 "vm/CatalogueViewModel.kt" to "NormaliseurTitre.",
             )
         val resultatsKotlin = mutableMapOf<String, List<String>>()
-        for ((chemin, motif) in sondesKotlin) {
-            val fichier = contenus.keys.first { it.relativeTo(sources).path == chemin }
-            val contenu = contenus.getValue(fichier)
+        for ((path, pattern) in sondesKotlin) {
+            val file = contenus.keys.first { it.relativeTo(sources).path == path }
+            val contenu = contenus.getValue(file)
             runCatching {
                 serveurKotlin
                     .textDocumentService
                     .completion(
                         CompletionParams(
-                            TextDocumentIdentifier(fichier.toURI().toString()),
-                            positionApres(contenu, motif),
+                            TextDocumentIdentifier(file.toURI().toString()),
+                            positionAfter(contenu, pattern),
                         ),
                     ).join()
             }.onSuccess { completion ->
                 val items = completion?.right?.items ?: completion?.left ?: emptyList()
-                val libelles = items.map { it.label }
-                resultatsKotlin[motif] = libelles
+                val labels = items.map { it.label }
+                resultatsKotlin[pattern] = labels
                 System.out.println(
-                    "U2 COMPLETION KOTLIN [$chemin après « $motif »] => ${items.size} items — " +
+                    "U2 COMPLETION KOTLIN [$path après « $pattern »] => ${items.size} items — " +
                         items.take(12).joinToString { it.label },
                 )
-            }.onFailure { echec ->
-                resultatsKotlin[motif] = emptyList()
-                System.out.println("U2 COMPLETION KOTLIN [$chemin] ÉCHEC : ${echec.message}")
+            }.onFailure { failure ->
+                resultatsKotlin[pattern] = emptyList()
+                System.out.println("U2 COMPLETION KOTLIN [$path] ÉCHEC : ${failure.message}")
             }
         }
         // Complétion XML : juste après « android: » dans le premier
         // android:layout_width d'activity_main.xml.
-        val activityMain = File(projet, "app/src/main/res/layout/activity_main.xml")
+        val activityMain = File(project, "app/src/main/res/layout/activity_main.xml")
         runCatching {
             val contenu = activityMain.readText()
             serveurXml
@@ -617,8 +617,8 @@ class ExperienceU2ViewsE2ETest {
                 "U2 COMPLETION XML [activity_main.xml après « android: »] => ${items.size} items — " +
                     items.take(15).joinToString { it.label },
             )
-        }.onFailure { echec ->
-            System.out.println("U2 COMPLETION XML NON DISPONIBLE : ${echec.message}")
+        }.onFailure { failure ->
+            System.out.println("U2 COMPLETION XML NON DISPONIBLE : ${failure.message}")
         }
         // Complétion Java échantillon : membres d'une instance Vinyle
         // dans Vinyle.java même (après « this. » n'existe pas — après
@@ -639,8 +639,8 @@ class ExperienceU2ViewsE2ETest {
                 "U2 COMPLETION JAVA [Vinyle.java sur getId] => ${items.size} items — " +
                     items.take(12).joinToString { it.label },
             )
-        }.onFailure { echec ->
-            System.out.println("U2 COMPLETION JAVA NON DISPONIBLE : ${echec.message}")
+        }.onFailure { failure ->
+            System.out.println("U2 COMPLETION JAVA NON DISPONIBLE : ${failure.message}")
         }
         return resultatsKotlin
     }

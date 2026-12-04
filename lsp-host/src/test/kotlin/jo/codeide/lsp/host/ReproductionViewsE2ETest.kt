@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -77,13 +77,13 @@ class ReproductionViewsE2ETest {
     }
 
     /** Le projet complet du template : sources + ressources XML. */
-    private fun ecrireTemplate(racine: File): File {
-        val sources = File(racine, "src/main/java")
-        val res = File(racine, "src/main/res")
+    private fun ecrireTemplate(root: File): File {
+        val sources = File(root, "src/main/java")
+        val res = File(root, "src/main/res")
         File(sources, "com/example/myapplication").mkdirs()
         File(res, "layout").mkdirs()
         File(res, "values").mkdirs()
-        File(racine, "src/main").resolve("AndroidManifest.xml").writeText(
+        File(root, "src/main").resolve("AndroidManifest.xml").writeText(
             """
             <?xml version="1.0" encoding="utf-8"?>
             <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -130,19 +130,19 @@ class MainActivity : AppCompatActivity() {
 }
             """.trimIndent(),
         )
-        return File(racine, "src/main/java")
+        return File(root, "src/main/java")
     }
 
     /** ClasspathResult miroir du tooling v8 : UN module :app aux jars du corpus. */
     private fun resultatViews(
-        racine: File,
+        root: File,
         sources: File,
         jars: List<File>,
     ): ClasspathResult =
         ClasspathResult(
             id = "repro-views",
             protocolVersion = 1,
-            projectDir = racine.absolutePath,
+            projectDir = root.absolutePath,
             modules =
                 listOf(
                     ClasspathModule(
@@ -161,43 +161,43 @@ class MainActivity : AppCompatActivity() {
 
     /** Ouvre la chaîne complète (Java + Kotlin + serveur espion). */
     private fun ouvrirChaine(
-        nom: String,
+        name: String,
         sources: File,
         jars: List<File>,
     ): Quadruple<SessionLsp, SessionLspKotlin, ServeurLangageKotlin, EspionClient> {
-        val racine = dossierTemp.resolve(nom)
-        val resultat = resultatViews(racine, sources, jars)
-        val sessionJava = SessionLsp(racineProjet = racine, stockageIndex = File(racine, "index"))
-        sessionJava.appliquerClasspath(resultat)
+        val root = dossierTemp.resolve(name)
+        val result = resultatViews(root, sources, jars)
+        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) { sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET } }
         }
-        val facade = SessionLspKotlin(racineProjet = racine, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val serveur = facade.serveur() as ServeurLangageKotlin
+        val server = facade.server() as ServeurLangageKotlin
         val espion = EspionClient()
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
-        return Quadruple(sessionJava, facade, serveur, espion)
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
+        return Quadruple(sessionJava, facade, server, espion)
     }
 
     /** Quatre valeurs groupées (chaîne + espion). */
     private class Quadruple<A, B, C, D>(
-        public val premier: A,
+        public val first: A,
         public val second: B,
-        public val troisieme: C,
+        public val third: C,
         public val quatrieme: D,
     ) {
-        public operator fun component1(): A = premier
+        public operator fun component1(): A = first
 
         public operator fun component2(): B = second
 
-        public operator fun component3(): C = troisieme
+        public operator fun component3(): C = third
 
         public operator fun component4(): D = quatrieme
     }
@@ -218,20 +218,20 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-views")
-        val sources = ecrireTemplate(racine)
+        val root = dossierTemp.resolve("projet-views")
+        val sources = ecrireTemplate(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
-        val chaine = ouvrirChaine("projet-views", sources, jarsDuCorpus(corpus))
-        val sessionJava = chaine.premier
-        val facade = chaine.second
-        val serveur = chaine.troisieme
-        val espion = chaine.quatrieme
+        val chain = ouvrirChaine("projet-views", sources, jarsDuCorpus(corpus))
+        val sessionJava = chain.first
+        val facade = chain.second
+        val server = chain.third
+        val espion = chain.quatrieme
 
-        val fichier = File(sources, "com/example/myapplication/MainActivity.kt")
-        val source = fichier.readText()
-        val uri = fichier.toURI().toString()
-        serveur.textDocumentService.didOpen(
+        val file = File(sources, "com/example/myapplication/MainActivity.kt")
+        val source = file.readText()
+        val uri = file.toURI().toString()
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
@@ -248,13 +248,13 @@ class MainActivity : AppCompatActivity() {
         )
 
         // ── Sondages des capacités (miroir Android Studio) ───────────
-        fun position(motif: String): org.eclipse.lsp4j.Position {
-            val index = source.indexOf(motif)
-            check(index >= 0) { "motif introuvable : $motif" }
-            val lignes = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
+        fun position(pattern: String): org.eclipse.lsp4j.Position {
+            val index = source.indexOf(pattern)
+            check(index >= 0) { "motif introuvable : $pattern" }
+            val lines = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
         }
-        val tds = serveur.textDocumentService
+        val tds = server.textDocumentService
 
         // SURVOL du supertype AppCompatActivity (classpath, import exact).
         val survolAppCompat =
@@ -341,17 +341,17 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-views-neg")
-        val sources = ecrireTemplate(racine)
+        val root = dossierTemp.resolve("projet-views-neg")
+        val sources = ecrireTemplate(root)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
-        val chaine = ouvrirChaine("projet-views-neg", sources, jarsDuCorpus(corpus))
-        val sessionJava = chaine.premier
-        val facade = chaine.second
-        val serveur = chaine.troisieme
-        val espion = chaine.quatrieme
+        val chain = ouvrirChaine("projet-views-neg", sources, jarsDuCorpus(corpus))
+        val sessionJava = chain.first
+        val facade = chain.second
+        val server = chain.third
+        val espion = chain.quatrieme
 
-        val fichier = File(sources, "com/example/myapplication/MainActivity.kt")
+        val file = File(sources, "com/example/myapplication/MainActivity.kt")
         val source =
             """
             package com.example.myapplication
@@ -366,9 +366,9 @@ class MainActivity : AppCompatActivity() {
     }
 }
             """.trimIndent()
-        fichier.writeText(source)
-        val uri = fichier.toURI().toString()
-        serveur.textDocumentService.didOpen(
+        file.writeText(source)
+        val uri = file.toURI().toString()
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
@@ -403,8 +403,8 @@ class MainActivity : AppCompatActivity() {
                 System.out.println("REPRO_VIEWS_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-views-binding")
-        val sources = ecrireTemplate(racine)
+        val root = dossierTemp.resolve("projet-views-binding")
+        val sources = ecrireTemplate(root)
         // La forme ViewBinding du même écran.
         val source =
             """
@@ -425,18 +425,18 @@ class MainActivity : AppCompatActivity() {
     }
 }
             """.trimIndent()
-        val fichier = File(sources, "com/example/myapplication/MainActivity.kt")
-        fichier.writeText(source)
+        val file = File(sources, "com/example/myapplication/MainActivity.kt")
+        file.writeText(source)
         // Exemption detekt ciblée (règle 16) : la chaîne E2E porte
         // QUATRE valeurs (sessions + serveur + espion) — accès nommé.
-        val chaine = ouvrirChaine("projet-views-binding", sources, jarsDuCorpus(corpus))
-        val sessionJava = chaine.premier
-        val facade = chaine.second
-        val serveur = chaine.troisieme
-        val espion = chaine.quatrieme
+        val chain = ouvrirChaine("projet-views-binding", sources, jarsDuCorpus(corpus))
+        val sessionJava = chain.first
+        val facade = chain.second
+        val server = chain.third
+        val espion = chain.quatrieme
 
-        val uri = fichier.toURI().toString()
-        serveur.textDocumentService.didOpen(
+        val uri = file.toURI().toString()
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
@@ -454,13 +454,13 @@ class MainActivity : AppCompatActivity() {
         )
 
         // ── Sondages des capacités (miroir Android Studio, ADR 0219) ──
-        fun position(motif: String): org.eclipse.lsp4j.Position {
-            val index = source.indexOf(motif)
-            check(index >= 0) { "motif introuvable : $motif" }
-            val lignes = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
+        fun position(pattern: String): org.eclipse.lsp4j.Position {
+            val index = source.indexOf(pattern)
+            check(index >= 0) { "motif introuvable : $pattern" }
+            val lines = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
         }
-        val tds = serveur.textDocumentService
+        val tds = server.textDocumentService
 
         // SURVOL de la PROPRIÉTÉ SYNTHÉTIQUE Java (ADR 0219) —
         // layoutInflater nu : le getter getLayoutInflater()

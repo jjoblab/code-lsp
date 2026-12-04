@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.lsp.model.ClasspathInstantane
 import jo.codeide.lsp.model.EnsemblesSources
 import jo.codeide.lsp.model.ModuleLsp
@@ -53,7 +53,7 @@ class SurveillanceFichiersLangagesTest {
         public val kotlin: SessionLspKotlin,
         public val xml: SessionLspXml,
     ) {
-        public fun fermer() {
+        public fun close() {
             kotlin.close()
             xml.close()
             session.close()
@@ -65,31 +65,31 @@ class SurveillanceFichiersLangagesTest {
      * piloter les tours à la main — le test pousse lui-même les événements
      * d'un tour réel) + façades Kotlin/XML branchées sur son registre.
      */
-    private fun espaceAvecSurveillanceManuelle(racine: File): Espace {
+    private fun espaceAvecSurveillanceManuelle(root: File): Espace {
         val session =
             SessionLsp(
-                racineProjet = racine,
+                rootProject = root,
                 stockageIndex = dossierTemp.resolve("index-${System.nanoTime()}"),
                 config = ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS),
             )
-        val kotlin = SessionLspKotlin(racine, sessionJava = session)
-        val xml = SessionLspXml(racine, sessionJava = session)
+        val kotlin = SessionLspKotlin(root, sessionJava = session)
+        val xml = SessionLspXml(root, sessionJava = session)
         return Espace(session, kotlin, xml)
     }
 
     /** Modèle minimal : UN module actif portant [racine] comme source. */
-    private fun modeleUneRacine(racine: File): ProjetLsp =
+    private fun modeleUneRacine(root: File): ProjetLsp =
         ProjetLsp(
-            cheminRacine = racine.parentFile?.absolutePath ?: racine.absolutePath,
+            pathRoot = root.parentFile?.absolutePath ?: root.absolutePath,
             modules =
                 listOf(
                     ModuleLsp(
-                        nom = ":app",
+                        name = ":app",
                         type = TypeModuleLsp.JVM,
-                        variante = null,
+                        variant = null,
                         sources =
                             EnsemblesSources(
-                                principal = listOf(racine.path),
+                                principal = listOf(root.path),
                                 test = emptyList(),
                                 generes = emptyList(),
                             ),
@@ -99,10 +99,10 @@ class SurveillanceFichiersLangagesTest {
                         ignore = false,
                         raisonIgnore = null,
                         avertissements = emptyList(),
-                        empreinte = "module-app",
+                        fingerprint = "module-app",
                     ),
                 ),
-            empreinte = "projet",
+            fingerprint = "projet",
         )
 
     /** Client espion : collecte les publications de diagnostics. */
@@ -137,53 +137,53 @@ class SurveillanceFichiersLangagesTest {
     private fun attendrePublication(
         espion: EspionClient,
         uri: String,
-        depuis: Int = 0,
-        delaiMs: Long = 10_000,
+        since: Int = 0,
+        delayMs: Long = 10_000,
     ): org.eclipse.lsp4j.PublishDiagnosticsParams {
-        val fin = System.currentTimeMillis() + delaiMs
-        while (System.currentTimeMillis() < fin) {
-            val recue = espion.recus.drop(depuis).lastOrNull { it.uri == uri }
+        val end = System.currentTimeMillis() + delayMs
+        while (System.currentTimeMillis() < end) {
+            val recue = espion.recus.drop(since).lastOrNull { it.uri == uri }
             if (recue != null) return recue
             Thread.sleep(50)
         }
-        throw AssertionError("aucune publication de $uri après $delaiMs ms")
+        throw AssertionError("aucune publication de $uri après $delayMs ms")
     }
 
     /** Serveur Kotlin du pack réel + espion branchés (initialize + initialized). */
-    private fun serveurKotlin(espace: Espace): Pair<ServeurLangageKotlin, EspionClient> {
-        val serveur = espace.kotlin.serveur() as ServeurLangageKotlin
+    private fun serveurKotlin(space: Espace): Pair<ServeurLangageKotlin, EspionClient> {
+        val server = space.kotlin.server() as ServeurLangageKotlin
         val espion = EspionClient()
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
-        serveur.initialized(InitializedParams())
-        return serveur to espion
+        server.connect(espion)
+        server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        server.initialized(InitializedParams())
+        return server to espion
     }
 
     /** Serveur XML réel + espion branchés (initialize fait). */
-    private fun serveurXml(espace: Espace): Pair<XmlLanguageServer, EspionClient> {
-        val serveur = espace.xml.serveur() as XmlLanguageServer
+    private fun serveurXml(space: Espace): Pair<XmlLanguageServer, EspionClient> {
+        val server = space.xml.server() as XmlLanguageServer
         val espion = EspionClient()
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
-        return serveur to espion
+        server.connect(espion)
+        server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        return server to espion
     }
 
     @Test
     fun `kotlin - un fichier externe modifie rafraichit les diagnostics du document ouvert`() {
-        val racine = dossierTemp.resolve("projet-kt").apply { mkdirs() }
-        val sources = racine.resolve("src/main/java").apply { mkdirs() }
-        val espace = espaceAvecSurveillanceManuelle(racine)
+        val root = dossierTemp.resolve("projet-kt").apply { mkdirs() }
+        val sources = root.resolve("src/main/java").apply { mkdirs() }
+        val space = espaceAvecSurveillanceManuelle(root)
         try {
             // Le classpath Kotlin connaît la racine (scan des sources).
-            espace.kotlin.appliquerModele(modeleUneRacine(sources))
-            val (serveur, espion) = serveurKotlin(espace)
+            space.kotlin.appliquerModele(modeleUneRacine(sources))
+            val (server, espion) = serveurKotlin(space)
             try {
                 // A.kt OUVERT référence util() — Autre.kt FERMÉ ne la déclare
                 // pas encore : la publication initiale porte kt.unresolved
                 // (débouncée 50 ms par le pack : attente bornée).
                 val a = sources.resolve("A.kt")
                 a.writeText("fun principal() {\n    util()\n}\n")
-                serveur.textDocumentService.didOpen(
+                server.textDocumentService.didOpen(
                     DidOpenTextDocumentParams(TextDocumentItem(a.toURI().toString(), "kotlin", 1, a.readText())),
                 )
                 val initiale = attendrePublication(espion, a.toURI().toString())
@@ -195,13 +195,13 @@ class SurveillanceFichiersLangagesTest {
                 // Modification EXTERNE de Autre.kt (terminal, build Gradle) :
                 // un tour RÉEL du surveillant produit l'événement, la façade
                 // le diffuse (le chemin complet de production).
-                val surveillant = SurveillantFichiersHote(racine, periodeMs = 0L)
-                val avant = surveillant.instantane()
-                val autre = sources.resolve("Autre.kt")
-                autre.writeText("fun util() {}\n")
-                val evenements = surveillant.unTour(avant, surveillant.instantane())
-                assertTrue(evenements.isNotEmpty(), "le .kt externe modifié produit un événement")
-                espace.session.pousserEvenementsFichiers(DidChangeWatchedFilesParams(evenements))
+                val surveillant = SurveillantFichiersHote(root, periodeMs = 0L)
+                val before = surveillant.snapshot()
+                val other = sources.resolve("Autre.kt")
+                other.writeText("fun util() {}\n")
+                val events = surveillant.unTour(before, surveillant.snapshot())
+                assertTrue(events.isNotEmpty(), "le .kt externe modifié produit un événement")
+                space.session.pousserEvenementsFichiers(DidChangeWatchedFilesParams(events))
 
                 // DELTA ASSUMÉ de la bascule ADR 0136 : le serveur du pack
                 // RAFRAÎCHIT son scan sur l'événement (fil dédié) mais ne
@@ -211,7 +211,7 @@ class SurveillanceFichiersLangagesTest {
                 // (nudge) republie SANS kt.unresolved — util() est résolue.
                 Thread.sleep(500) // le scan rafraîchi du pack (fil dédié)
                 val compteAvant = espion.recus.size
-                serveur.textDocumentService.didChange(
+                server.textDocumentService.didChange(
                     org.eclipse.lsp4j.DidChangeTextDocumentParams(
                         org.eclipse.lsp4j.VersionedTextDocumentIdentifier(a.toURI().toString(), 2),
                         listOf(
@@ -219,30 +219,30 @@ class SurveillanceFichiersLangagesTest {
                         ),
                     ),
                 )
-                val apres = attendrePublication(espion, a.toURI().toString(), depuis = compteAvant)
-                assertEquals(a.toURI().toString(), apres.uri)
+                val after = attendrePublication(espion, a.toURI().toString(), since = compteAvant)
+                assertEquals(a.toURI().toString(), after.uri)
                 assertTrue(
-                    apres.diagnostics.none { it.code?.left == "kt.unresolved" },
+                    after.diagnostics.none { it.code?.left == "kt.unresolved" },
                     "après l'événement externe et le nudged didChange, util() est résolue",
                 )
             } finally {
-                serveur.shutdown().get(10, TimeUnit.SECONDS)
-                serveur.exit()
+                server.shutdown().get(10, TimeUnit.SECONDS)
+                server.exit()
             }
         } finally {
-            espace.fermer()
+            space.close()
         }
     }
 
     @Test
     fun `xml - une ressource externe creee rafraichit les diagnostics du document ouvert`() {
-        val racine = dossierTemp.resolve("projet-xml").apply { mkdirs() }
-        val sources = racine.resolve("src/main").apply { mkdirs() }
-        val espace = espaceAvecSurveillanceManuelle(racine)
+        val root = dossierTemp.resolve("projet-xml").apply { mkdirs() }
+        val sources = root.resolve("src/main").apply { mkdirs() }
+        val space = espaceAvecSurveillanceManuelle(root)
         try {
             // Le classpath XML connaît la racine (index des ressources).
-            espace.xml.appliquerModele(modeleUneRacine(sources), null)
-            val (serveur, espion) = serveurXml(espace)
+            space.xml.appliquerModele(modeleUneRacine(sources), null)
+            val (server, espion) = serveurXml(space)
             try {
                 // activity.xml OUVERT référence @string/titre — le values
                 // déclarant n'existe pas encore : référence non résolue.
@@ -252,7 +252,7 @@ class SurveillanceFichiersLangagesTest {
                     "<TextView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
                         "    android:text=\"@string/titre\" />\n",
                 )
-                serveur.textDocumentService.didOpen(
+                server.textDocumentService.didOpen(
                     DidOpenTextDocumentParams(
                         TextDocumentItem(activity.toURI().toString(), "xml", 1, activity.readText()),
                     ),
@@ -265,48 +265,48 @@ class SurveillanceFichiersLangagesTest {
 
                 // Création EXTERNE du values déclarant (build, terminal) :
                 // un tour RÉEL du surveillant produit l'événement Created.
-                val surveillant = SurveillantFichiersHote(racine, periodeMs = 0L)
-                val avant = surveillant.instantane()
+                val surveillant = SurveillantFichiersHote(root, periodeMs = 0L)
+                val before = surveillant.snapshot()
                 val values = sources.resolve("res/values").apply { mkdirs() }
                 values
                     .resolve(
                         "strings.xml",
                     ).writeText("<resources>\n    <string name=\"titre\">Titre</string>\n</resources>\n")
-                val evenements = surveillant.unTour(avant, surveillant.instantane())
-                assertTrue(evenements.isNotEmpty(), "le .xml externe créé produit un événement")
-                espace.session.pousserEvenementsFichiers(DidChangeWatchedFilesParams(evenements))
+                val events = surveillant.unTour(before, surveillant.snapshot())
+                assertTrue(events.isNotEmpty(), "le .xml externe créé produit un événement")
+                space.session.pousserEvenementsFichiers(DidChangeWatchedFilesParams(events))
 
                 // Le serveur XML a RE-SCANNÉ l'index puis republié : la
                 // référence est résolue — plus de xml.referenceNonResolue.
-                val apres = espion.recus.last()
-                assertEquals(activity.toURI().toString(), apres.uri)
+                val after = espion.recus.last()
+                assertEquals(activity.toURI().toString(), after.uri)
                 assertTrue(
-                    apres.diagnostics.none { it.code?.left == "xml.referenceNonResolue" },
+                    after.diagnostics.none { it.code?.left == "xml.referenceNonResolue" },
                     "après l'événement externe, @string/titre est résolue (index rafraîchi)",
                 )
             } finally {
-                serveur.shutdown().get(10, TimeUnit.SECONDS)
-                serveur.exit()
+                server.shutdown().get(10, TimeUnit.SECONDS)
+                server.exit()
             }
         } finally {
-            espace.fermer()
+            space.close()
         }
     }
 
     @Test
     fun `serveur arrete - il ne recoit plus rien, les vivants si`() {
-        val racine = dossierTemp.resolve("projet-arret").apply { mkdirs() }
-        val espace = espaceAvecSurveillanceManuelle(racine)
+        val root = dossierTemp.resolve("projet-arret").apply { mkdirs() }
+        val space = espaceAvecSurveillanceManuelle(root)
         try {
             // Le classpath Kotlin connaît la racine (scan des sources —
             // SANS lui, l'index est muet : aucune preuve, aucun diagnostic).
-            espace.kotlin.appliquerModele(modeleUneRacine(racine))
-            val premier = serveurKotlin(espace)
-            val second = serveurKotlin(espace)
+            space.kotlin.appliquerModele(modeleUneRacine(root))
+            val first = serveurKotlin(space)
+            val second = serveurKotlin(space)
             // Un document OUVERT sur le second, référençant une fonction
             // DÉCLARÉE NULLE PART au départ : publication initiale à
             // kt.unresolved (débouncée — attente bornée).
-            val b = racine.resolve("B.kt")
+            val b = root.resolve("B.kt")
             b.writeText("fun principal() {\n    externe()\n}\n")
             second.first.textDocumentService.didOpen(
                 DidOpenTextDocumentParams(TextDocumentItem(b.toURI().toString(), "kotlin", 1, b.readText())),
@@ -319,16 +319,16 @@ class SurveillanceFichiersLangagesTest {
             // Le PREMIER serveur est arrêté (shutdown) : il quitte la liste
             // des vivants de la façade — la poussée ne doit l'ATTEINDRE
             // QUE le second (et ne jamais lever côté arrêté).
-            premier.first.shutdown().get(10, TimeUnit.SECONDS)
-            premier.first.exit()
+            first.first.shutdown().get(10, TimeUnit.SECONDS)
+            first.first.exit()
             // Événement EXTERNE : Externe.kt déclare désormais la fonction.
             // Le vivant RAFRAÎCHIT son scan (delta bascule ADR 0136 : pas
             // de republication spontanée) — la preuve vit au nudged
             // didChange SUIVANT.
-            racine.resolve("Externe.kt").writeText("fun externe() {}\n")
-            espace.session.pousserEvenementsFichiers(
+            root.resolve("Externe.kt").writeText("fun externe() {}\n")
+            space.session.pousserEvenementsFichiers(
                 DidChangeWatchedFilesParams(
-                    listOf(FileEvent(racine.resolve("Externe.kt").toURI().toString(), FileChangeType.Created)),
+                    listOf(FileEvent(root.resolve("Externe.kt").toURI().toString(), FileChangeType.Created)),
                 ),
             )
             Thread.sleep(500) // le scan rafraîchi du pack (fil dédié)
@@ -341,45 +341,45 @@ class SurveillanceFichiersLangagesTest {
                     ),
                 ),
             )
-            val apres = attendrePublication(second.second, b.toURI().toString(), depuis = compteAvant)
+            val after = attendrePublication(second.second, b.toURI().toString(), since = compteAvant)
             assertTrue(
-                apres.diagnostics.none { it.code?.left == "kt.unresolved" },
+                after.diagnostics.none { it.code?.left == "kt.unresolved" },
                 "le serveur VIVANT a rafraîchi son scan (externe() résolue après le nudged didChange)",
             )
             second.first.shutdown().get(10, TimeUnit.SECONDS)
             second.first.exit()
         } finally {
-            espace.fermer()
+            space.close()
         }
     }
 
     @Test
     fun `fermeture des facades - desinscription du surveillant, aucune fuite`() {
-        val racine = dossierTemp.resolve("projet-fermeture").apply { mkdirs() }
-        val espace = espaceAvecSurveillanceManuelle(racine)
+        val root = dossierTemp.resolve("projet-fermeture").apply { mkdirs() }
+        val space = espaceAvecSurveillanceManuelle(root)
         // Fermeture des façades : elles se DÉSINSCRIVENT du registre de la
         // session Java — une poussée ultérieure ne doit ni lever ni
         // atteindre un serveur mort (les listes de la façade sont vidées).
-        espace.kotlin.close()
-        espace.xml.close()
-        espace.session.pousserEvenementsFichiers(
+        space.kotlin.close()
+        space.xml.close()
+        space.session.pousserEvenementsFichiers(
             DidChangeWatchedFilesParams(
-                listOf(FileEvent(racine.resolve("y.kt").toURI().toString(), FileChangeType.Changed)),
+                listOf(FileEvent(root.resolve("y.kt").toURI().toString(), FileChangeType.Changed)),
             ),
         )
-        assertTrue(!espace.session.surveillanceVivante, "surveillance manuelle : aucune boucle vivante")
+        assertTrue(!space.session.surveillanceVivante, "surveillance manuelle : aucune boucle vivante")
         // Fermetures IDEMPOTENTES des façades déjà fermées.
-        espace.kotlin.close()
-        espace.xml.close()
-        espace.fermer()
+        space.kotlin.close()
+        space.xml.close()
+        space.close()
     }
 
     @Test
     fun `interrupteur - surveillance desactivee, aucune boucle pour les trois langages`() {
-        val racine = dossierTemp.resolve("projet-interrupteur").apply { mkdirs() }
+        val root = dossierTemp.resolve("projet-interrupteur").apply { mkdirs() }
         val session =
             SessionLsp(
-                racineProjet = racine,
+                rootProject = root,
                 stockageIndex = dossierTemp.resolve("index-coupe"),
                 config = ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS),
             )
@@ -387,10 +387,10 @@ class SurveillanceFichiersLangagesTest {
             assertTrue(!session.surveillanceVivante, "période 0 : aucune boucle installée")
             // Réglage dynamique à une période positive : la boucle revient
             // (l'interrupteur est respecté dans les DEUX sens).
-            session.appliquer(ConfigurationLsp())
+            session.apply(ConfigurationLsp())
             assertTrue(session.surveillanceVivante, "période 5000 : la boucle est installée")
             // Retour à 0 : coupée.
-            session.appliquer(ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS))
+            session.apply(ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS))
             assertTrue(!session.surveillanceVivante, "retour à 0 : la boucle est coupée")
         } finally {
             session.close()

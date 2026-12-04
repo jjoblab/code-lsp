@@ -133,7 +133,7 @@ public data class ConfigurationLsp(
  */
 public object CapacitesAnnoncees {
     /** Table des capacités RÉGLABLES consommables, par langage. */
-    public fun capacites(langage: LangageLsp): Set<CapaciteLsp> =
+    public fun capabilities(langage: LangageLsp): Set<CapaciteLsp> =
         when (langage) {
             LangageLsp.JAVA -> CAPACITES_JAVA
             LangageLsp.KOTLIN -> CAPACITES_KOTLIN
@@ -147,20 +147,20 @@ public object CapacitesAnnoncees {
      * par leur bras gauche (booléen posé tel quel) ou leur simple
      * présence (options posées : rename avec `prepareProvider`, inlay).
      */
-    internal fun depuisServeur(capacites: ServerCapabilities): Set<CapaciteLsp> {
-        val resultat = mutableSetOf<CapaciteLsp>()
-        if (capacites.completionProvider != null) resultat.add(CapaciteLsp.COMPLETION)
-        if (capacites.hoverProvider?.left == true) resultat.add(CapaciteLsp.SURVOL)
-        if (capacites.signatureHelpProvider != null) resultat.add(CapaciteLsp.SIGNATURES)
-        if (capacites.definitionProvider?.left == true) resultat.add(CapaciteLsp.DEFINITION)
-        if (capacites.referencesProvider?.left == true) resultat.add(CapaciteLsp.REFERENCES)
-        if (capacites.renameProvider != null) resultat.add(CapaciteLsp.RENOMMAGE)
-        if (capacites.codeActionProvider != null) resultat.add(CapaciteLsp.ACTIONS_RAPIDES)
-        if (capacites.documentFormattingProvider?.left == true) {
-            resultat.add(CapaciteLsp.FORMATAGE)
+    internal fun depuisServeur(capabilities: ServerCapabilities): Set<CapaciteLsp> {
+        val result = mutableSetOf<CapaciteLsp>()
+        if (capabilities.completionProvider != null) result.add(CapaciteLsp.COMPLETION)
+        if (capabilities.hoverProvider?.left == true) result.add(CapaciteLsp.SURVOL)
+        if (capabilities.signatureHelpProvider != null) result.add(CapaciteLsp.SIGNATURES)
+        if (capabilities.definitionProvider?.left == true) result.add(CapaciteLsp.DEFINITION)
+        if (capabilities.referencesProvider?.left == true) result.add(CapaciteLsp.REFERENCES)
+        if (capabilities.renameProvider != null) result.add(CapaciteLsp.RENOMMAGE)
+        if (capabilities.codeActionProvider != null) result.add(CapaciteLsp.ACTIONS_RAPIDES)
+        if (capabilities.documentFormattingProvider?.left == true) {
+            result.add(CapaciteLsp.FORMATAGE)
         }
-        if (capacites.inlayHintProvider != null) resultat.add(CapaciteLsp.INDICES_EN_LIGNE)
-        return resultat
+        if (capabilities.inlayHintProvider != null) result.add(CapaciteLsp.INDICES_EN_LIGNE)
+        return result
     }
 
     private val CAPACITES_JAVA: Set<CapaciteLsp> =
@@ -231,6 +231,6 @@ public sealed interface ResultatVidageCache {
 
     /** Vidage refusé — la raison est affichable telle quelle. */
     public data class Refusee(
-        public val raison: RaisonRefusVidage,
+        public val reason: RaisonRefusVidage,
     ) : ResultatVidageCache
 }

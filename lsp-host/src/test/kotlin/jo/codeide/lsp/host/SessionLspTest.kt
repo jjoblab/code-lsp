@@ -79,12 +79,12 @@ class SessionLspTest {
 
     /** Vie et mort d'une session : retourne la traçabilité de la fuite. */
     private fun vivreUneConnexionComplete(): Fuite {
-        val racine = Files.createDirectories(tmp.resolve("projet"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index").toFile(),
             )
         session.appliquerClasspath(fixture.resultatClasspath(jar))
@@ -93,20 +93,20 @@ class SessionLspTest {
         // Le cycle LSP COMPLET d'une connexion (comme cel-lsp le fera en
         // h2) : initialize → didOpen → completion → shutdown — les
         // exécuteurs du service de documents sont arrêtés par shutdown.
-        val serveur = session.serveur()
-        serveur
+        val server = session.server()
+        server
             .initialize(
                 org.eclipse.lsp4j.InitializeParams().apply {
                     workspaceFolders =
                         listOf(
-                            org.eclipse.lsp4j.WorkspaceFolder(racine.toUri().toString(), "projet"),
+                            org.eclipse.lsp4j.WorkspaceFolder(root.toUri().toString(), "projet"),
                         )
                 },
             ).get(10, TimeUnit.SECONDS)
-        serveur.initialized(org.eclipse.lsp4j.InitializedParams())
+        server.initialized(org.eclipse.lsp4j.InitializedParams())
         val main = fixture.dossierApp.resolve("Main.java")
         Files.writeString(main, SOURCE_MAIN)
-        serveur.textDocumentService.didOpen(
+        server.textDocumentService.didOpen(
             org.eclipse.lsp4j.DidOpenTextDocumentParams(
                 org.eclipse.lsp4j.TextDocumentItem(
                     main.toUri().toString(),
@@ -116,26 +116,26 @@ class SessionLspTest {
                 ),
             ),
         )
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
+        server.shutdown().get(10, TimeUnit.SECONDS)
 
         val poigneesAvant = compterPoignees()
-        val faible = WeakReference<Any>(serveur)
+        val faible = WeakReference<Any>(server)
         session.close()
 
         // Usage ultérieur : refus EXPLICITE (pas de comportement fantôme).
-        assertThrows(IllegalStateException::class.java) { session.serveur() }
+        assertThrows(IllegalStateException::class.java) { session.server() }
         assertThrows(IllegalStateException::class.java) { session.reindexer() }
         return Fuite(faible, poigneesAvant)
     }
 
     @Test
     fun `close est idempotent et le modele se vide`() {
-        val racine = Files.createDirectories(tmp.resolve("projet-2"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-2"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-2"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-2").toFile(),
             )
         session.appliquerClasspath(fixture.resultatClasspath(jar))
@@ -156,13 +156,13 @@ class SessionLspTest {
      */
     @Test
     fun `close attend l arret effectif - aucun segment ecrit apres fermeture`() {
-        val racine = Files.createDirectories(tmp.resolve("projet-arret"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-arret"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-arret"))
         val stockage = tmp.resolve("index-arret").toFile()
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = stockage,
             )
         session.appliquerClasspath(fixture.resultatClasspath(jar))
@@ -175,12 +175,12 @@ class SessionLspTest {
         // toute écriture fantôme se produit dans les instants qui
         // suivent la fermeture).
         val dossierSegments = File(stockage, "segments")
-        val instantane = dossierSegments.listFiles()?.map { it.name }?.toSet() ?: emptySet()
+        val snapshot = dossierSegments.listFiles()?.map { it.name }?.toSet() ?: emptySet()
         Thread.sleep(500)
-        val apres = dossierSegments.listFiles()?.map { it.name }?.toSet() ?: emptySet()
+        val after = dossierSegments.listFiles()?.map { it.name }?.toSet() ?: emptySet()
         assertEquals(
-            instantane,
-            apres,
+            snapshot,
+            after,
             "des segments apparaissent dans le stockage après close — " +
                 "la fermeture n'attend pas l'arrêt effectif (régression v0.121.0)",
         )
@@ -199,9 +199,9 @@ class SessionLspTest {
 
     /** Compte les poignées ouvertes (`/proc/self/fd`, Linux ; -1 sinon). */
     private fun compterPoignees(): Int {
-        val dossier = Path.of("/proc/self/fd")
-        if (!Files.isDirectory(dossier)) return -1
-        return dossier.toFile().list()?.size ?: -1
+        val directory = Path.of("/proc/self/fd")
+        if (!Files.isDirectory(directory)) return -1
+        return directory.toFile().list()?.size ?: -1
     }
 
     private companion object {

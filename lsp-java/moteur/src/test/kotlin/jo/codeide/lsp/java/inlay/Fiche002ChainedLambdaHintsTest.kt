@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.inlay
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -31,19 +31,19 @@ class Fiche002ChainedLambdaHintsTest {
     private companion object {
 
         /** Moteur partagé (jrt paresseux, racines/jars vides — conformité 17). */
-        val MOTEUR: MoteurJava by lazy { MoteurJava(racines = emptyList(), jars = emptyList()) }
+        val ENGINE: JavaEngine by lazy { JavaEngine(roots = emptyList(), jars = emptyList()) }
 
         /** Chemin logique du document du domaine (file:///Demo.java). */
-        const val CHEMIN = "/Demo.java"
+        const val PATH = "/Demo.java"
 
         /** Ligne (0-based) et colonne (0-based) d'un offset. */
         fun position(source: String, offset: Int): Pair<Int, Int> {
-            var retours = 0
+            var results = 0
             for (i in 0 until offset) {
-                if (source[i] == '\n') retours++
+                if (source[i] == '\n') results++
             }
-            val debutLigne = source.lastIndexOf('\n', offset - 1) + 1
-            return retours to (offset - debutLigne)
+            val startLine = source.lastIndexOf('\n', offset - 1) + 1
+            return results to (offset - startLine)
         }
     }
 
@@ -65,14 +65,14 @@ class Fiche002ChainedLambdaHintsTest {
                 }
             }
         """.trimIndent()
-        val indices = MOTEUR.inlayHints(CHEMIN, source)
-        val chainages = indices.filter { it.libelle == "StringBuilder" }
-        assertEquals(2, chainages.size, "exactement 2 hints de chaînage : $indices")
-        val ancres = chainages.map { position(source, it.offset) }.toSet()
+        val indices = ENGINE.inlayHints(PATH, source)
+        val chaining = indices.filter { it.label == "StringBuilder" }
+        assertEquals(2, chaining.size, "exactement 2 hints de chaînage : $indices")
+        val ancres = chaining.map { position(source, it.offset) }.toSet()
         assertEquals(setOf(3 to 24, 4 to 24), ancres, "ancres en fin de ligne du récepteur : $ancres")
-        assertTrue(chainages.all { it.genre == GenreIndice.TYPE }, "kind Type")
-        assertTrue(chainages.all { it.paddingGauche }, "paddingLeft = TRUE")
-        assertTrue(chainages.none { it.paddingDroit }, "paddingRight ≠ TRUE")
+        assertTrue(chaining.all { it.kind == KindIndex.TYPE }, "kind Type")
+        assertTrue(chaining.all { it.paddingLeft }, "paddingLeft = TRUE")
+        assertTrue(chaining.none { it.paddingDroit }, "paddingRight ≠ TRUE")
         // Aucun autre indice ne pollue la fixture (aucun var, aucun appel
         // de méthode source à arguments — StringBuilder est binaire).
         assertEquals(2, indices.size, "la fixture ne porte QUE les 2 hints de chaînage : $indices")
@@ -89,8 +89,8 @@ class Fiche002ChainedLambdaHintsTest {
                 }
             }
         """.trimIndent()
-        val indices = MOTEUR.inlayHints(CHEMIN, source)
-        assertEquals(0, indices.count { it.libelle == "StringBuilder" }, "0 hint de chaînage monoligne")
+        val indices = ENGINE.inlayHints(PATH, source)
+        assertEquals(0, indices.count { it.label == "StringBuilder" }, "0 hint de chaînage monoligne")
     }
 
     @Test
@@ -107,13 +107,13 @@ class Fiche002ChainedLambdaHintsTest {
                 }
             }
         """.trimIndent()
-        val indices = MOTEUR.inlayHints(CHEMIN, source)
+        val indices = ENGINE.inlayHints(PATH, source)
         assertEquals(1, indices.size, "exactement 1 hint : $indices")
         val hint = indices[0]
-        assertEquals(": String", hint.libelle)
-        assertEquals(GenreIndice.TYPE, hint.genre)
+        assertEquals(": String", hint.label)
+        assertEquals(KindIndex.TYPE, hint.kind)
         assertEquals(4 to 22, position(source, hint.offset), "ancre (4,22) — fin du paramètre x")
-        assertTrue(!hint.paddingGauche && !hint.paddingDroit, "collé au nom, sans padding")
+        assertTrue(!hint.paddingLeft && !hint.paddingDroit, "collé au nom, sans padding")
     }
 
     @Test
@@ -129,7 +129,7 @@ class Fiche002ChainedLambdaHintsTest {
                 }
             }
         """.trimIndent()
-        assertEquals(0, MOTEUR.inlayHints(CHEMIN, source).size, "0 hint pour un paramètre typé")
+        assertEquals(0, ENGINE.inlayHints(PATH, source).size, "0 hint pour un paramètre typé")
     }
 
     @Test
@@ -145,9 +145,9 @@ class Fiche002ChainedLambdaHintsTest {
                 }
             }
         """.trimIndent()
-        val indices = MOTEUR.inlayHints(CHEMIN, source)
-        val libelles = indices.map { it.libelle }.toSet()
-        assertEquals(setOf(": String", ": Integer"), libelles, "un hint par paramètre implicite : $indices")
+        val indices = ENGINE.inlayHints(PATH, source)
+        val labels = indices.map { it.label }.toSet()
+        assertEquals(setOf(": String", ": Integer"), labels, "un hint par paramètre implicite : $indices")
         assertEquals(2, indices.size, "exactement 2 hints")
     }
 }

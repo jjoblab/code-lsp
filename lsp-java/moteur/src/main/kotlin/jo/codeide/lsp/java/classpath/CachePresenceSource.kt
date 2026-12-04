@@ -30,12 +30,12 @@ import java.util.concurrent.ConcurrentHashMap
  * @param ttlMillis fenêtre de vie d'un négatif, en millisecondes.
  */
 public class CachePresenceSource(
-    private val racines: List<Path>,
+    private val roots: List<Path>,
     private val ttlMillis: Long = 30_000,
 ) {
 
     /** Un négatif mémorisé : FQCN → instant d'expiration. */
-    private val negatifs = ConcurrentHashMap<String, Long>()
+    private val negative = ConcurrentHashMap<String, Long>()
 
     /**
      * Cherche le fichier source d'un FQCN dans les racines.
@@ -45,20 +45,20 @@ public class CachePresenceSource(
      *   (le null est alors MÉMORISÉ pendant le TTL : les appels suivants ne
      *   re-sondent pas le disque).
      */
-    public fun fichierPour(fqcn: String): Path? {
-        val expiration = negatifs[fqcn]
-        val maintenant = System.currentTimeMillis()
+    public fun fileFor(fqcn: String): Path? {
+        val expiration = negative[fqcn]
+        val now = System.currentTimeMillis()
         if (expiration != null) {
-            if (maintenant < expiration) return null // négatif vivant : masqué
-            negatifs.remove(fqcn) // expiré : re-sonder
+            if (now < expiration) return null // négatif vivant : masqué
+            negative.remove(fqcn) // expiré : re-sonder
         }
         // Lecture POSITIVE : toujours le disque (jamais cachée — contrat).
-        val relatif = fqcn.replace('.', '/') + ".java"
-        for (racine in racines) {
-            val candidat = racine.resolve(relatif)
-            if (Files.isRegularFile(candidat)) return candidat
+        val relative = fqcn.replace('.', '/') + ".java"
+        for (root in roots) {
+            val candidate = root.resolve(relative)
+            if (Files.isRegularFile(candidate)) return candidate
         }
-        negatifs[fqcn] = maintenant + ttlMillis
+        negative[fqcn] = now + ttlMillis
         return null
     }
 
@@ -72,19 +72,19 @@ public class CachePresenceSource(
      * @param paquet nom du paquet en points.
      * @return vrai ssi le répertoire existe dans une racine.
      */
-    public fun estPaquet(paquet: String): Boolean {
-        val cle = "pkg:$paquet"
-        val expiration = negatifs[cle]
-        val maintenant = System.currentTimeMillis()
+    public fun isPkg(pkg: String): Boolean {
+        val key = "pkg:$pkg"
+        val expiration = negative[key]
+        val now = System.currentTimeMillis()
         if (expiration != null) {
-            if (maintenant < expiration) return false
-            negatifs.remove(cle)
+            if (now < expiration) return false
+            negative.remove(key)
         }
-        val relatif = paquet.replace('.', '/')
-        for (racine in racines) {
-            if (Files.isDirectory(racine.resolve(relatif))) return true
+        val relative = pkg.replace('.', '/')
+        for (root in roots) {
+            if (Files.isDirectory(root.resolve(relative))) return true
         }
-        negatifs[cle] = maintenant + ttlMillis
+        negative[key] = now + ttlMillis
         return false
     }
 
@@ -95,10 +95,10 @@ public class CachePresenceSource(
      * nouvelle classe doit devenir visible immédiatement, sans attendre
      * l'expiration du TTL (contrat fiche 006).
      */
-    public fun invalider() {
-        negatifs.clear()
+    public fun invalidate() {
+        negative.clear()
     }
 
     /** Nombre de négatifs mémorisés (sonde de diagnostic). */
-    public fun taille(): Int = negatifs.size
+    public fun taille(): Int = negative.size
 }

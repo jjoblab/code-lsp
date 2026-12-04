@@ -49,8 +49,8 @@ public enum class EtatEntreeTravailIndexation {
  * @property etat état courant de l'entrée.
  */
 public data class EntreeTravailIndexation(
-    public val nom: String,
-    public val etat: EtatEntreeTravailIndexation,
+    public val name: String,
+    public val state: EtatEntreeTravailIndexation,
 )
 
 /**
@@ -64,7 +64,7 @@ public data class EntreeTravailIndexation(
  */
 public data class BreakdownIndexeurIndexation(
     public val identifiant: String,
-    public val libelle: String,
+    public val label: String,
     public val millisecondesCumulees: Long,
     public val nombreEntrees: Int,
 )

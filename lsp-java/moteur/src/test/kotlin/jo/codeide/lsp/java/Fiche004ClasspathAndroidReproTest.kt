@@ -39,7 +39,7 @@ class Fiche004ClasspathAndroidReproTest {
         }
     """.trimIndent()
 
-    private fun androidJar(): Path? = OutilsFixture.androidJar()
+    private fun androidJar(): Path? = ToolsFixture.androidJar()
 
     private fun appcompatClassesJar(): Path? {
         // AAR appcompat du cache Gradle : classes.jar à extraire.
@@ -49,13 +49,13 @@ class Fiche004ClasspathAndroidReproTest {
         for (cache in caches) {
             if (!Files.isDirectory(cache)) continue
             val aar = Files.walk(cache).filter { it.toString().endsWith(".aar") }.findFirst().orElse(null) ?: continue
-            val dossier = Files.createTempDirectory("fiche004-appcompat")
-            val copie = dossier.resolve("appcompat.aar")
+            val directory = Files.createTempDirectory("fiche004-appcompat")
+            val copie = directory.resolve("appcompat.aar")
             Files.copy(aar, copie)
             java.util.zip.ZipFile(copie.toFile()).use { zip ->
-                val entree = zip.getEntry("classes.jar") ?: return@use
-                val classes = dossier.resolve("classes.jar")
-                Files.copy(zip.getInputStream(entree), classes)
+                val entry = zip.getEntry("classes.jar") ?: return@use
+                val classes = directory.resolve("classes.jar")
+                Files.copy(zip.getInputStream(entry), classes)
                 return classes
             }
         }
@@ -69,32 +69,32 @@ class Fiche004ClasspathAndroidReproTest {
         val android = androidJar()!!
         val appcompat = appcompatClassesJar()!!
 
-        val dossier = Files.createTempDirectory("fiche004-projet")
-        val racine = Files.createDirectories(dossier.resolve("java/com/example/d"))
-        racine.resolve("MainActivity.java").writeText(source)
+        val directory = Files.createTempDirectory("fiche004-projet")
+        val root = Files.createDirectories(directory.resolve("java/com/example/d"))
+        root.resolve("MainActivity.java").writeText(source)
 
-        val moteur = MoteurJava(
-            racines = listOf(dossier.resolve("java")),
+        val engine = JavaEngine(
+            roots = listOf(directory.resolve("java")),
             jars = listOf(android, appcompat),
         )
         // (1) L'index binaire est rempli.
-        assertTrue(moteur.typeIndex().hasBinarySource(), "index binaire rempli (hasBinarySource)")
+        assertTrue(engine.typeIndex().hasBinarySource(), "index binaire rempli (hasBinarySource)")
         // (2) Sondes de résolution non nulles.
-        assertNotNull(moteur.typeIndex().find("androidx.appcompat.app.AppCompatActivity"), "AppCompatActivity résout")
-        assertNotNull(moteur.typeIndex().find("android.os.Bundle"), "Bundle résout")
+        assertNotNull(engine.typeIndex().find("androidx.appcompat.app.AppCompatActivity"), "AppCompatActivity résout")
+        assertNotNull(engine.typeIndex().find("android.os.Bundle"), "Bundle résout")
         // (3) Diagnostics de MainActivity : liste rendue (taille imprimée —
         // ~10 attendus sur device avant premier build, NON assertés).
-        val diagnostics = moteur.diagnose("/com/example/d/MainActivity.java", source)
+        val diagnostics = engine.diagnose("/com/example/d/MainActivity.java", source)
         println("fiche004 : ${diagnostics.size} diagnostics (attendu ~10 sur device, essentiellement R non résolu)")
-        diagnostics.forEach { println("  ${it.severite} ${it.message}") }
+        diagnostics.forEach { println("  ${it.severity} ${it.message}") }
         // (4) Complétions A–D et discriminateurs : exécutées et imprimées,
         // exceptions tolérées (valeur d'oracle, pas d'assertion).
-        for ((nom, prefixe) in listOf("A-import" to "androidx.appcompat.app.", "B-membre" to "b.", "C-milieu" to "activity_mai", "D-nom" to "alp")) {
+        for ((name, prefix) in listOf("A-import" to "androidx.appcompat.app.", "B-membre" to "b.", "C-milieu" to "activity_mai", "D-nom" to "alp")) {
             try {
-                val items = moteur.complete("/com/example/d/MainActivity.java", source, source.length / 2)
-                println("fiche004 complétion $nom (préfixe $prefixe) : ${items.size} items")
+                val items = engine.complete("/com/example/d/MainActivity.java", source, source.length / 2)
+                println("fiche004 complétion $name (préfixe $prefix) : ${items.size} items")
             } catch (t: Throwable) {
-                println("fiche004 complétion $nom : exception tolérée — ${t.javaClass.simpleName}")
+                println("fiche004 complétion $name : exception tolérée — ${t.javaClass.simpleName}")
             }
         }
     }

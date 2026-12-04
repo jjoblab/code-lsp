@@ -60,7 +60,7 @@ trouver_jdk() {
     return 1
 }
 JDK="$(trouver_jdk)" || {
-    echo "ERREUR : aucun JDK 21 avec javac (ORACLE_JDK_HOME, JAVA_HOME ou ~/.gradle/jdks)." >&2
+    echo "ERROR : aucun JDK 21 avec javac (ORACLE_JDK_HOME, JAVA_HOME ou ~/.gradle/jdks)." >&2
     exit 1
 }
 echap "JDK : $JDK"
@@ -105,7 +105,7 @@ obtenir_checkout() {
         case "$actuel" in
             "$commit"*) ;;
             *)
-                echo "ERREUR : $nom est à $actuel, l'oracle est épinglé à $commit." >&2
+                echo "ERROR : $nom est à $actuel, l'oracle est épinglé à $commit." >&2
                 echo "  (checkout fourni par CODEIDE_LSP_DIR : placez-le au pin ou retirez la variable ;" >&2
                 echo "   monter l'oracle de version = PR dédiée : re-pin + re-signature baseline)" >&2
                 exit 1
@@ -139,7 +139,7 @@ if [ ! -f "$JAR_CIBLE" ] || [ "${ORACLE_FORCER:-0}" = "1" ]; then
     echap "construction :lsp:java:jar (Gradle du vendored, JDK $JDK)…"
     (cd "$LSP_DIR" && JAVA_HOME="$JDK" ./gradlew :lsp:java:jar --no-daemon -q)
     JAR_PRODUIT="$(ls "$LSP_DIR"/lsp/java/build/libs/java-*.jar | head -1)"
-    [ -n "$JAR_PRODUIT" ] || { echo "ERREUR : jar vendored introuvable après build." >&2; exit 1; }
+    [ -n "$JAR_PRODUIT" ] || { echo "ERROR : jar vendored introuvable après build." >&2; exit 1; }
     cp "$JAR_PRODUIT" "$JAR_CIBLE"
 fi
 echap "oracle : $JAR_CIBLE ($(du -h "$JAR_CIBLE" | cut -f1))"
@@ -159,7 +159,7 @@ prendre_dep() {
         cp "$trouve" "$cible"
     fi
     [ "$(stat -c%s "$cible")" -gt 100000 ] || {
-        echo "ERREUR : $cible anormalement petit — téléchargement corrompu ?" >&2
+        echo "ERROR : $cible anormalement petit — téléchargement corrompu ?" >&2
         exit 1
     }
 }

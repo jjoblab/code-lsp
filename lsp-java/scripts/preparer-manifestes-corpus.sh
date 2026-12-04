@@ -8,7 +8,7 @@
 #      (compileDebugJavaWithJavac — génère R/BuildConfig/binding/Room) ;
 #   2. exporte le classpath réellement résolu (lsp-java/scripts/manifeste-corpus.init.gradle :
 #      artefacts EXTERNES de debugCompileClasspath, post-transformations AGP,
-#      dépendances de PROJET) ;
+#      dépendances de PROJECT) ;
 #   3. écrit lsp-java/bancs/corpus-android/prepares/<projet>.manifeste (chemins ABSOLUS) :
 #        racine:<répertoire de sources Java (main/debug du module app + des
 #                modules locaux dépendants + répertoires générés par le build)>
@@ -41,7 +41,7 @@ INIT="$REPO/lsp-java/scripts/manifeste-corpus.init.gradle"
 
 ANDROID_HOME_RESOLU=${ANDROID_HOME:-}
 if [[ -z "$ANDROID_HOME_RESOLU" ]]; then
-  echo "ERREUR : ANDROID_HOME requis (SDK avec platforms;android-33/35/36/37…)." >&2
+  echo "ERROR : ANDROID_HOME requis (SDK avec platforms;android-33/35/36/37…)." >&2
   exit 1
 fi
 JAVA21_HOME_RESOLU=${JAVA21_HOME:-${JAVA_HOME:-}}
@@ -140,7 +140,7 @@ extrait_classes_aar() {
 # (flavor et buildType SÉPARÉS). Le filtre EXCLUT les R/classes des AUTRES
 # variantes, qui dupliqueraient les mêmes FQCN.
 #
-# RACINE = répertoire du fichier MOINS le chemin de son PAQUET (le root d'un
+# ROOT = répertoire du fichier MOINS le chemin de son PKG (le root d'un
 # source set est le PARENT du paquet, pas le répertoire du fichier :
 # …/debug/com/gh4a/BuildConfig.java de paquet com.gh4a → racine …/debug —
 # sinon le moteur indexe le fichier sous un paquet erroné et le type reste
@@ -242,7 +242,7 @@ preparer_projet() {
   # vit dans lsp-java/bancs/ du dépôt). Création d'un settings minimal : AUCUNE
   # source du corpus n'est touchée, l'adaptation est imprimée et consignée.
   if [[ ! -f "$repertoire/settings.gradle" && ! -f "$repertoire/settings.gradle.kts" ]]; then
-    echo "  AVERTISSEMENT : aucun fichier settings dans $repertoire — création d'un settings.gradle minimal (adaptation documentée, aucune source touchée)"
+    echo "  WARNING : aucun fichier settings dans $repertoire — création d'un settings.gradle minimal (adaptation documentée, aucune source touchée)"
     echo "rootProject.name = '$cle'" > "$repertoire/settings.gradle"
   fi
 
@@ -255,7 +255,7 @@ preparer_projet() {
   # se résout contre le RÉPERTOIRE D'INVOCATION du daemon (racine du projet),
   # pas le projectDir de :app — d'où l'emplacement racine.
   if [[ "$cle" == "gh4a" && ! -s "$repertoire/client.properties" ]]; then
-    echo "  AVERTISSEMENT : client.properties absent à la racine (OAuth GitHub du README gh4a) — création de valeurs FACTICES (compilation seule, git-ignoré par gh4a)"
+    echo "  WARNING : client.properties absent à la racine (OAuth GitHub du README gh4a) — création de valeurs FACTICES (compilation seule, git-ignoré par gh4a)"
     printf 'ClientId="corpus-placeholder"\nClientSecret="corpus-placeholder"\n' > "$repertoire/client.properties"
   fi
 
@@ -286,28 +286,28 @@ preparer_projet() {
   fi
 
   # ---- Honnêteté (jamais un vert silencieux) : le script d'init imprime des
-  # ---- replis ARTIFACT-ERREUR/ARTIFACT-ABSENT/SRCROOT-ERREUR quand une
+  # ---- replis ARTIFACT-ERROR/ARTIFACT-ABSENT/SRCROOT-ERROR quand une
   # ---- résolution échoue PARTIELLEMENT (le build peut réussir sur cache) —
   # ---- un manifeste écrit dans cet état serait INCOMPLET (classpath tronqué)
   # ---- sans que rien n'échoue. On refuse : rejouer le script reprend sur le
   # ---- cache Gradle et complète la résolution.
   local artefacts_en_echec
-  artefacts_en_echec=$(grep -cE "^ARTIFACT-ERREUR |^ARTIFACT-ABSENT |^SRCROOT-ERREUR " "$log" || true)
+  artefacts_en_echec=$(grep -cE "^ARTIFACT-ERROR |^ARTIFACT-ABSENT |^SRCROOT-ERROR " "$log" || true)
   if [[ "$artefacts_en_echec" -gt 0 ]]; then
     echo "  ÉCHEC d'export $cle : $artefacts_en_echec repli(s) ARTIFACT-*/SRCROOT-* dans le log (résolution incomplète — manifeste REFUSÉ ; rejouer le script reprend sur le cache Gradle) :"
-    grep -E "^ARTIFACT-ERREUR |^ARTIFACT-ABSENT |^SRCROOT-ERREUR " "$log" | head -3 | sed 's/^/    /'
+    grep -E "^ARTIFACT-ERROR |^ARTIFACT-ABSENT |^SRCROOT-ERROR " "$log" | head -3 | sed 's/^/    /'
     echecs=$((echecs + 1))
     return
   fi
 
-  # ---- Analyse du log : module app (ARTIFACT/PROJET-DEP), racines de tous
+  # ---- Analyse du log : module app (ARTIFACT/PROJECT-DEP), racines de tous
   # ---- les modules concernés (SRCROOT du module app + des modules dépendants).
 
   # Chemins des modules dépendants (":ime:base" → "$repertoire/ime/base").
   local deps
   deps=$(awk -v app="$app_awk" '
     /^MODULE / { line=$0; sub(/^MODULE /, "", line); split(line, p, /\|\|/); module=p[2]; module_dir[p[2]]=p[1]; courant=module }
-    /^PROJET-DEP / && courant==app { print $2 }
+    /^PROJECT-DEP / && courant==app { print $2 }
   ' "$log")
 
   # Racines SRCROOT du module app + des modules dépendants (dédupliquées).
@@ -387,7 +387,7 @@ preparer_projet() {
     elif [[ -s "$fichier" ]]; then
       classpath+=$'\n'"$fichier"
     else
-      echo "  AVERTISSEMENT : artefant introuvable ignoré ($notation : $fichier)"
+      echo "  WARNING : artefant introuvable ignoré ($notation : $fichier)"
     fi
   done < <(awk -v app="$app_awk" '
       /^MODULE / { line=$0; sub(/^MODULE /, "", line); split(line, p, /\|\|/); courant=p[2] }
@@ -427,7 +427,7 @@ preparer_projet() {
 
 for cle in "${demandes[@]}"; do
   if [[ -z "${REPERTOIRE[$cle]:-}" ]]; then
-    echo "ERREUR : projet inconnu « $cle » (connus : ${!REPERTOIRE[*]})" >&2
+    echo "ERROR : projet inconnu « $cle » (connus : ${!REPERTOIRE[*]})" >&2
     echecs=$((echecs + 1))
     continue
   fi

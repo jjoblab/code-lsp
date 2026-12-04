@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -66,8 +66,8 @@ class ReproductionGradleKtsE2ETest {
     @Suppress("LongMethod")
     @Test
     public fun `gradle kts - build gradle kts du template, zero faux positif`() {
-        val racine = dossierTemp.resolve("projet-gradle")
-        val sources = File(racine, "src/main/java")
+        val root = dossierTemp.resolve("projet-gradle")
+        val sources = File(root, "src/main/java")
         sources.mkdirs()
         val jarStdlib =
             File(
@@ -77,11 +77,11 @@ class ReproductionGradleKtsE2ETest {
                         ?.location,
                 ) { "stdlib introuvable" }.toURI(),
             )
-        val resultat =
+        val result =
             ClasspathResult(
                 id = "repro-gradle-kts",
                 protocolVersion = 1,
-                projectDir = racine.absolutePath,
+                projectDir = root.absolutePath,
                 modules =
                     listOf(
                         ClasspathModule(
@@ -92,25 +92,25 @@ class ReproductionGradleKtsE2ETest {
                         ),
                     ),
             )
-        val sessionJava = SessionLsp(racineProjet = racine, stockageIndex = File(racine, "index"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) { sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET } }
         }
-        val facade = SessionLspKotlin(racineProjet = racine, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val serveur = facade.serveur() as ServeurLangageKotlin
+        val server = facade.server() as ServeurLangageKotlin
         val espion = EspionClient()
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         // LE build.gradle.kts du template (viewBinding, version catalog).
-        val fichier = File(racine, "build.gradle.kts")
+        val file = File(root, "build.gradle.kts")
         val source =
             """
             plugins {
@@ -160,9 +160,9 @@ class ReproductionGradleKtsE2ETest {
               androidTestImplementation(libs.androidx.espresso.core)
             }
             """.trimIndent()
-        fichier.writeText(source)
-        val uri = fichier.toURI().toString()
-        serveur.textDocumentService.didOpen(
+        file.writeText(source)
+        val uri = file.toURI().toString()
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
         TimeUnit.MILLISECONDS.sleep(2500)
@@ -181,11 +181,11 @@ class ReproductionGradleKtsE2ETest {
         // régime script ne coupe pas les PREUVES de types ; delta assumé
         // de la bascule ADR 0136 : l'APPEL qualifié inconnu n'est plus
         // signalé en script, voie 6 du pack).
-        val fichierGarde = File(racine, "outil.gradle.kts")
+        val fichierGarde = File(root, "outil.gradle.kts")
         val sourceGarde = "val x: java.io.Fichier? = null\n"
         fichierGarde.writeText(sourceGarde)
         val uriGarde = fichierGarde.toURI().toString()
-        serveur.textDocumentService.didOpen(
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uriGarde, "kotlin", 1, sourceGarde)),
         )
         TimeUnit.MILLISECONDS.sleep(2500)

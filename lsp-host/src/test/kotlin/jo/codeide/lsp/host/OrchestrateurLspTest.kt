@@ -36,16 +36,16 @@ class OrchestrateurLspTest {
     lateinit var tmp: Path
 
     private fun sessionSurFixture(): Quadruplet {
-        val racine = Files.createDirectories(tmp.resolve("projet"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index").toFile(),
             )
-        val resultat = fixture.resultatClasspath(jar)
-        val application = session.appliquerClasspath(resultat)
+        val result = fixture.resultatClasspath(jar)
+        val application = session.appliquerClasspath(result)
         return Quadruplet(session, fixture, jar, application)
     }
 
@@ -66,15 +66,15 @@ class OrchestrateurLspTest {
             assertEquals(1, application.entreesIndex, "une seule entrée indexable (le jar)")
             assertTrue(application.unionChangee, "premier sync : l'union change")
             assertEquals(30, application.budgetCacheMo, "plancher ADR 0111 sous 62 entrées")
-            val projet = session.modele.value
-            assertTrue(projet != null, "le modèle est publié")
-            assertEquals(setOf(":lib", ":app"), projet!!.modules.map { it.nom }.toSet())
-            val moduleLib = projet.modules.first { it.nom == ":lib" }
+            val project = session.modele.value
+            assertTrue(project != null, "le modèle est publié")
+            assertEquals(setOf(":lib", ":app"), project!!.modules.map { it.name }.toSet())
+            val moduleLib = project.modules.first { it.name == ":lib" }
             assertEquals(
                 jar.toString(),
-                moduleLib.classpath.entrees
+                moduleLib.classpath.entries
                     .first { it.kind == jo.codeide.lsp.model.KindEntree.JAR }
-                    .chemin,
+                    .path,
             )
         } finally {
             session.close()
@@ -85,21 +85,21 @@ class OrchestrateurLspTest {
     fun `moteurs par module et resolution par les sources du frere`() {
         val (session, fixture, _, _) = sessionSurFixture()
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
             // DEUX moteurs distincts (lot E) — :app et :lib.
-            val moteurApp = environnement.moteur(":app")
-            val moteurLib = environnement.moteur(":lib")
-            assertNotSame(moteurApp, moteurLib)
+            val engineApp = environment.engine(":app")
+            val engineLib = environment.engine(":lib")
+            assertNotSame(engineApp, engineLib)
 
             // Le diagnostic de :app résout alpha.Alpha : par les SOURCES
             // du frère (:lib/src est racine de :app) ou par l'autorité
             // de l'index (union porte le jar) — zéro erreur attendu.
             val main = fixture.dossierApp.resolve("Main.java")
             Files.writeString(main, SOURCE_MAIN)
-            val diagnostics = moteurApp.diagnose(main.toString(), SOURCE_MAIN)
-            val erreurs = diagnostics.filter { it.severite == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
-            assertEquals(emptyList<String>(), erreurs.map { it.message })
+            val diagnostics = engineApp.diagnose(main.toString(), SOURCE_MAIN)
+            val errors = diagnostics.filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
+            assertEquals(emptyList<String>(), errors.map { it.message })
         } finally {
             session.close()
         }
@@ -107,12 +107,12 @@ class OrchestrateurLspTest {
 
     @Test
     fun `le niveau java du projet descend jusqu au moteur du module - S1-a`() {
-        val racine = Files.createDirectories(tmp.resolve("projet-niveaux"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-niveaux"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-niveaux"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-niveaux").toFile(),
             )
         try {
@@ -122,28 +122,28 @@ class OrchestrateurLspTest {
                     compatibiliteSourceParNom = mapOf(":app" to "8", ":lib" to "21"),
                 ),
             )
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
 
             // Le niveau POSÉ sur chaque contexte (brut, tel que le
             // modèle l'a normalisé).
-            assertEquals("8", environnement.moteur(":app").complianceModule())
-            assertEquals("21", environnement.moteur(":lib").complianceModule())
+            assertEquals("8", environment.engine(":app").complianceModule())
+            assertEquals("21", environment.engine(":lib").complianceModule())
 
             // Chaque moteur est construit avec SON niveau.
-            assertEquals("8", environnement.moteur(":app").complianceDemandee())
-            assertEquals("21", environnement.moteur(":lib").complianceDemandee())
+            assertEquals("8", environment.engine(":app").complianceDemandee())
+            assertEquals("21", environment.engine(":lib").complianceDemandee())
 
             // Deuxième sync IDENTIQUE : pas de retrait du niveau (no-op
             // système conservé — les moteurs ne sont pas reconstruits).
-            val moteurAvant = environnement.moteur(":app")
+            val moteurAvant = environment.engine(":app")
             session.appliquerClasspath(
                 fixture.resultatClasspath(
                     jar,
                     compatibiliteSourceParNom = mapOf(":app" to "8", ":lib" to "21"),
                 ),
             )
-            assertEquals(moteurAvant, environnement.moteur(":app"), "sync redondant : moteur conservé")
+            assertEquals(moteurAvant, environment.engine(":app"), "sync redondant : moteur conservé")
         } finally {
             session.close()
         }
@@ -165,9 +165,9 @@ class OrchestrateurLspTest {
                 // propre de :app : c'est l'UNION qui nourrit la requête).
                 val compl = fixture.dossierApp.resolve("Compl.java")
                 Files.writeString(compl, SOURCE_COMPLETION)
-                val (ligne, colonne) = positionApres(SOURCE_COMPLETION, "Alp")
-                val serveur = session.serveur()
-                serveur
+                val (line, column) = positionAfter(SOURCE_COMPLETION, "Alp")
+                val server = session.server()
+                server
                     .initialize(
                         org.eclipse.lsp4j.InitializeParams().apply {
                             workspaceFolders =
@@ -181,8 +181,8 @@ class OrchestrateurLspTest {
                                 )
                         },
                     ).get(10, java.util.concurrent.TimeUnit.SECONDS)
-                serveur.initialized(org.eclipse.lsp4j.InitializedParams())
-                serveur.textDocumentService.didOpen(
+                server.initialized(org.eclipse.lsp4j.InitializedParams())
+                server.textDocumentService.didOpen(
                     org.eclipse.lsp4j.DidOpenTextDocumentParams(
                         org.eclipse.lsp4j.TextDocumentItem(
                             compl.toUri().toString(),
@@ -192,15 +192,15 @@ class OrchestrateurLspTest {
                         ),
                     ),
                 )
-                val reponse =
-                    serveur.textDocumentService
+                val response =
+                    server.textDocumentService
                         .completion(
                             org.eclipse.lsp4j.CompletionParams(
                                 org.eclipse.lsp4j.TextDocumentIdentifier(compl.toUri().toString()),
-                                org.eclipse.lsp4j.Position(ligne, colonne),
+                                org.eclipse.lsp4j.Position(line, column),
                             ),
                         ).get(30, java.util.concurrent.TimeUnit.SECONDS)
-                val items = reponse.left ?: reponse.right.items
+                val items = response.left ?: response.right.items
                 assertTrue(
                     items.any { it.label.contains("Alpha") },
                     "Alpha attendu dans la complétion (via l'index) : " + items.map { it.label },
@@ -217,11 +217,11 @@ class OrchestrateurLspTest {
             // Rejoue le MÊME résultat (contenu identique) : l'union ne
             // change pas, l'adaptateur est conservé (setIndexNoms
             // idempotent), les moteurs restent chauds (lot E).
-            val seconde = session.appliquerClasspath(fixture.resultatClasspath(jar))
+            val second = session.appliquerClasspath(fixture.resultatClasspath(jar))
             org.junit.jupiter.api.Assertions
-                .assertFalse(seconde.unionChangee)
-            assertEquals(2, seconde.modulesActifs)
-            assertEquals(30, seconde.budgetCacheMo, "le budget ne bouge pas")
+                .assertFalse(second.unionChangee)
+            assertEquals(2, second.modulesActifs)
+            assertEquals(30, second.budgetCacheMo, "le budget ne bouge pas")
         } finally {
             session.close()
         }
@@ -229,12 +229,12 @@ class OrchestrateurLspTest {
 
     @Test
     fun `modules ignores comptes et sans contexte`() {
-        val racine = Files.createDirectories(tmp.resolve("projet-igne"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-igne"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-igne"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-igne").toFile(),
             )
         try {
@@ -249,7 +249,7 @@ class OrchestrateurLspTest {
             assertTrue(
                 session.modele.value!!
                     .modules
-                    .any { it.nom == ":brouillard" && it.ignore },
+                    .any { it.name == ":brouillard" && it.ignore },
                 "le module ignoré reste dans le modèle (honnêteté W7)",
             )
         } finally {
@@ -259,19 +259,19 @@ class OrchestrateurLspTest {
 
     @Test
     fun `budget derive du corpus par jar`() {
-        val racine = Files.createDirectories(tmp.resolve("projet-budget"))
+        val root = Files.createDirectories(tmp.resolve("projet-budget"))
         val modules = ArrayList<jo.codeide.tooling.protocol.ClasspathModule>()
-        val dossierVide = Files.createDirectories(racine.resolve("src"))
+        val dossierVide = Files.createDirectories(root.resolve("src"))
         // 64 entrées vides → 64 × 512 Kio = 32 Mio > plancher 30 Mio.
-        repeat(NB_ENTREES_BUDGET) { indice ->
-            val jar = tmp.resolve("vide-$indice.jar").toFile()
+        repeat(NB_ENTREES_BUDGET) { index ->
+            val jar = tmp.resolve("vide-$index.jar").toFile()
             // Contenu DISTINCT par entrée : l'union déduplique PAR
             // EMPREINTE de contenu — un même octet donnerait UNE seule
             // entrée (comportement voulu, cf. `sync redondant`).
-            jar.writeBytes(byteArrayOf(indice.toByte(), 1, 2))
+            jar.writeBytes(byteArrayOf(index.toByte(), 1, 2))
             modules.add(
                 jo.codeide.tooling.protocol.ClasspathModule(
-                    name = ":m$indice",
+                    name = ":m$index",
                     sourceDirs = listOf(dossierVide.toString()),
                     entries =
                         listOf(
@@ -286,7 +286,7 @@ class OrchestrateurLspTest {
         }
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-budget").toFile(),
             )
         try {
@@ -295,7 +295,7 @@ class OrchestrateurLspTest {
                     jo.codeide.tooling.protocol.ClasspathResult(
                         id = "budget",
                         protocolVersion = 1,
-                        projectDir = racine.toString(),
+                        projectDir = root.toString(),
                         modules = modules,
                     ),
                 )
@@ -311,20 +311,20 @@ class OrchestrateurLspTest {
         // porte la plateforme du toolchain — le SDK est installé par le
         // bootstrap AVANT le modèle Gradle, comme android.jar arrive dès
         // la config SDK dans Android Studio.
-        val racine = Files.createDirectories(tmp.resolve("projet-defaut"))
+        val root = Files.createDirectories(tmp.resolve("projet-defaut"))
         val plateforme = tmp.resolve("android.jar")
         Files.write(plateforme, byteArrayOf(1, 2, 3))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-defaut").toFile(),
                 androidJar = plateforme.toFile(),
             )
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
             assertTrue(
-                environnement.jarsDefaut().any { it.fileName.toString() == "android.jar" },
+                environment.jarsDefaut().any { it.fileName.toString() == "android.jar" },
                 "le contexte par défaut porte la plateforme du toolchain",
             )
         } finally {
@@ -337,32 +337,32 @@ class OrchestrateurLspTest {
         // La promesse de l'écart 1 : PREMIÈRE ouverture, aucune sync —
         // android.* (et java.* du boot classpath) RÉSOLVENT déjà en
         // régime plein, pas seulement le repli syntaxique v0.101.0.
-        val racine = Files.createDirectories(tmp.resolve("projet-plateforme"))
-        val fixture = ProjetFixture(racine)
-        val plateforme = fixture.construireJarPlateforme(tmp.resolve("plateforme-defaut"))
+        val root = Files.createDirectories(tmp.resolve("projet-plateforme"))
+        val fixture = ProjetFixture(root)
+        val plateforme = fixture.buildJarPlateforme(tmp.resolve("plateforme-defaut"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-plateforme").toFile(),
                 androidJar = plateforme.toFile(),
             )
         try {
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
-            val sources = Files.createDirectories(racine.resolve("src/app"))
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
+            val sources = Files.createDirectories(root.resolve("src/app"))
             val androidMain = sources.resolve("AndroidMain.java")
             Files.writeString(androidMain, SOURCE_ANDROID_MAIN)
-            environnement.remplacerContexteModule(
+            environment.replaceContextModule(
                 null,
-                environnement.racinesDefaut() + sources.parent,
-                environnement.jarsDefaut(),
+                environment.rootsDefaut() + sources.parent,
+                environment.jarsDefaut(),
             )
-            val erreurs =
-                environnement
-                    .moteur()
+            val errors =
+                environment
+                    .engine()
                     .diagnose(androidMain.toString(), SOURCE_ANDROID_MAIN)
-                    .filter { it.severite == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
-            assertEquals(emptyList<String>(), erreurs.map { it.message })
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
+            assertEquals(emptyList<String>(), errors.map { it.message })
         } finally {
             session.close()
         }
@@ -374,29 +374,29 @@ class OrchestrateurLspTest {
         // existait dans le protocole v8 mais n'était JAMAIS consommé —
         // sans lui, android.util.Log restait « cannot be resolved » même
         // après sync. Ce test échoue sur le code d'avant v0.102.0.
-        val racine = Files.createDirectories(tmp.resolve("projet-android"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-android"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-android"))
-        val plateforme = fixture.construireJarPlateforme(tmp.resolve("plateforme-android"))
+        val plateforme = fixture.buildJarPlateforme(tmp.resolve("plateforme-android"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-android").toFile(),
             )
         try {
             session.appliquerClasspath(fixture.resultatClasspath(jar, androidJar = plateforme))
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
             val android = fixture.dossierApp.resolve("AndroidMain.java")
             Files.writeString(android, SOURCE_ANDROID_MAIN)
-            val erreurs =
-                environnement
-                    .moteur(":app")
+            val errors =
+                environment
+                    .engine(":app")
                     .diagnose(android.toString(), SOURCE_ANDROID_MAIN)
-                    .filter { it.severite == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(
                 emptyList<String>(),
-                erreurs.map { it.message },
+                errors.map { it.message },
                 "android.util.Log devait résoudre par le android.jar du module",
             )
         } finally {
@@ -411,21 +411,21 @@ class OrchestrateurLspTest {
         // DEPUIS LE DISQUE — modèles, index et moteurs retrouvés avant même
         // la revalidation silencieuse, comme Android Studio rouvre son
         // index persisté.
-        val racine = Files.createDirectories(tmp.resolve("projet-persiste"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-persiste"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-persiste"))
         SessionLsp(
-            racineProjet = racine.toFile(),
+            rootProject = root.toFile(),
             stockageIndex = tmp.resolve("index-persiste").toFile(),
-        ).use { premiere ->
-            premiere.appliquerClasspath(fixture.resultatClasspath(jar))
+        ).use { first ->
+            first.appliquerClasspath(fixture.resultatClasspath(jar))
         }
-        val fichierModele = racine.resolve(".codeide/local/lsp-modele.json")
+        val fichierModele = root.resolve(".codeide/local/lsp-modele.json")
         assertTrue(Files.isRegularFile(fichierModele), "le modèle est persisté à côté de sync-state.json")
 
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-persiste").toFile(),
             )
         try {
@@ -434,23 +434,23 @@ class OrchestrateurLspTest {
                 setOf(":lib", ":app"),
                 session.modele.value
                     ?.modules
-                    ?.map { it.nom }
+                    ?.map { it.name }
                     ?.toSet(),
             )
             // Les moteurs sont nourris SANS sync : Main.java résout
             // alpha.Alpha par le classpath relu du disque.
-            val environnement =
-                (session.serveur() as jo.codeide.lsp.java.protocole.ServeurLangageJava).environnement()!!
+            val environment =
+                (session.server() as jo.codeide.lsp.java.protocol.JavaLanguageServer).environment()!!
             val main = fixture.dossierApp.resolve("Main.java")
             Files.writeString(main, SOURCE_MAIN)
-            val erreurs =
-                environnement
-                    .moteur(":app")
+            val errors =
+                environment
+                    .engine(":app")
                     .diagnose(main.toString(), SOURCE_MAIN)
-                    .filter { it.severite == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
+                    .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
             assertEquals(
                 emptyList<String>(),
-                erreurs.map { it.message },
+                errors.map { it.message },
                 "le moteur :app devait résoudre par le modèle persisté",
             )
         } finally {
@@ -462,10 +462,10 @@ class OrchestrateurLspTest {
     fun `sans modele persiste le nourrissage rend faux sans erreur`() {
         // Lecture tolérante : racine vierge (première ouverture, projet
         // importé) → faux, aucune exception — la sync nourrira à sa suite.
-        val racine = Files.createDirectories(tmp.resolve("projet-vierge"))
+        val root = Files.createDirectories(tmp.resolve("projet-vierge"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-vierge").toFile(),
             )
         try {
@@ -492,12 +492,12 @@ class OrchestrateurLspTest {
         // passage AVEC écarts → la reprise est OFFERTE puis consommée,
         // et l'ANNULATION reste refusée hors vol ; fermeture → refus
         // explicites IllegalStateException.
-        val racine = Files.createDirectories(tmp.resolve("projet-controles"))
-        val fixture = ProjetFixture(racine)
+        val root = Files.createDirectories(tmp.resolve("projet-controles"))
+        val fixture = ProjetFixture(root)
         val jar = fixture.construireJarFixture(tmp.resolve("fixture-controles"))
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = Files.createDirectories(tmp.resolve("index-controles")).toFile(),
             )
         session.appliquerClasspath(fixture.resultatClasspath(jar))
@@ -505,13 +505,13 @@ class OrchestrateurLspTest {
             withTimeout(60_000) {
                 session.etatIndexation.first {
                     it.phase == PhaseIndexation.PRET || it.phase == PhaseIndexation.PARTIEL ||
-                        it.phase == PhaseIndexation.ERREUR
+                        it.phase == PhaseIndexation.ERROR
                 }
             }
         }
         val ecarts =
             session.etatIndexation.value.listeTravail.count {
-                it.etat == EtatEntreeTravailIndexation.ECARTE
+                it.state == EtatEntreeTravailIndexation.ECARTE
             }
         if (ecarts == 0) {
             assertFalse(session.reesayerEchecs(), "passage sain : rien à retenter")

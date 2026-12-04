@@ -29,8 +29,8 @@ public fun interface SourceClasspathLsp {
      * @return le résultat BRUT du protocole, ou `null` si la résolution
      *   a échoué (indisponible, connexion morte) — pas d'exception.
      */
-    public suspend fun resoudre(
-        dossier: File,
+    public suspend fun resolve(
+        directory: File,
         arguments: List<String>,
     ): ClasspathResult?
 }
@@ -47,5 +47,5 @@ public fun interface SourceClasspathLsp {
  */
 public fun interface DossierIndexLsp {
     /** Répertoire persistant des segments d'index. */
-    public fun emplacement(): File
+    public fun location(): File
 }

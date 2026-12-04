@@ -2,7 +2,7 @@ package jo.codeide.lsp.host
 
 import jo.codeide.lsp.index.ServiceIndexDisque
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.EnvironnementCompilation
+import jo.codeide.lsp.java.CompilationEnvironment
 import jo.codeide.lsp.model.ClasspathInstantane
 import jo.codeide.lsp.model.ConvertisseurModeleLsp
 import jo.codeide.lsp.model.DepotModeleLsp
@@ -65,7 +65,7 @@ import java.util.logging.Logger
  */
 @Suppress("TooManyFunctions")
 internal class OrchestrateurLsp(
-    private val environnement: EnvironnementCompilation,
+    private val environment: CompilationEnvironment,
     private val depot: DepotModeleLsp,
     private val stockage: File,
     private val scope: CoroutineScope,
@@ -84,7 +84,7 @@ internal class OrchestrateurLsp(
     private var service: ServiceIndexDisque? = null
 
     /** Vue fusion courante (remplacée quand l'union change). */
-    private var vue: VueIndex? = null
+    private var view: VueIndex? = null
 
     /** Adaptateur courant — REMPLACÉ seulement si la vue change. */
     private var adaptateur: AdaptateurIndexNoms? = null
@@ -93,7 +93,7 @@ internal class OrchestrateurLsp(
     private var construction: Job? = null
 
     /** Budget courant — ne croît jamais en cours de session. */
-    private var budgetOctets: Long = ServiceIndexDisque.BUDGET_CACHE_PAR_DEFAUT
+    private var budgetBytes: Long = ServiceIndexDisque.BUDGET_CACHE_PAR_DEFAUT
 
     /** Empreinte de l'union courante (détection de sync redondante). */
     private var empreinteUnion: String = ""
@@ -111,8 +111,8 @@ internal class OrchestrateurLsp(
      * Applique un résultat de classpath complet (post-sync) : modèle,
      * index fusion, moteurs par module.
      */
-    internal fun appliquer(resultat: ClasspathResult): Application =
-        appliquerModele(ConvertisseurModeleLsp.depuisClasspathResult(resultat.versContratModele(), lecteurStats))
+    internal fun apply(result: ClasspathResult): Application =
+        appliquerModele(ConvertisseurModeleLsp.depuisClasspathResult(result.versContratModele(), lecteurStats))
 
     /**
      * Applique le pipeline complet depuis un modèle DÉJÀ construit —
@@ -123,24 +123,24 @@ internal class OrchestrateurLsp(
      * Idempotent par construction : un modèle identique à l'union courante
      * est un no-op chaud (sémantiques lot E).
      */
-    internal fun appliquerModele(projet: jo.codeide.lsp.model.ProjetLsp): Application {
-        depot.remplacer(projet)
-        val entrees = unionIndexable(projet)
+    internal fun appliquerModele(project: jo.codeide.lsp.model.ProjetLsp): Application {
+        depot.remplacer(project)
+        val entries = unionIndexable(project)
         val union =
             ClasspathInstantane(
-                entrees = entrees.values.toList(),
-                empreinte = empreinteDe(entrees.values.toList()),
+                entries = entries.values.toList(),
+                fingerprint = fingerprintOf(entries.values.toList()),
             )
-        val unionChangee = union.empreinte != empreinteUnion
+        val unionChangee = union.fingerprint != empreinteUnion
         derniereUnion = union
-        derniersNbEntrees = entrees.size
-        alignerIndex(entrees.size, union, unionChangee)
-        val compteurs = pousserMoteurs(projet)
+        derniersNbEntrees = entries.size
+        alignerIndex(entries.size, union, unionChangee)
+        val compteurs = pousserMoteurs(project)
         return Application(
             modulesActifs = compteurs.first,
             modulesIgnores = compteurs.second,
-            entreesIndex = entrees.size,
-            budgetCacheMo = budgetOctets / OCTETS_PAR_MIO,
+            entreesIndex = entries.size,
+            budgetCacheMo = budgetBytes / OCTETS_PAR_MIO,
             unionChangee = unionChangee,
         )
     }
@@ -162,37 +162,37 @@ internal class OrchestrateurLsp(
      */
     @Suppress("LoopWithTooManyJumpStatements")
     private fun unionIndexable(
-        projet: jo.codeide.lsp.model.ProjetLsp,
+        project: jo.codeide.lsp.model.ProjetLsp,
     ): LinkedHashMap<String, EntreeClasspathInstantane> {
-        val entrees = LinkedHashMap<String, EntreeClasspathInstantane>()
-        for (module in projet.modules) {
-            for (entree in module.classpath.entrees) {
-                if (entree.kind == KindEntree.JAR || entree.kind == KindEntree.AAR) {
-                    entrees.putIfAbsent(entree.empreinte, entree)
+        val entries = LinkedHashMap<String, EntreeClasspathInstantane>()
+        for (module in project.modules) {
+            for (entry in module.classpath.entries) {
+                if (entry.kind == KindEntree.JAR || entry.kind == KindEntree.AAR) {
+                    entries.putIfAbsent(entry.fingerprint, entry)
                 }
             }
         }
-        for (module in projet.modules) {
+        for (module in project.modules) {
             if (module.ignore) continue
             val plateforme = module.androidJar ?: continue
             if (!lecteurStats.existe(plateforme)) continue
-            val empreinte = Empreintes.empreinteFichier(plateforme, lecteurStats)
-            entrees.putIfAbsent(
-                empreinte,
+            val fingerprint = Empreintes.fingerprintFile(plateforme, lecteurStats)
+            entries.putIfAbsent(
+                fingerprint,
                 EntreeClasspathInstantane(
                     kind = KindEntree.JAR,
-                    chemin = plateforme,
+                    path = plateforme,
                     portee = null,
                     sources = null,
                     aar = null,
-                    empreinte = empreinte,
+                    fingerprint = fingerprint,
                     existe = true,
                     taille = lecteurStats.taille(plateforme),
                     mtime = lecteurStats.mtime(plateforme),
                 ),
             )
         }
-        return entrees
+        return entries
     }
 
     /**
@@ -201,27 +201,27 @@ internal class OrchestrateurLsp(
      * moteurs, reconstruits paresseusement par `jdt(module)`.
      */
     private fun alignerIndex(
-        nbEntrees: Int,
+        nbEntries: Int,
         union: ClasspathInstantane,
         unionChangee: Boolean,
     ) {
-        val budgetVoulu = budgetPour(nbEntrees)
+        val budgetVoulu = budgetPour(nbEntries)
         // Lot LSP-1 : avec un plafond EXPLICITE, toute différence du budget
         // cible recrée le service (le réglage a été DEMANDÉ, croissant ou
         // décroissant) ; en Auto, le contrat historique tient (croissance
         // seulement — une sync redondante ne recrée jamais rien).
         val serviceARecree =
-            service == null || budgetVoulu > budgetOctets ||
-                (plafondBudget != null && budgetVoulu != budgetOctets)
+            service == null || budgetVoulu > budgetBytes ||
+                (plafondBudget != null && budgetVoulu != budgetBytes)
         if (serviceARecree) {
             // Lot LSP-1 : en Auto le budget ne croît jamais (contrat
             // historique) ; avec un plafond explicite, le budget DEMANDÉ
             // s'applique tel quel (croissant ou décroissant).
-            budgetOctets =
+            budgetBytes =
                 if (plafondBudget != null) {
                     budgetVoulu
                 } else {
-                    maxOf(budgetOctets, budgetVoulu)
+                    maxOf(budgetBytes, budgetVoulu)
                 }
             service =
                 ServiceIndexDisque(
@@ -229,7 +229,7 @@ internal class OrchestrateurLsp(
                     scope = scope,
                     dispatcheurIo = dispatcheurIo,
                     parallelisme = ServiceIndexDisque.parallelismeParDefaut(),
-                    budgetCacheOctets = budgetOctets,
+                    budgetCacheOctets = budgetBytes,
                 )
         }
         if (serviceARecree || unionChangee) {
@@ -237,10 +237,10 @@ internal class OrchestrateurLsp(
             construction?.cancel()
             val nouvelleVue = svc.vuePour(union)
             val nouvelAdaptateur = AdaptateurIndexNoms(nouvelleVue, scope)
-            vue = nouvelleVue
+            view = nouvelleVue
             adaptateur = nouvelAdaptateur
-            empreinteUnion = union.empreinte
-            environnement.setIndexNoms(nouvelAdaptateur)
+            empreinteUnion = union.fingerprint
+            environment.setIndexNames(nouvelAdaptateur)
             construction = svc.construire(nouvelleVue)
         }
     }
@@ -255,11 +255,11 @@ internal class OrchestrateurLsp(
      * `null` = retour explicite au niveau par défaut du moteur (l'outil
      * de build n'a pas su lire le niveau de CE module).
      */
-    private fun pousserMoteurs(projet: jo.codeide.lsp.model.ProjetLsp): Pair<Int, Int> {
-        val modulesParNom = projet.modules.associateBy { it.nom }
+    private fun pousserMoteurs(project: jo.codeide.lsp.model.ProjetLsp): Pair<Int, Int> {
+        val modulesParNom = project.modules.associateBy { it.name }
         var actifs = 0
         var ignores = 0
-        for (module in projet.modules) {
+        for (module in project.modules) {
             if (module.ignore) {
                 ignores++
                 continue
@@ -268,8 +268,8 @@ internal class OrchestrateurLsp(
             // Moteur neuf (bascule §3.2.2) : l'API qualifiée du lot E vit
             // sur le moteur RÉÉCRIT — chemins en Path (racines + jars),
             // niveau par module inchangé (S1-a).
-            environnement.remplacerContexteModule(
-                module.nom,
+            environment.replaceContextModule(
+                module.name,
                 racinesSourcesDe(module, modulesParNom).map { it.toPath() },
                 jarsDe(module).map { it.toPath() },
                 module.compatibiliteSource,
@@ -284,7 +284,7 @@ internal class OrchestrateurLsp(
      * corrompu se reconstruit seul (auto-guérison ADR 0111 §4).
      */
     internal fun reindexer() {
-        val vueCourante = vue ?: return
+        val vueCourante = view ?: return
         construction?.cancel()
         construction = service?.construire(vueCourante)
     }
@@ -298,9 +298,9 @@ internal class OrchestrateurLsp(
      * @return `false` si aucune construction n'est en vol.
      */
     internal fun annulerPassage(): Boolean {
-        val courante = construction
-        if (courante?.isActive == true) {
-            courante.cancel()
+        val current = construction
+        if (current?.isActive == true) {
+            current.cancel()
             return true
         }
         return false
@@ -321,7 +321,7 @@ internal class OrchestrateurLsp(
      */
     @Suppress("ReturnCount")
     internal fun reesayerEchecs(): Boolean {
-        val vueCourante = vue ?: return false
+        val vueCourante = view ?: return false
         if (construction?.isActive == true) return false
         val reprise = service?.reesayerEchecs(vueCourante) ?: return false
         construction = reprise
@@ -366,7 +366,7 @@ internal class OrchestrateurLsp(
     }
 
     /** État d'indexation de la vue fusion (flux consommé par l'UI). */
-    internal fun etat(): VueIndex? = vue
+    internal fun state(): VueIndex? = view
 
     /** Purge les temporaires d'écritures interrompues (démarrage). */
     internal fun purgerTemporaires(): Int = service?.purgerTemporaires() ?: 0
@@ -375,11 +375,11 @@ internal class OrchestrateurLsp(
      * Budget dérivé du corpus (plancher = défaut ADR 0111), BORNÉ par le
      * plafond explicite du lot LSP-1 quand il existe (Auto = sans borne).
      */
-    private fun budgetPour(entrees: Int): Long {
+    private fun budgetPour(entries: Int): Long {
         val derive =
             maxOf(
                 ServiceIndexDisque.BUDGET_CACHE_PAR_DEFAUT,
-                entrees * OCTETS_PAR_JAR,
+                entries * OCTETS_PAR_JAR,
             )
         return minOf(derive, plafondBudget ?: Long.MAX_VALUE)
     }
@@ -399,22 +399,22 @@ internal class OrchestrateurLsp(
         module: ModuleLsp,
         modulesParNom: Map<String, ModuleLsp>,
     ): List<File> {
-        val racines = ArrayList<File>()
-        for (dossier in module.sources.principal + module.sources.generes) {
-            racines.add(File(dossier))
+        val roots = ArrayList<File>()
+        for (directory in module.sources.principal + module.sources.generes) {
+            roots.add(File(directory))
         }
-        for (entree in module.classpath.entrees) {
-            if (entree.kind != KindEntree.MODULE) continue
-            val frere = modulesParNom[entree.chemin]
+        for (entry in module.classpath.entries) {
+            if (entry.kind != KindEntree.MODULE) continue
+            val frere = modulesParNom[entry.path]
             if (frere == null) {
-                LOGGER.warning("entrée MODULE sans frère dans le modèle : ${entree.chemin} (module ${module.nom})")
+                LOGGER.warning("entrée MODULE sans frère dans le modèle : ${entry.path} (module ${module.name})")
                 continue
             }
-            for (dossier in frere.sources.principal) {
-                racines.add(File(dossier))
+            for (directory in frere.sources.principal) {
+                roots.add(File(directory))
             }
         }
-        return racines
+        return roots
     }
 
     /**
@@ -428,19 +428,19 @@ internal class OrchestrateurLsp(
      */
     private fun jarsDe(module: ModuleLsp): List<File> {
         val jars =
-            module.classpath.entrees
+            module.classpath.entries
                 .filter { it.kind == KindEntree.JAR && it.existe }
-                .map { File(it.chemin) }
+                .map { File(it.path) }
                 .toMutableList()
         module.androidJar?.let { jars.add(File(it)) }
         return jars
     }
 
     /** Empreinte sha256 des identités des entrées (clé de l'union). */
-    private fun empreinteDe(entrees: List<EntreeClasspathInstantane>): String {
+    private fun fingerprintOf(entries: List<EntreeClasspathInstantane>): String {
         val condense = MessageDigest.getInstance("SHA-256")
-        for (entree in entrees) {
-            condense.update("${entree.kind}|${entree.chemin}|${entree.empreinte}\n".toByteArray())
+        for (entry in entries) {
+            condense.update("${entry.kind}|${entry.path}|${entry.fingerprint}\n".toByteArray())
         }
         return condense.digest().joinToString("") { "%02x".format(it) }
     }

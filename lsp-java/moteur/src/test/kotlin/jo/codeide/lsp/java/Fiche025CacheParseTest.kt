@@ -1,9 +1,9 @@
 package jo.codeide.lsp.java
 
-import jo.codeide.lsp.java.interne.CacheParse
-import jo.codeide.lsp.java.interne.PontEcj
-import jo.codeide.lsp.java.interne.UniteResolue
-import jo.codeide.lsp.java.interne.UnitesSource
+import jo.codeide.lsp.java.internal.CacheParse
+import jo.codeide.lsp.java.internal.PontEcj
+import jo.codeide.lsp.java.internal.UnitResolved
+import jo.codeide.lsp.java.internal.UnitsSource
 import org.eclipse.jdt.internal.compiler.env.INameEnvironment
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -27,114 +27,114 @@ class Fiche025CacheParseTest {
 
     private lateinit var pont: PontEcj
     private lateinit var cache: CacheParse
-    private lateinit var environnement: INameEnvironment
+    private lateinit var environment: INameEnvironment
 
     @BeforeEach
-    fun preparer() {
-        val env = jo.codeide.lsp.java.classpath.EnvironnementNoms(emptyList(), emptyList(), null)
-        environnement = env
-        pont = PontEcj(environnement, "17")
+    fun prepare() {
+        val env = jo.codeide.lsp.java.classpath.EnvironmentNames(emptyList(), emptyList(), null)
+        environment = env
+        pont = PontEcj(environment, "17")
         cache = CacheParse()
     }
 
     @AfterEach
-    fun liberer() {
-        (environnement as jo.codeide.lsp.java.classpath.EnvironnementNoms).dispose()
+    fun release() {
+        (environment as jo.codeide.lsp.java.classpath.EnvironmentNames).dispose()
     }
 
     private val sourceA = "package demo; public class A { int x; }\n"
     private val sourceA2 = "package demo; public class A { int y; }\n"
     private val sourceB = "package demo; public class B { int x; }\n"
 
-    private fun resoudre(source: String): UniteResolue {
-        val reponse = pont.resoudre(UnitesSource.EnMemoire("/demo/X.java", source), genererCode = false)
-        return UniteResolue(reponse.arbre, "/demo/X.java", source, genererCode = false)
+    private fun resolve(source: String): UnitResolved {
+        val response = pont.resolve(UnitsSource.EnMemory("/demo/X.java", source), generateCode = false)
+        return UnitResolved(response.tree, "/demo/X.java", source, generateCode = false)
     }
 
     @Test
     fun sameSourceReturnsCachedTree() {
-        val arbre = resoudre(sourceA)
-        cache.ranger("/demo/A.java", sourceA, arbre, genererCode = false, focused = null)
-        val premier = cache.obtenir("/demo/A.java", sourceA)
-        val second = cache.obtenir("/demo/A.java", sourceA)
-        assertSame(premier?.unite, second?.unite, "la MÊME instance d'arbre est retournée (identité référentielle)")
-        assertSame(premier?.unite, arbre)
+        val tree = resolve(sourceA)
+        cache.ranger("/demo/A.java", sourceA, tree, generateCode = false, focused = null)
+        val first = cache.obtain("/demo/A.java", sourceA)
+        val second = cache.obtain("/demo/A.java", sourceA)
+        assertSame(first?.unit, second?.unit, "la MÊME instance d'arbre est retournée (identité référentielle)")
+        assertSame(first?.unit, tree)
     }
 
     @Test
     fun changedSourceTriggersMiss() {
-        val v1 = resoudre(sourceA)
-        val v2 = resoudre(sourceA2)
-        cache.ranger("/demo/A.java", sourceA, v1, genererCode = false, focused = null)
-        cache.ranger("/demo/A.java", sourceA2, v2, genererCode = false, focused = null)
-        val lecture1 = cache.obtenir("/demo/A.java", sourceA)
-        val lecture2 = cache.obtenir("/demo/A.java", sourceA2)
-        assertNotSame(lecture1?.unite, lecture2?.unite, "deux arbres DISTINCTS — jamais un arbre périmé")
+        val v1 = resolve(sourceA)
+        val v2 = resolve(sourceA2)
+        cache.ranger("/demo/A.java", sourceA, v1, generateCode = false, focused = null)
+        cache.ranger("/demo/A.java", sourceA2, v2, generateCode = false, focused = null)
+        val lecture1 = cache.obtain("/demo/A.java", sourceA)
+        val lecture2 = cache.obtain("/demo/A.java", sourceA2)
+        assertNotSame(lecture1?.unit, lecture2?.unit, "deux arbres DISTINCTS — jamais un arbre périmé")
     }
 
     @Test
     fun invalidateParseCacheForcesMiss() {
-        val arbre = resoudre(sourceA)
-        cache.ranger("/demo/A.java", sourceA, arbre, genererCode = false, focused = null)
-        assertEquals(1, cache.invalider("/demo/A.java"))
-        assertNull(cache.obtenir("/demo/A.java", sourceA), "invalidation ciblée : plus d'entrée")
+        val tree = resolve(sourceA)
+        cache.ranger("/demo/A.java", sourceA, tree, generateCode = false, focused = null)
+        assertEquals(1, cache.invalidate("/demo/A.java"))
+        assertNull(cache.obtain("/demo/A.java", sourceA), "invalidation ciblée : plus d'entrée")
     }
 
     @Test
     fun diagnosticsFillThenHoverHits() {
         // diagnose (avec codegen) remplit ; resolveUnit (sans codegen) sert.
-        val arbreDiagnose = resoudre(sourceA)
-        cache.ranger("/demo/A.java", sourceA, arbreDiagnose, genererCode = true, focused = null)
-        val lecture = cache.obtenir("/demo/A.java", sourceA)
-        assertSame(arbreDiagnose, lecture?.unite, "l'arbre mis en cache par diagnose est servi tel quel")
-        assertEquals(true, lecture?.genererCode)
+        val treeDiagnose = resolve(sourceA)
+        cache.ranger("/demo/A.java", sourceA, treeDiagnose, generateCode = true, focused = null)
+        val read = cache.obtain("/demo/A.java", sourceA)
+        assertSame(treeDiagnose, read?.unit, "l'arbre mis en cache par diagnose est servi tel quel")
+        assertEquals(true, read?.generateCode)
     }
 
     @Test
     fun disposeInvalidatesCache() {
-        val arbre = resoudre(sourceA)
-        cache.ranger("/demo/A.java", sourceA, arbre, genererCode = false, focused = null)
-        cache.vider()
-        assertNull(cache.obtenir("/demo/A.java", sourceA), "dispose invalide tout le cache")
+        val tree = resolve(sourceA)
+        cache.ranger("/demo/A.java", sourceA, tree, generateCode = false, focused = null)
+        cache.clear()
+        assertNull(cache.obtain("/demo/A.java", sourceA), "dispose invalide tout le cache")
     }
 
     @Test
     fun alternatingFilesKeepBothEntries() {
-        val arbreA = resoudre(sourceA)
-        val arbreB = resoudre(sourceB)
-        cache.ranger("/demo/A.java", sourceA, arbreA, genererCode = false, focused = null)
-        cache.ranger("/demo/B.java", sourceB, arbreB, genererCode = false, focused = null)
-        assertSame(arbreA, cache.obtenir("/demo/A.java", sourceA)?.unite)
-        assertSame(arbreB, cache.obtenir("/demo/B.java", sourceB)?.unite)
-        assertSame(arbreA, cache.obtenir("/demo/A.java", sourceA)?.unite, "retour à A : hit (cohabitation W8)")
+        val treeA = resolve(sourceA)
+        val treeB = resolve(sourceB)
+        cache.ranger("/demo/A.java", sourceA, treeA, generateCode = false, focused = null)
+        cache.ranger("/demo/B.java", sourceB, treeB, generateCode = false, focused = null)
+        assertSame(treeA, cache.obtain("/demo/A.java", sourceA)?.unit)
+        assertSame(treeB, cache.obtain("/demo/B.java", sourceB)?.unit)
+        assertSame(treeA, cache.obtain("/demo/A.java", sourceA)?.unit, "retour à A : hit (cohabitation W8)")
     }
 
     @Test
     fun capacityEvictsLeastRecentlyUsed() {
-        val premiere = resoudre(sourceA)
-        cache.ranger("/demo/F0.java", sourceA, premiere, genererCode = false, focused = null)
+        val first = resolve(sourceA)
+        cache.ranger("/demo/F0.java", sourceA, first, generateCode = false, focused = null)
         // MAX_ENTREES fichiers DISTINCTS ensuite : F0 devient le moins
         // récemment utilisé et doit être évincé.
-        for (i in 1..CacheParse.MAX_ENTREES) {
-            val arbre = resoudre(sourceA)
-            cache.ranger("/demo/F$i.java", sourceA, arbre, genererCode = false, focused = null)
-            assertTrue(cache.taille() <= CacheParse.MAX_ENTREES, "taille bornée à MAX_ENTREES")
+        for (i in 1..CacheParse.MAX_ENTRIES) {
+            val tree = resolve(sourceA)
+            cache.ranger("/demo/F$i.java", sourceA, tree, generateCode = false, focused = null)
+            assertTrue(cache.taille() <= CacheParse.MAX_ENTRIES, "taille bornée à MAX_ENTREES")
         }
         assertNull(
-            cache.obtenir("/demo/F0.java", sourceA),
+            cache.obtain("/demo/F0.java", sourceA),
             "F0 (le moins récemment utilisé) a été évincé",
         )
     }
 
     @Test
     fun invalidateOnePathKeepsOthers() {
-        val arbreA = resoudre(sourceA)
-        val arbreB = resoudre(sourceB)
-        cache.ranger("/demo/A.java", sourceA, arbreA, genererCode = false, focused = null)
-        cache.ranger("/demo/B.java", sourceB, arbreB, genererCode = false, focused = null)
-        cache.invalider("/demo/A.java")
-        assertSame(arbreB, cache.obtenir("/demo/B.java", sourceB)?.unite, "B reste un hit")
-        assertNull(cache.obtenir("/demo/A.java", sourceA), "seul A re-parse")
+        val treeA = resolve(sourceA)
+        val treeB = resolve(sourceB)
+        cache.ranger("/demo/A.java", sourceA, treeA, generateCode = false, focused = null)
+        cache.ranger("/demo/B.java", sourceB, treeB, generateCode = false, focused = null)
+        cache.invalidate("/demo/A.java")
+        assertSame(treeB, cache.obtain("/demo/B.java", sourceB)?.unit, "B reste un hit")
+        assertNull(cache.obtain("/demo/A.java", sourceA), "seul A re-parse")
     }
 
     @Test
@@ -142,11 +142,11 @@ class Fiche025CacheParseTest {
         // diagnose (put AVEC codegen) puis resolveUnit (put SANS codegen) :
         // l'entrée codegen survit — le diagnostic de re-diagnose est servi
         // par l'arbre conservé, pas re-parse en mode inférieur.
-        val arbreCodegen = resoudre(sourceA)
-        cache.ranger("/demo/A.java", sourceA, arbreCodegen, genererCode = true, focused = null)
-        val arbreLecture = resoudre(sourceA)
-        val retenue = cache.ranger("/demo/A.java", sourceA, arbreLecture, genererCode = false, focused = null)
-        assertSame(arbreCodegen, retenue.unite, "l'entrée codegen survit au put sans codegen")
-        assertEquals(true, retenue.genererCode, "l'attribut codegen est conservé")
+        val treeCodegen = resolve(sourceA)
+        cache.ranger("/demo/A.java", sourceA, treeCodegen, generateCode = true, focused = null)
+        val treeRead = resolve(sourceA)
+        val retained = cache.ranger("/demo/A.java", sourceA, treeRead, generateCode = false, focused = null)
+        assertSame(treeCodegen, retained.unit, "l'entrée codegen survit au put sans codegen")
+        assertEquals(true, retained.generateCode, "l'attribut codegen est conservé")
     }
 }

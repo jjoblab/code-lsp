@@ -6,7 +6,7 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import jo.codeide.lsp.java.diagnostics.Severite
+import jo.codeide.lsp.java.diagnostics.Severity
 import kotlin.io.path.writeText
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,39 +43,39 @@ class ChargeConcurrenteTest {
     }
 
     /** Deux variantes du fichier B (diagnose complet à chaque appel : le mémo ne peut jamais servir). */
-    private fun sourceB(variante: Int): String = buildString {
+    private fun sourceB(variant: Int): String = buildString {
         append("package demo;\n")
         append("public class B {\n")
         append("    public void travail() {\n")
         for (i in 0 until 60) {
-            append("        int v$i = $i * ${variante + 1};\n")
+            append("        int v$i = $i * ${variant + 1};\n")
         }
         append("        String s = \"x\";\n")
         append("    }\n")
         append("}\n")
     }
 
-    private fun racine(): Path {
-        val racine = Files.createTempDirectory("vf2-charge")
-        Files.createDirectories(racine.resolve("demo")).apply {
+    private fun root(): Path {
+        val root = Files.createTempDirectory("vf2-charge")
+        Files.createDirectories(root.resolve("demo")).apply {
             resolve("A.java").writeText(sourceA)
             resolve("B.java").writeText(sourceB(0))
         }
-        return racine
+        return root
     }
 
     /** Le p95 d'une liste de durées (ms), majoré par excès. */
-    private fun p95(durees: List<Long>): Long {
-        val triees = durees.sorted()
-        val indice = ((triees.size * 95 + 99) / 100).coerceAtMost(triees.size - 1)
-        return triees[indice]
+    private fun p95(durations: List<Long>): Long {
+        val sorted = durations.sorted()
+        val index = ((sorted.size * 95 + 99) / 100).coerceAtMost(sorted.size - 1)
+        return sorted[index]
     }
 
     @Test
-    fun `completion fichier A et diagnose fichier B concurrents sans degradation de p95`() {
-        val moteur = MoteurJava(racines = listOf(racine()))
-        val cheminA = "/demo/A.java"
-        val cheminB = "/demo/B.java"
+    fun `completion file A and diagnose file B concurrents without degradation of p95`() {
+        val engine = JavaEngine(roots = listOf(root()))
+        val pathA = "/demo/A.java"
+        val pathB = "/demo/B.java"
         // L'ancre vit sur un ACCÈS MEMBRE (« nom.| ») : la sonde à chaud
         // de la complétion y lit le récepteur depuis l'arbre du cache de
         // parse — le CHEMIN CHAUD réel de la frappe (une ancre en
@@ -88,15 +88,15 @@ class ChargeConcurrenteTest {
         // (Assertions sur les ERREURS : les locales de travail des fixtures
         // portent des avertissements « unused local » — le tableau analytique.)
         assertTrue(
-            moteur.diagnose(cheminA, sourceA).none { it.severite == Severite.ERREUR },
+            engine.diagnose(pathA, sourceA).none { it.severity == Severity.ERROR },
             "fixture A saine",
         )
         assertTrue(
-            moteur.diagnose(cheminB, sourceB(0)).none { it.severite == Severite.ERREUR },
+            engine.diagnose(pathB, sourceB(0)).none { it.severity == Severity.ERROR },
             "fixture B saine",
         )
         repeat(10) {
-            assertTrue(moteur.completer(cheminA, sourceA, ancre).items.isNotEmpty(), "la complétion de A travaille")
+            assertTrue(engine.completer(pathA, sourceA, ancre).items.isNotEmpty(), "la complétion de A travaille")
         }
 
         val iterations = 40
@@ -106,12 +106,12 @@ class ChargeConcurrenteTest {
         val seqCompletion = mutableListOf<Long>()
         val seqDiagnose = mutableListOf<Long>()
         repeat(iterations) { i ->
-            var debut = System.nanoTime()
-            moteur.completer(cheminA, sourceA, ancre)
-            seqCompletion.add((System.nanoTime() - debut) / 1_000_000)
-            debut = System.nanoTime()
-            moteur.diagnose(cheminB, sourceB(i % 2))
-            seqDiagnose.add((System.nanoTime() - debut) / 1_000_000)
+            var start = System.nanoTime()
+            engine.completer(pathA, sourceA, ancre)
+            seqCompletion.add((System.nanoTime() - start) / 1_000_000)
+            start = System.nanoTime()
+            engine.diagnose(pathB, sourceB(i % 2))
+            seqDiagnose.add((System.nanoTime() - start) / 1_000_000)
         }
 
         // Phase CONCURRENTE : deux fils, la complétion de A en rafale PENDANT
@@ -128,35 +128,35 @@ class ChargeConcurrenteTest {
             val concDiagnose = java.util.Collections.synchronizedList(mutableListOf<Long>())
             val pret = CountDownLatch(2)
             val fini = CountDownLatch(2)
-            val erreurs = AtomicInteger(0)
+            val errors = AtomicInteger(0)
             Thread {
                 pret.countDown(); pret.await(5, TimeUnit.SECONDS)
                 repeat(iterations) {
-                    val debut = System.nanoTime()
+                    val start = System.nanoTime()
                     try {
-                        moteur.completer(cheminA, sourceA, ancre)
+                        engine.completer(pathA, sourceA, ancre)
                     } catch (_: Throwable) {
-                        erreurs.incrementAndGet()
+                        errors.incrementAndGet()
                     }
-                    concCompletion.add((System.nanoTime() - debut) / 1_000_000)
+                    concCompletion.add((System.nanoTime() - start) / 1_000_000)
                 }
                 fini.countDown()
             }.apply { isDaemon = true }.start()
             Thread {
                 pret.countDown(); pret.await(5, TimeUnit.SECONDS)
                 repeat(iterations) { i ->
-                    val debut = System.nanoTime()
+                    val start = System.nanoTime()
                     try {
-                        moteur.diagnose(cheminB, sourceB(i % 2))
+                        engine.diagnose(pathB, sourceB(i % 2))
                     } catch (_: Throwable) {
-                        erreurs.incrementAndGet()
+                        errors.incrementAndGet()
                     }
-                    concDiagnose.add((System.nanoTime() - debut) / 1_000_000)
+                    concDiagnose.add((System.nanoTime() - start) / 1_000_000)
                 }
                 fini.countDown()
             }.apply { isDaemon = true }.start()
             assertTrue(fini.await(120, TimeUnit.SECONDS), "aucun interblocement au banc de charge (tour $tour)")
-            assertEquals(0, erreurs.get(), "zéro erreur sous charge concurrente (tour $tour)")
+            assertEquals(0, errors.get(), "zéro erreur sous charge concurrente (tour $tour)")
             p95ConcCompletionTours.add(p95(concCompletion))
             p95ConcDiagnoseTours.add(p95(concDiagnose))
         }

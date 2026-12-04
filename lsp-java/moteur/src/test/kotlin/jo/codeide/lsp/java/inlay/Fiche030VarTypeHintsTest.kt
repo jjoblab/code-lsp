@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.inlay
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -25,13 +25,13 @@ class Fiche030VarTypeHintsTest {
     private companion object {
 
         /** Moteur partagé (jrt paresseux, racines/jars vides — conformité 17). */
-        val MOTEUR: MoteurJava by lazy { MoteurJava(racines = emptyList(), jars = emptyList()) }
+        val ENGINE: JavaEngine by lazy { JavaEngine(roots = emptyList(), jars = emptyList()) }
 
         /** Chemin logique de l'unité de la fiche. */
-        const val CHEMIN = "/demo/Main.java"
+        const val PATH = "/demo/Main.java"
 
         /** Squelette du corpus : corps de classe injecté, import List. */
-        val SQUELETTE = """
+        val SKELETON = """
             package demo;
 
             import java.util.List;
@@ -44,16 +44,16 @@ class Fiche030VarTypeHintsTest {
         """.trimIndent()
 
         /** Source avec le corps injecté (remplace « BLOC »). */
-        fun sourceAvec(corps: String): String = SQUELETTE.replace("BLOC", corps.trimIndent())
+        fun sourceWith(body: String): String = SKELETON.replace("BLOC", body.trimIndent())
 
         /** Les indices de l'unité (moteur). */
-        fun indices(source: String): List<IndiceInlay> = MOTEUR.inlayHints(CHEMIN, source)
+        fun indices(source: String): List<IndexInlay> = ENGINE.inlayHints(PATH, source)
 
         /** Offset de fin du NOM déclaré qui suit le motif « var <nom> ». */
-        fun finNom(source: String, nom: String): Int {
-            val i = source.indexOf("var $nom")
-            assertTrue(i >= 0, "déclaration « var $nom » absente")
-            return i + "var ".length + nom.length
+        fun endName(source: String, name: String): Int {
+            val i = source.indexOf("var $name")
+            assertTrue(i >= 0, "déclaration « var $name » absente")
+            return i + "var ".length + name.length
         }
     }
 
@@ -61,43 +61,43 @@ class Fiche030VarTypeHintsTest {
     fun complexInitializerGetsRealType() {
         // « var s = String.valueOf(42); » — le type vient du BINDING de
         // l'appel, pas du texte.
-        val source = sourceAvec("var s = String.valueOf(42);")
+        val source = sourceWith("var s = String.valueOf(42);")
         val indices = indices(source)
         assertEquals(1, indices.size, "exactement un hint : $indices")
         val hint = indices[0]
-        assertEquals(": String", hint.libelle, "type réel de l'appel")
-        assertEquals(finNom(source, "s"), hint.offset, "ancre en fin du nom « s »")
-        assertEquals(GenreIndice.TYPE, hint.genre)
+        assertEquals(": String", hint.label, "type réel de l'appel")
+        assertEquals(endName(source, "s"), hint.offset, "ancre en fin du nom « s »")
+        assertEquals(KindIndex.TYPE, hint.kind)
     }
 
     @Test
     fun genericsPreserved() {
         // « var list = items; » où items est List<String> — généricité
         // préservée, pas d'effacement.
-        val source = sourceAvec("var list = items;")
+        val source = sourceWith("var list = items;")
         val indices = indices(source)
         assertEquals(1, indices.size, "exactement un hint : $indices")
-        assertEquals(": List<String>", indices[0].libelle, "le type générique complet")
-        assertEquals(finNom(source, "list"), indices[0].offset)
+        assertEquals(": List<String>", indices[0].label, "le type générique complet")
+        assertEquals(endName(source, "list"), indices[0].offset)
     }
 
     @Test
     fun enhancedForVarHinted() {
         // « for (var it : items) » — le var de boucle est annoté du type
         // d'ÉLÉMENT.
-        val source = sourceAvec("for (var it : items) { }")
+        val source = sourceWith("for (var it : items) { }")
         val indices = indices(source)
         assertEquals(1, indices.size, "exactement un hint : $indices")
-        assertEquals(": String", indices[0].libelle, "type d'élément de List<String>")
-        val finIt = source.indexOf("var it") + "var it".length
-        assertEquals(finIt, indices[0].offset, "ancre en fin du nom « it »")
+        assertEquals(": String", indices[0].label, "type d'élément de List<String>")
+        val endIt = source.indexOf("var it") + "var it".length
+        assertEquals(endIt, indices[0].offset, "ancre en fin du nom « it »")
     }
 
     @Test
     fun typedDeclarationNotHinted() {
         // Déclarations typées explicitement : AUCUN hint (le type est déjà
         // visible dans la source — un hint serait redondant).
-        val source = sourceAvec(
+        val source = sourceWith(
             """
             int plain = 1;
             String s = "x";
@@ -110,7 +110,7 @@ class Fiche030VarTypeHintsTest {
     fun varInStringLiteralNotHinted() {
         // « String s = "var x = 1;"; » — le mot var vit dans un LITTÉRAL :
         // l'analyse est structurelle (AST), pas textuelle.
-        val source = sourceAvec("String s = \"var x = 1;\";")
+        val source = sourceWith("String s = \"var x = 1;\";")
         assertEquals(0, indices(source).size, "0 hint — le var textuel n'est pas une déclaration")
     }
 
@@ -119,13 +119,13 @@ class Fiche030VarTypeHintsTest {
         // « var greeting = "hi"; » — l'offset du hint est JUSTE après
         // « greeting », AVANT le « = » : les 2 caractères à l'offset sont
         // «  = ».
-        val source = sourceAvec("var greeting = \"hi\";")
+        val source = sourceWith("var greeting = \"hi\";")
         val indices = indices(source)
         assertEquals(1, indices.size, "exactement un hint : $indices")
         val hint = indices[0]
-        val finNom = finNom(source, "greeting")
-        assertEquals(finNom, hint.offset, "ancre en fin de nom, avant le « = »")
+        val endName = endName(source, "greeting")
+        assertEquals(endName, hint.offset, "ancre en fin de nom, avant le « = »")
         assertEquals(" =", source.substring(hint.offset, hint.offset + 2), "les 2 caractères à l'offset sont «  = »")
-        assertEquals(": String", hint.libelle)
+        assertEquals(": String", hint.label)
     }
 }

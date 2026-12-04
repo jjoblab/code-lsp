@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -56,15 +56,15 @@ class ReproductionAbsenceProjetHostTest {
     @Suppress("LongMethod")
     @Test
     fun `object du frere sans heritage - membre inexistant signale via la chaine hote`() {
-        val projet = File("/home/z/my-project/utilisateurs/u3/projet")
+        val project = File("/home/z/my-project/utilisateurs/u3/projet")
         val corpus = File("/home/z/my-project/utilisateurs/u3/corpus")
-        if (!projet.isDirectory || !corpus.isDirectory) {
+        if (!project.isDirectory || !corpus.isDirectory) {
             System.out.println("fixtures U3 absentes — test ignoré")
             return
         }
-        val shared = File(projet, "shared/src/commonMain/kotlin")
-        val sharedAndroid = File(projet, "shared/src/androidMain/kotlin")
-        val app = File(projet, "app/src/main/java")
+        val shared = File(project, "shared/src/commonMain/kotlin")
+        val sharedAndroid = File(project, "shared/src/androidMain/kotlin")
+        val app = File(project, "app/src/main/java")
         val stdlib = File(corpus, "kotlin-stdlib-2.2.10.jar")
         val coroutines = File(corpus, "kotlinx-coroutines-core-jvm-1.9.0.jar")
         val androidJar = File(corpus, "android-37.2.jar")
@@ -78,11 +78,11 @@ class ReproductionAbsenceProjetHostTest {
                 "annotation-jvm-1.9.1.jar",
                 "kotlinx-coroutines-android-1.9.0.jar",
             ).map { File(corpus, it) }
-        val resultat =
+        val result =
             ClasspathResult(
                 id = "repro-host-absence",
                 protocolVersion = 1,
-                projectDir = projet.absolutePath,
+                projectDir = project.absolutePath,
                 modules =
                     listOf(
                         ClasspathModule(
@@ -114,27 +114,27 @@ class ReproductionAbsenceProjetHostTest {
                         ),
                     ),
             )
-        val sessionJava = SessionLsp(racineProjet = projet, stockageIndex = File(projet, "index-lsp"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = project, stockageIndex = File(project, "index-lsp"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
             }
         }
-        val facade = SessionLspKotlin(racineProjet = projet, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         val calculatrice = File(shared, "budget/partage/logique/CalculatriceBudget.kt")
-        val fichiers =
+        val files =
             listOf(
                 File(shared, "budget/partage/model/Operation.kt"),
                 File(shared, "budget/partage/model/Budget.kt"),
@@ -146,11 +146,11 @@ class ReproductionAbsenceProjetHostTest {
                 File(app, "budget/partage/app/MainActivity.kt"),
                 File(app, "budget/partage/app/vm/BudgetViewModel.kt"),
             )
-        val viewModel = fichiers.last()
-        for (fichier in fichiers) {
-            val uri = fichier.toURI().toString()
-            serveur.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, fichier.readText())),
+        val viewModel = files.last()
+        for (file in files) {
+            val uri = file.toURI().toString()
+            server.textDocumentService.didOpen(
+                DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, file.readText())),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
         }
@@ -165,8 +165,8 @@ class ReproductionAbsenceProjetHostTest {
             "consulterInconnu doit être signalé (preuve d'absence projet, object :shared sans héritage) : " +
                 derniers.joinToString { it.message },
         )
-        serveur.shutdown().join()
-        serveur.exit()
+        server.shutdown().join()
+        server.exit()
         facade.close()
         sessionJava.close()
     }

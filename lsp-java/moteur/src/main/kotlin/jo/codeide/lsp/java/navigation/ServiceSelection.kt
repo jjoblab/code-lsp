@@ -1,7 +1,7 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.diagnostics.Plage
-import jo.codeide.lsp.java.outils.LexeurJava
+import jo.codeide.lsp.java.diagnostics.TextRange
+import jo.codeide.lsp.java.tools.LexerJava
 import org.eclipse.jdt.internal.compiler.ASTVisitor
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression
 import org.eclipse.jdt.internal.compiler.ast.Assignment
@@ -52,7 +52,7 @@ import org.eclipse.jdt.internal.compiler.lookup.MethodScope
  *   jusqu'à l'unité entière).
  */
 public class ServiceSelection(
-    private val resoudre: (String, String) -> CompilationUnitDeclaration?,
+    private val resolve: (String, String) -> CompilationUnitDeclaration?,
 ) {
 
     // ------------------------------------------------------------------ //
@@ -69,8 +69,8 @@ public class ServiceSelection(
      * @param offsets les positions interrogées.
      * @return une chaîne par offset (null = offset invalide / source vide).
      */
-    public fun chainesSelection(chemin: String, source: String, offsets: List<Int>): List<ChaineSelection?> =
-        offsets.map { chaineSelection(chemin, source, it) }
+    public fun chainsSelection(path: String, source: String, offsets: List<Int>): List<ChainSelection?> =
+        offsets.map { chainSelection(path, source, it) }
 
     /**
      * La chaîne de sélection à une position (fiche 027).
@@ -81,55 +81,55 @@ public class ServiceSelection(
      * @return la chaîne strictement croissante (sommet = toute la source),
      *   ou null (offset hors bornes, source vide).
      */
-    public fun chaineSelection(chemin: String, source: String, offset: Int): ChaineSelection? {
+    public fun chainSelection(path: String, source: String, offset: Int): ChainSelection? {
         if (source.isEmpty()) return null
         if (offset < 0 || offset >= source.length) return null
 
         // 1. Le JETON lexical couvrant l'offset (premier niveau).
-        val jetons = LexeurJava.lexe(source)
-        val jeton = jetons?.firstOrNull { offset >= it.debut && offset < it.fin }
+        val tokens = LexerJava.lexe(source)
+        val token = tokens?.firstOrNull { offset >= it.start && offset < it.end }
 
         // 2. Les plages structurelles saines couvrant l'offset (AST).
-        val structurelles = ArrayList<Plage>()
-        val arbre = runCatching { resoudre(chemin, source) }.getOrNull()
-        if (arbre != null) {
-            val collecteur = VisiteurNiveaux(source, offset)
-            runCatching { arbre.traverse(collecteur, arbre.scope) }
-            structurelles.addAll(collecteur.niveaux)
+        val structural = ArrayList<TextRange>()
+        val tree = runCatching { resolve(path, source) }.getOrNull()
+        if (tree != null) {
+            val collector = VisitorLevels(source, offset)
+            runCatching { tree.traverse(collector, tree.scope) }
+            structural.addAll(collector.levels)
         }
 
         // 3. Assemblage STRICTEMENT croissant : le jeton d'abord, puis
         //    chaque plage structurelle qui CONTIENT STRICTEMENT le sommet
         //    courant, l'unité `[0, longueur]` en dernier.
         val maillons = ArrayList<MaillonSelection>()
-        var sommet: Plage? = null
-        if (jeton != null) {
-            maillons.add(MaillonSelection(Plage(jeton.debut, jeton.fin)))
-            sommet = Plage(jeton.debut, jeton.fin)
+        var top: TextRange? = null
+        if (token != null) {
+            maillons.add(MaillonSelection(TextRange(token.start, token.end)))
+            top = TextRange(token.start, token.end)
         }
-        for (plage in structurelles.sortedBy { it.finOffset - it.debutOffset }) {
-            if (sommet == null) {
-                maillons.add(MaillonSelection(plage))
-                sommet = plage
+        for (range in structural.sortedBy { it.endOffset - it.startOffset }) {
+            if (top == null) {
+                maillons.add(MaillonSelection(range))
+                top = range
                 continue
             }
-            if (contientStrictement(plage, sommet)) {
-                maillons.add(MaillonSelection(plage))
-                sommet = plage
+            if (containsStrictly(range, top)) {
+                maillons.add(MaillonSelection(range))
+                top = range
             }
         }
-        val unite = Plage(0, source.length)
-        if (sommet == null || contientStrictement(unite, sommet)) {
-            maillons.add(MaillonSelection(unite))
+        val unit = TextRange(0, source.length)
+        if (top == null || containsStrictly(unit, top)) {
+            maillons.add(MaillonSelection(unit))
         }
-        return ChaineSelection(maillons)
+        return ChainSelection(maillons)
     }
 
     /** Vrai ssi [grande] contient STRICTEMENT [petite] (longueur croissante + inclusion). */
-    private fun contientStrictement(grande: Plage, petite: Plage): Boolean =
-        grande.debutOffset <= petite.debutOffset &&
-            grande.finOffset >= petite.finOffset &&
-            (grande.finOffset - grande.debutOffset) > (petite.finOffset - petite.debutOffset)
+    private fun containsStrictly(large: TextRange, petite: TextRange): Boolean =
+        large.startOffset <= petite.startOffset &&
+            large.endOffset >= petite.endOffset &&
+            (large.endOffset - large.startOffset) > (petite.endOffset - petite.startOffset)
 
     // ------------------------------------------------------------------ //
     // Cible de formatage à la frappe
@@ -149,22 +149,22 @@ public class ServiceSelection(
      *   liste, caractère à l'offset différent du déclencheur, source
      *   hors bornes).
      */
-    public fun plageFormattable(chemin: String, source: String, offset: Int, declencheur: Char): Plage? {
-        if (declencheur != '}' && declencheur != ';') return null
+    public fun rangeFormattable(path: String, source: String, offset: Int, trigger: Char): TextRange? {
+        if (trigger != '}' && trigger != ';') return null
         if (offset < 0 || offset >= source.length) return null
-        if (source[offset] != declencheur) return null
+        if (source[offset] != trigger) return null
 
-        val arbre = runCatching { resoudre(chemin, source) }.getOrNull()
-        if (arbre != null) {
+        val tree = runCatching { resolve(path, source) }.getOrNull()
+        if (tree != null) {
             // Le nœud le PLUS EXTERIEUR qui se TERMINE sur le caractère
             // tapé : pour `}`, la déclaration de méthode (l'en-tête porte
             // le nom, le corps porte les instructions) ; pour `;`,
             // l'instruction.
-            val collecteur = VisiteurFins(offset)
-            runCatching { arbre.traverse(collecteur, arbre.scope) }
-            val exterieure = collecteur.exterieure
-            if (exterieure != null) {
-                return Plage(exterieure.debutOffset, exterieure.finOffset)
+            val collector = VisitorFins(offset)
+            runCatching { tree.traverse(collector, tree.scope) }
+            val outer = collector.outer
+            if (outer != null) {
+                return TextRange(outer.startOffset, outer.endOffset)
             }
         }
 
@@ -172,18 +172,18 @@ public class ServiceSelection(
         // porteur n'est pas visitable) : l'instruction s'étend du premier
         // caractère significatif après la frontière précédente jusqu'au
         // point-virgule INCLUS.
-        if (declencheur == ';') {
-            var frontiere = 0
+        if (trigger == ';') {
+            var boundary = 0
             for (i in offset - 1 downTo 0) {
                 val c = source[i]
                 if (c == ';' || c == '{' || c == '}' || c == '\n') {
-                    frontiere = i + 1
+                    boundary = i + 1
                     break
                 }
             }
-            var debut = frontiere
-            while (debut < offset && source[debut].isWhitespace()) debut++
-            if (debut < offset) return Plage(debut, offset + 1)
+            var start = boundary
+            while (start < offset && source[start].isWhitespace()) start++
+            if (start < offset) return TextRange(start, offset + 1)
         }
         return null
     }
@@ -198,54 +198,54 @@ public class ServiceSelection(
      * chaque visite est protégée (source imparsable : les nœuds déjà vus
      * restent, les plages dégénerées sont écartées).
      */
-    private inner class VisiteurNiveaux(
+    private inner class VisitorLevels(
         private val source: String,
         private val offset: Int,
     ) : ASTVisitor() {
 
-        val niveaux = ArrayList<Plage>()
+        val levels = ArrayList<TextRange>()
 
-        private fun retenir(node: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
-            val debut = try { node.sourceStart } catch (_: Exception) { return }
-            val fin = try { node.sourceEnd } catch (_: Exception) { return }
-            retenirPlage(debut, fin)
+        private fun retain(node: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
+            val start = try { node.sourceStart } catch (_: Exception) { return }
+            val end = try { node.sourceEnd } catch (_: Exception) { return }
+            retainRange(start, end)
         }
 
         /** Retient une DÉCLARATION sur ses bornes COMPLÈTES (modificateurs et « ; »/« } » compris). */
-        private fun retenirDeclaration(debut: Int, fin: Int, repli: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
-            if (debut >= 0 && fin >= debut) {
-                retenirPlage(debut, fin)
+        private fun retainDeclaration(start: Int, end: Int, fallback: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
+            if (start >= 0 && end >= start) {
+                retainRange(start, end)
             } else {
-                retenir(repli)
+                retain(fallback)
             }
         }
 
-        private fun retenirPlage(debut: Int, fin: Int) {
-            if (debut < 0 || fin < debut) return
-            if (fin + 1 > source.length) return
-            if (offset < debut || offset > fin) return
-            niveaux.add(Plage(debut, fin + 1))
+        private fun retainRange(start: Int, end: Int) {
+            if (start < 0 || end < start) return
+            if (end + 1 > source.length) return
+            if (offset < start || offset > end) return
+            levels.add(TextRange(start, end + 1))
         }
 
-        override fun visit(node: BinaryExpression, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: Assignment, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: MessageSend, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: AllocationExpression, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: ReturnStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: LocalDeclaration, scope: BlockScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
-        override fun visit(node: Block, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: IfStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: ForStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: WhileStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: TryStatement, scope: BlockScope?):Boolean = protege { retenir(node) }
-        override fun visit(node: SwitchStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: FieldDeclaration, scope: MethodScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
-        override fun visit(node: MethodDeclaration, scope: ClassScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
-        override fun visit(node: TypeDeclaration, scope: ClassScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
-        override fun visit(node: TypeDeclaration, scope: CompilationUnitScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
+        override fun visit(node: BinaryExpression, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: Assignment, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: MessageSend, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: AllocationExpression, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: ReturnStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: LocalDeclaration, scope: BlockScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
+        override fun visit(node: Block, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: IfStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: ForStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: WhileStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: TryStatement, scope: BlockScope?):Boolean = protected { retain(node) }
+        override fun visit(node: SwitchStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: FieldDeclaration, scope: MethodScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
+        override fun visit(node: MethodDeclaration, scope: ClassScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
+        override fun visit(node: TypeDeclaration, scope: ClassScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
+        override fun visit(node: TypeDeclaration, scope: CompilationUnitScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd, node) }
 
-        private fun protege(corps: () -> Unit): Boolean = try {
-            corps()
+        private fun protected(body: () -> Unit): Boolean = try {
+            body()
             true
         } catch (_: Exception) {
             true // nœud fautif : descendre quand même
@@ -253,51 +253,51 @@ public class ServiceSelection(
     }
 
     /** Collecteur du nœud le plus EXTERIEUR se terminant sur l'offset. */
-    private inner class VisiteurFins(private val offset: Int) : ASTVisitor() {
+    private inner class VisitorFins(private val offset: Int) : ASTVisitor() {
 
-        var exterieure: Plage? = null
+        var outer: TextRange? = null
             private set
 
-        private fun retenir(node: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
-            val debut = try { node.sourceStart } catch (_: Exception) { return }
-            val fin = try { node.sourceEnd } catch (_: Exception) { return }
-            retenirPlage(debut, fin)
+        private fun retain(node: org.eclipse.jdt.internal.compiler.ast.ASTNode) {
+            val start = try { node.sourceStart } catch (_: Exception) { return }
+            val end = try { node.sourceEnd } catch (_: Exception) { return }
+            retainRange(start, end)
         }
 
         /** Retient une DÉCLARATION se terminant sur l'offset (bornes complètes : « ; »/« } » compris). */
-        private fun retenirDeclaration(debut: Int, fin: Int) {
-            if (debut >= 0 && fin >= debut) {
-                retenirPlage(debut, fin)
+        private fun retainDeclaration(start: Int, end: Int) {
+            if (start >= 0 && end >= start) {
+                retainRange(start, end)
             }
         }
 
-        private fun retenirPlage(debut: Int, fin: Int) {
-            if (fin != offset || debut < 0 || fin < debut) return
-            val courante = exterieure
-            if (courante == null || debut < courante.debutOffset) {
-                exterieure = Plage(debut, fin + 1)
+        private fun retainRange(start: Int, end: Int) {
+            if (end != offset || start < 0 || end < start) return
+            val current = outer
+            if (current == null || start < current.startOffset) {
+                outer = TextRange(start, end + 1)
             }
         }
 
-        override fun visit(node: BinaryExpression, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: Assignment, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: MessageSend, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: AllocationExpression, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: ReturnStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: LocalDeclaration, scope: BlockScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
-        override fun visit(node: Block, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: IfStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: ForStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: WhileStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: TryStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: SwitchStatement, scope: BlockScope?): Boolean = protege { retenir(node) }
-        override fun visit(node: FieldDeclaration, scope: MethodScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
-        override fun visit(node: MethodDeclaration, scope: ClassScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
-        override fun visit(node: TypeDeclaration, scope: ClassScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
-        override fun visit(node: TypeDeclaration, scope: CompilationUnitScope?): Boolean = protege { retenirDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
+        override fun visit(node: BinaryExpression, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: Assignment, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: MessageSend, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: AllocationExpression, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: ReturnStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: LocalDeclaration, scope: BlockScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
+        override fun visit(node: Block, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: IfStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: ForStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: WhileStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: TryStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: SwitchStatement, scope: BlockScope?): Boolean = protected { retain(node) }
+        override fun visit(node: FieldDeclaration, scope: MethodScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
+        override fun visit(node: MethodDeclaration, scope: ClassScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
+        override fun visit(node: TypeDeclaration, scope: ClassScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
+        override fun visit(node: TypeDeclaration, scope: CompilationUnitScope?): Boolean = protected { retainDeclaration(node.declarationSourceStart, node.declarationSourceEnd) }
 
-        private fun protege(corps: () -> Unit): Boolean = try {
-            corps()
+        private fun protected(body: () -> Unit): Boolean = try {
+            body()
             true
         } catch (_: Exception) {
             true

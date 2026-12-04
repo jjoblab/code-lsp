@@ -1,10 +1,10 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.classpath.EnvironnementNoms
-import jo.codeide.lsp.java.interne.LectureAst
-import jo.codeide.lsp.java.interne.LectureAst.VisiteurResilient
-import jo.codeide.lsp.java.interne.PontEcj
-import jo.codeide.lsp.java.interne.UnitesSource
+import jo.codeide.lsp.java.classpath.EnvironmentNames
+import jo.codeide.lsp.java.internal.ReadAst
+import jo.codeide.lsp.java.internal.ReadAst.VisitorResilient
+import jo.codeide.lsp.java.internal.PontEcj
+import jo.codeide.lsp.java.internal.UnitsSource
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression
 import org.eclipse.jdt.internal.compiler.ast.Annotation
 import org.eclipse.jdt.internal.compiler.ast.Argument
@@ -77,7 +77,7 @@ public object TypeAttendu {
      */
     public class TypedefAttendu(
         public val constantes: List<ConstanteTypedef>,
-        public val typeDeclarent: String,
+        public val typeDeclaring: String,
     )
 
     /**
@@ -98,7 +98,7 @@ public object TypeAttendu {
     ) {
         public companion object {
             /** Le verdict vide : pas d'attente calculable (repli honnête). */
-            public val AUCUN: Attendu = Attendu(emptyList(), null, null)
+            public val NONE: Attendu = Attendu(emptyList(), null, null)
         }
     }
 
@@ -149,21 +149,21 @@ public object TypeAttendu {
      * @return 0 = compatible (remonte), 1 = inconnu (neutre), 2 = incompatible
      *   (descend — JAMAIS caché).
      */
-    public fun compatibilite(candidat: TypeBinding?, attendus: List<TypeBinding>): Int {
-        if (attendus.isEmpty() || candidat == null) return 1
-        if (estVide(candidat)) return 2 // void : illégal en position d'expression
+    public fun compatibility(candidate: TypeBinding?, attendus: List<TypeBinding>): Int {
+        if (attendus.isEmpty() || candidate == null) return 1
+        if (isVide(candidate)) return 2 // void : illégal en position d'expression
         for (attendu in attendus) {
             if (attendu == null) continue
-            if (estAssignable(candidat, attendu)) return 0
+            if (isAssignable(candidate, attendu)) return 0
         }
         return 2
     }
 
     /** L'épreuve d'assignabilité JLS par les bindings ecj (A7 — jamais réimplémentée). */
-    private fun estAssignable(candidat: TypeBinding, attendu: TypeBinding): Boolean {
-        if (candidat === attendu) return true
+    private fun isAssignable(candidate: TypeBinding, attendu: TypeBinding): Boolean {
+        if (candidate === attendu) return true
         return try {
-            candidat.isCompatibleWith(attendu)
+            candidate.isCompatibleWith(attendu)
         } catch (_: Exception) {
             // bindings incomplets (recovery) : neutre serait mensonger vers le
             // haut — l'échec de l'épreuve laisse l'item en bas, jamais caché.
@@ -172,7 +172,7 @@ public object TypeAttendu {
     }
 
     /** Vrai ssi le binding est `void` (ou problématique assimilé vide). */
-    private fun estVide(type: TypeBinding?): Boolean = try {
+    private fun isVide(type: TypeBinding?): Boolean = try {
         type == TypeBinding.VOID || "void" == type?.readableName()?.let { String(it) }
     } catch (_: Exception) {
         false
@@ -203,59 +203,59 @@ public object TypeAttendu {
      * @param caret la position interrogée (dans le système de la source marquée).
      * @return le verdict (jamais nul — [Attendu.AUCUN] en repli).
      */
-    public fun depuisChemin(chemin: List<ASTNode>, caret: Int): Attendu {
+    public fun sincePath(path: List<ASTNode>, caret: Int): Attendu {
         // Du PLUS INTÉRIEUR au plus extérieur : le porteur le plus PROCHE du
         // caret gagne — une lambda fonctionnalise l'attente de SON contexte
         // externe (S4), un initialiseur de déclaration ne la court-circuite pas.
-        for (indice in chemin.indices.reversed()) {
-            val node = chemin[indice]
+        for (index in path.indices.reversed()) {
+            val node = path[index]
             val verdict = when (node) {
                 is ConditionalExpression -> null // S4 : transparent
 
-                is Assignment -> siCouvre(node.expression, caret) {
-                    attenduDeExpression(node.lhs)
+                is Assignment -> siCovers(node.expression, caret) {
+                    attenduOfExpression(node.lhs)
                 }
 
-                is LocalDeclaration -> siCouvre(node.initialization, caret) {
-                    Attendu(listOfNotNull(typeDeDeclaration(node)), null, null)
+                is LocalDeclaration -> siCovers(node.initialization, caret) {
+                    Attendu(listOfNotNull(typeOfDeclaration(node)), null, null)
                 }
 
-                is FieldDeclaration -> siCouvre(node.initialization, caret) {
-                    Attendu(listOfNotNull(typeDeDeclarationChamp(node)), null, null)
+                is FieldDeclaration -> siCovers(node.initialization, caret) {
+                    Attendu(listOfNotNull(typeOfDeclarationField(node)), null, null)
                 }
 
-                is ReturnStatement -> siCouvre(node.expression, caret) {
-                    val methode = chemin.subList(0, indice + 1)
+                is ReturnStatement -> siCovers(node.expression, caret) {
+                    val method = path.subList(0, index + 1)
                         .filterIsInstance<MethodDeclaration>()
                         .lastOrNull()
-                    val retour = try {
-                        methode?.binding?.returnType
+                    val result = try {
+                        method?.binding?.returnType
                     } catch (_: Exception) {
                         null
                     }
-                    Attendu(listOfNotNull(retour), null, null)
+                    Attendu(listOfNotNull(result), null, null)
                 }
 
                 is MessageSend -> {
                     val index = indexArgument(node, caret)
-                    if (index >= 0) attenduDAppel(node, index) else null
+                    if (index >= 0) attenduDCall(node, index) else null
                 }
 
                 is AllocationExpression -> {
                     val index = indexArgumentAllocation(node, caret)
                     if (index >= 0) {
-                        val retour = try {
+                        val result = try {
                             node.binding?.parameters?.getOrNull(index)
                         } catch (_: Exception) {
                             null
                         }
-                        Attendu(listOfNotNull(retour), null, null)
+                        Attendu(listOfNotNull(result), null, null)
                     } else {
                         null
                     }
                 }
 
-                is CastExpression -> siCouvre(node.expression, caret) {
+                is CastExpression -> siCovers(node.expression, caret) {
                     Attendu(listOfNotNull(typeReference(node.type)), null, null)
                 }
 
@@ -265,32 +265,32 @@ public object TypeAttendu {
                     // l'interface attendue rend son type de retour. La liste
                     // va du plus EXTÉRIEUR au plus intérieur : le contexte
                     // externe vit AVANT la lambda (0 jusqu'à indice).
-                    val externe = depuisChemin(chemin.subList(0, indice), caret)
-                    Attendu(externe.types.mapNotNull(::retourFonctionnel), null, null)
+                    val externe = sincePath(path.subList(0, index), caret)
+                    Attendu(externe.types.mapNotNull(::resultFonctionnel), null, null)
                 }
 
                 else -> null
             }
             if (verdict != null) return verdict
         }
-        return Attendu.AUCUN
+        return Attendu.NONE
     }
 
     /** Le verdict si l'expression couvre le caret, sinon null (gardien). */
-    private inline fun siCouvre(expression: Expression?, caret: Int, corps: () -> Attendu?): Attendu? {
+    private inline fun siCovers(expression: Expression?, caret: Int, body: () -> Attendu?): Attendu? {
         if (expression == null) return null
-        val debut = try {
+        val start = try {
             expression.sourceStart
         } catch (_: Exception) {
             -1
         }
-        val fin = try {
+        val end = try {
             expression.sourceEnd
         } catch (_: Exception) {
             -1
         }
-        if (debut < 0 || caret < debut || caret > fin + 1) return null
-        return corps() ?: Attendu.AUCUN
+        if (start < 0 || caret < start || caret > end + 1) return null
+        return body() ?: Attendu.NONE
     }
 
     /** Index de l'argument couvrant le caret d'un envoi (−1 si aucun). */
@@ -301,7 +301,7 @@ public object TypeAttendu {
             null
         } ?: return -1
         for ((index, argument) in arguments.withIndex()) {
-            if (couvre(argument, caret)) return index
+            if (covers(argument, caret)) return index
         }
         return -1
     }
@@ -314,13 +314,13 @@ public object TypeAttendu {
             null
         } ?: return -1
         for ((index, argument) in arguments.withIndex()) {
-            if (couvre(argument, caret)) return index
+            if (covers(argument, caret)) return index
         }
         return -1
     }
 
     /** Vrai ssi un nœud couvre la position. */
-    private fun couvre(node: ASTNode?, caret: Int): Boolean {
+    private fun covers(node: ASTNode?, caret: Int): Boolean {
         if (node == null) return false
         return try {
             node.sourceStart in 0..caret && node.sourceEnd + 1 >= caret
@@ -330,7 +330,7 @@ public object TypeAttendu {
     }
 
     /** Le type attendu d'une affectation depuis son membre GAUCHE résolu. */
-    private fun attenduDeExpression(lhs: Expression?): Attendu {
+    private fun attenduOfExpression(lhs: Expression?): Attendu {
         val type = try {
             lhs?.resolvedType
         } catch (_: Exception) {
@@ -344,7 +344,7 @@ public object TypeAttendu {
     }
 
     /** Le type déclaré d'une locale (binding d'abord, référence ensuite). */
-    private fun typeDeDeclaration(node: LocalDeclaration): TypeBinding? = try {
+    private fun typeOfDeclaration(node: LocalDeclaration): TypeBinding? = try {
         node.binding?.type ?: node.type?.resolvedType
     } catch (_: Exception) {
         try {
@@ -355,7 +355,7 @@ public object TypeAttendu {
     }
 
     /** Le type déclaré d'un champ (binding d'abord, référence ensuite). */
-    private fun typeDeDeclarationChamp(node: FieldDeclaration): TypeBinding? = try {
+    private fun typeOfDeclarationField(node: FieldDeclaration): TypeBinding? = try {
         node.binding?.type ?: node.type?.resolvedType
     } catch (_: Exception) {
         try {
@@ -381,34 +381,34 @@ public object TypeAttendu {
      * @param index l'indice de l'argument en cours de frappe.
      * @return le verdict (union bornée à [MAX_UNION] types).
      */
-    private fun attenduDAppel(node: MessageSend, index: Int): Attendu {
+    private fun attenduDCall(node: MessageSend, index: Int): Attendu {
         val union = LinkedHashSet<String>()
         val types = mutableListOf<TypeBinding>()
-        fun ajouter(type: TypeBinding?) {
+        fun add(type: TypeBinding?) {
             if (type == null || types.size >= MAX_UNION) return
             // Une VARIABLE DE TYPE (E, T…) n'est PAS un type attendu utile : sa
             // borne (Object) rend TOUT compatible et le filtrage devient muet.
             // La substitution générique (List<String> → add(String)) la remplace
             // déjà quand ecj l'a résolue — sinon on l'écarte (honnête).
             if (type is org.eclipse.jdt.internal.compiler.lookup.TypeVariableBinding) return
-            val cle = try {
+            val key = try {
                 String(type.readableName())
             } catch (_: Exception) {
                 return
             }
-            if (union.add(cle)) types.add(type)
+            if (union.add(key)) types.add(type)
         }
         try {
-            ajouter(node.binding?.parameters?.getOrNull(index))
+            add(node.binding?.parameters?.getOrNull(index))
         } catch (_: Exception) {
             // binding fautif : l'union des surcharges prend le relais
         }
-        val recepteur = try {
+        val receiver = try {
             node.actualReceiverType as? ReferenceBinding
         } catch (_: Exception) {
             null
         }
-        val selecteur = try {
+        val selector = try {
             String(node.selector)
         } catch (_: Exception) {
             ""
@@ -418,27 +418,27 @@ public object TypeAttendu {
         // argument : `add(int, E)` — l'INDEX — ne participe PAS). Sans
         // surcharge d'arité concordante, toutes les mêmes sélecteurs
         // participent (repli honnête).
-        val arite = try {
+        val arity = try {
             node.arguments?.size
         } catch (_: Exception) {
             null
         }
-        if (recepteur != null && selecteur.isNotEmpty()) {
+        if (receiver != null && selector.isNotEmpty()) {
             val candidates = mutableListOf<MethodBinding>()
-            for (typeCourant in hierarchieComplete(recepteur)) {
-                for (methode in methodesDeclarees(typeCourant)) {
-                    if (methode.isConstructor()) continue
-                    if (String(methode.selector) != selecteur) continue
-                    candidates.add(methode)
+            for (typeCurrent in hierarchyComplete(receiver)) {
+                for (method in methodsDeclarees(typeCurrent)) {
+                    if (method.isConstructor()) continue
+                    if (String(method.selector) != selector) continue
+                    candidates.add(method)
                 }
             }
-            val concordantes = if (arite != null) {
-                candidates.filter { (it.parameters?.size ?: -1) == arite }
+            val concordantes = if (arity != null) {
+                candidates.filter { (it.parameters?.size ?: -1) == arity }
             } else {
                 emptyList()
             }
-            for (methode in if (concordantes.isNotEmpty()) concordantes else candidates) {
-                ajouter(methode.parameters?.getOrNull(index))
+            for (method in if (concordantes.isNotEmpty()) concordantes else candidates) {
+                add(method.parameters?.getOrNull(index))
             }
         }
         return Attendu(types, null, null)
@@ -449,28 +449,28 @@ public object TypeAttendu {
      * C-03 S4 — lambda) : l'unique méthode abstraite non statique de
      * l'interface ; `void` rend null (rien d'attendu — honnête).
      */
-    private fun retourFonctionnel(attendu: TypeBinding): TypeBinding? {
+    private fun resultFonctionnel(attendu: TypeBinding): TypeBinding? {
         val reference = attendu as? ReferenceBinding ?: return null
         if (!reference.isInterface) return null
-        val abstraites = mutableListOf<MethodBinding>()
-        for (typeCourant in hierarchieComplete(reference)) {
-            for (methode in methodesDeclarees(typeCourant)) {
-                if (methode.isStatic()) continue
-                if (methode.isConstructor()) continue
-                val abstraite = try {
-                    methode.isAbstract()
+        val abstracts = mutableListOf<MethodBinding>()
+        for (typeCurrent in hierarchyComplete(reference)) {
+            for (method in methodsDeclarees(typeCurrent)) {
+                if (method.isStatic()) continue
+                if (method.isConstructor()) continue
+                val isAbstract = try {
+                    method.isAbstract()
                 } catch (_: Exception) {
                     false
                 }
-                if (!abstraite) continue
-                if (abstraites.none { String(it.selector) == String(methode.selector) && it.parameters?.size == methode.parameters?.size }) {
-                    abstraites.add(methode)
+                if (!isAbstract) continue
+                if (abstracts.none { String(it.selector) == String(method.selector) && it.parameters?.size == method.parameters?.size }) {
+                    abstracts.add(method)
                 }
             }
         }
-        if (abstraites.size != 1) return null // pas fonctionnelle (ou ambiguë) : silence
-        val retour = abstraites[0].returnType ?: return null
-        return if (estVide(retour)) null else retour
+        if (abstracts.size != 1) return null // pas fonctionnelle (ou ambiguë) : silence
+        val result = abstracts[0].returnType ?: return null
+        return if (isVide(result)) null else result
     }
 
     // ------------------------------------------------------------------ //
@@ -488,43 +488,43 @@ public object TypeAttendu {
      * @param offset la position interrogée.
      * @return le verdict (jamais nul).
      */
-    public fun depuisArbre(arbre: CompilationUnitDeclaration?, offset: Int): Attendu {
-        if (arbre == null) return Attendu.AUCUN
-        val collecteur = CheminAttendu(offset)
-        LectureAst.traverserResilient(arbre, collecteur)
-        return depuisChemin(collecteur.chemin, offset)
+    public fun sinceTree(tree: CompilationUnitDeclaration?, offset: Int): Attendu {
+        if (tree == null) return Attendu.NONE
+        val collector = PathAttendu(offset)
+        ReadAst.traverseResilient(tree, collector)
+        return sincePath(collector.path, offset)
     }
 
     /** Collecteur de la chaîne d'ancêtres PORTEURS D'ATTENTE couvrant la position. */
-    private class CheminAttendu(private val caret: Int) : VisiteurResilient() {
-        val chemin = mutableListOf<ASTNode>()
+    private class PathAttendu(private val caret: Int) : VisitorResilient() {
+        val path = mutableListOf<ASTNode>()
 
         private fun considerer(node: ASTNode): Boolean {
-            if (couvre(node, caret)) chemin.add(node)
+            if (covers(node, caret)) path.add(node)
             return true
         }
 
-        override fun visiteAffectation(node: Assignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitAssignment(node: Assignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteAffectationComposee(node: org.eclipse.jdt.internal.compiler.ast.CompoundAssignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitAssignmentComposee(node: org.eclipse.jdt.internal.compiler.ast.CompoundAssignment, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteRetour(node: org.eclipse.jdt.internal.compiler.ast.ReturnStatement, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitResult(node: org.eclipse.jdt.internal.compiler.ast.ReturnStatement, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteConditionnelle(node: org.eclipse.jdt.internal.compiler.ast.ConditionalExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitConditional(node: org.eclipse.jdt.internal.compiler.ast.ConditionalExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteCast(node: org.eclipse.jdt.internal.compiler.ast.CastExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitCast(node: org.eclipse.jdt.internal.compiler.ast.CastExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteChamp(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean = considerer(node)
+        override fun visitField(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean = considerer(node)
 
-        override fun visiteEnvoi(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitAllocation(node: AllocationExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteLambda(node: org.eclipse.jdt.internal.compiler.ast.LambdaExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
+        override fun visitLambda(node: org.eclipse.jdt.internal.compiler.ast.LambdaExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean = considerer(node)
 
-        override fun visiteMethode(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean = considerer(node)
+        override fun visitMethod(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean = considerer(node)
     }
 
     // NOTE de tolérance : la sonde lit l'arbre du CACHE DE PARSE — si l'entrée
@@ -546,28 +546,28 @@ public object TypeAttendu {
      * @param base le type de départ.
      * @return la hiérarchie (jamais vide — le type lui-même au minimum).
      */
-    public fun hierarchieComplete(base: ReferenceBinding): List<ReferenceBinding> {
-        val resultat = mutableListOf<ReferenceBinding>()
+    public fun hierarchyComplete(base: ReferenceBinding): List<ReferenceBinding> {
+        val result = mutableListOf<ReferenceBinding>()
         val vus = java.util.IdentityHashMap<ReferenceBinding, Boolean>()
-        fun visiter(type: ReferenceBinding?) {
+        fun visit(type: ReferenceBinding?) {
             if (type == null || vus.containsKey(type)) return
             vus[type] = true
-            resultat.add(type)
+            result.add(type)
             try {
-                visiter(type.superclass())
+                visit(type.superclass())
                 for (interface_ in type.superInterfaces() ?: emptyArray()) {
-                    visiter(interface_)
+                    visit(interface_)
                 }
             } catch (_: Exception) {
                 // hiérarchie non connectée : le type seul suffit
             }
         }
-        visiter(base)
-        return resultat
+        visit(base)
+        return result
     }
 
     /** Méthodes DÉCLARÉES d'un type (défensif — liaison incomplète tolérée). */
-    public fun methodesDeclarees(type: ReferenceBinding): Array<MethodBinding> = try {
+    public fun methodsDeclarees(type: ReferenceBinding): Array<MethodBinding> = try {
         type.availableMethods() ?: emptyArray()
     } catch (_: Exception) {
         emptyArray()
@@ -585,10 +585,10 @@ public object TypeAttendu {
      * @return le type de ressource, ou null si l'annotation n'est pas une
      *   annotation de ressource connue.
      */
-    public fun typeRessource(nomSimple: String): String? = ANNOTATIONS_RESSOURCES[nomSimple]
+    public fun typeRessource(nameSimple: String): String? = ANNOTATIONS_RESSOURCES[nameSimple]
 
     /** Vrai ssi le simple nom est une annotation typedef (fiche C-04). */
-    public fun estTypedef(nomSimple: String): Boolean = nomSimple == INT_DEF || nomSimple == STRING_DEF
+    public fun isTypedef(nameSimple: String): Boolean = nameSimple == INT_DEF || nameSimple == STRING_DEF
 
     /**
      * Les annotations d'un PARAMÈTRE de méthode par le binding (route
@@ -601,10 +601,10 @@ public object TypeAttendu {
      * @return les simples noms des annotations du paramètre (vide si
      *   indisponibles).
      */
-    public fun nomsAnnotationsParametre(methode: MethodBinding?, index: Int): List<String> {
-        if (methode == null || index < 0) return emptyList()
+    public fun namesAnnotationsParameter(method: MethodBinding?, index: Int): List<String> {
+        if (method == null || index < 0) return emptyList()
         return try {
-            val annotations = methode.getParameterAnnotations()?.getOrNull(index) ?: return emptyList()
+            val annotations = method.getParameterAnnotations()?.getOrNull(index) ?: return emptyList()
             annotations.mapNotNull { annotation ->
                 try {
                     val type = annotation.getAnnotationType() ?: return@mapNotNull null
@@ -632,26 +632,26 @@ public object TypeAttendu {
      * @return le typedef, ou null (annotation absente, ou déclarante binaire —
      *   silence honnête).
      */
-    public fun typedefDeParametre(
+    public fun typedefOfParameter(
         pont: PontEcj,
-        environnement: EnvironnementNoms,
-        methode: MethodBinding?,
+        environment: EnvironmentNames,
+        method: MethodBinding?,
         index: Int,
-        arbreCourant: CompilationUnitDeclaration?,
+        treeCurrent: CompilationUnitDeclaration?,
     ): TypedefAttendu? {
-        val selecteur = try {
-            methode?.selector?.let { String(it) }
+        val selector = try {
+            method?.selector?.let { String(it) }
         } catch (_: Exception) {
             null
         } ?: return null
-        val declarante = try {
-            methode?.declaringClass
+        val declaring = try {
+            method?.declaringClass
         } catch (_: Exception) {
             null
         } ?: return null
-        val declaration = declarationDeMethode(pont, environnement, declarante, selecteur, index, arbreCourant)
+        val declaration = declarationOfMethod(pont, environment, declaring, selector, index, treeCurrent)
             ?: return null
-        return typedefDeDeclaration(declaration.first, declaration.second, index)
+        return typedefOfDeclaration(declaration.first, declaration.second, index)
     }
 
     /**
@@ -663,32 +663,32 @@ public object TypeAttendu {
      * @param arbreCourant l'arbre déjà résolu de l'unité courante.
      * @return le typedef, ou null.
      */
-    public fun typedefDeChamp(
+    public fun typedefOfField(
         pont: PontEcj,
-        environnement: EnvironnementNoms,
-        champ: FieldBinding?,
-        arbreCourant: CompilationUnitDeclaration?,
+        environment: EnvironmentNames,
+        field: FieldBinding?,
+        treeCurrent: CompilationUnitDeclaration?,
     ): TypedefAttendu? {
-        val nom = try {
-            champ?.name?.let { String(it) }
+        val name = try {
+            field?.name?.let { String(it) }
         } catch (_: Exception) {
             null
         } ?: return null
-        val declarante = try {
-            champ?.declaringClass
+        val declaring = try {
+            field?.declaringClass
         } catch (_: Exception) {
             null
         } ?: return null
-        val paire = declarationDeType(pont, environnement, declarante, arbreCourant) ?: return null
-        val (fqcnDeclarent, typeDeclare) = paire
-        val champDeclare = champsDe(typeDeclare).firstOrNull { String(it.name) == nom } ?: return null
+        val pair = declarationOfType(pont, environment, declaring, treeCurrent) ?: return null
+        val (fqcnDeclaring, typeDeclare) = pair
+        val fieldDeclare = fieldsOf(typeDeclare).firstOrNull { String(it.name) == name } ?: return null
         val annotations = try {
-            champDeclare.annotations ?: emptyArray()
+            fieldDeclare.annotations ?: emptyArray()
         } catch (_: Exception) {
             emptyArray()
         }
-        val annotation = annotations.firstOrNull { estTypedef(nomSimpleDe(it)) } ?: return null
-        return TypedefAttendu(constantesDeAnnotation(annotation) ?: emptyList(), fqcnDeclarent)
+        val annotation = annotations.firstOrNull { isTypedef(nameSimpleOf(it)) } ?: return null
+        return TypedefAttendu(constantesOfAnnotation(annotation) ?: emptyList(), fqcnDeclaring)
     }
 
     /**
@@ -699,12 +699,12 @@ public object TypeAttendu {
      * @param arbreCourant l'arbre de l'unité courante.
      * @return le typedef (constantes + type déclarant), ou null.
      */
-    public fun typedefDeSwitch(
-        interrupteur: SwitchStatement,
-        arbreCourant: CompilationUnitDeclaration?,
+    public fun typedefOfSwitch(
+        toggle: SwitchStatement,
+        treeCurrent: CompilationUnitDeclaration?,
     ): TypedefAttendu? {
         val expression = try {
-            interrupteur.expression
+            toggle.expression
         } catch (_: Exception) {
             null
         } ?: return null
@@ -725,31 +725,31 @@ public object TypeAttendu {
             } catch (_: Exception) {
                 emptyArray()
             }
-            val annotation = annotations.firstOrNull { estTypedef(nomSimpleDe(it)) }
+            val annotation = annotations.firstOrNull { isTypedef(nameSimpleOf(it)) }
             if (annotation != null) {
-                val porteur = typeEnglobantDe(declaration?.sourceStart ?: -1, arbreCourant)
-                return TypedefAttendu(constantesDeAnnotation(annotation) ?: emptyList(), porteur ?: "")
+                val holder = typeEnglobantOf(declaration?.sourceStart ?: -1, treeCurrent)
+                return TypedefAttendu(constantesOfAnnotation(annotation) ?: emptyList(), holder ?: "")
             }
         }
         // Champ : la déclaration vit dans le type déclarant (route source).
-        val champ = try {
+        val field = try {
             (expression as? SingleNameReference)?.binding as? FieldBinding
         } catch (_: Exception) {
             null
         }
-        if (champ != null) {
-            val nom = String(champ.name)
-            val declarante = champ.declaringClass ?: return null
-            val declaration = declarationDeType(null, null, declarante, arbreCourant) ?: return null
-            val champDeclare = champsDe(declaration.second).firstOrNull { String(it.name) == nom } ?: return null
+        if (field != null) {
+            val name = String(field.name)
+            val declaring = field.declaringClass ?: return null
+            val declaration = declarationOfType(null, null, declaring, treeCurrent) ?: return null
+            val fieldDeclare = fieldsOf(declaration.second).firstOrNull { String(it.name) == name } ?: return null
             val annotations = try {
-                champDeclare.annotations ?: emptyArray()
+                fieldDeclare.annotations ?: emptyArray()
             } catch (_: Exception) {
                 emptyArray()
             }
-            val annotation = annotations.firstOrNull { estTypedef(nomSimpleDe(it)) }
+            val annotation = annotations.firstOrNull { isTypedef(nameSimpleOf(it)) }
             if (annotation != null) {
-                return TypedefAttendu(constantesDeAnnotation(annotation) ?: emptyList(), declaration.first)
+                return TypedefAttendu(constantesOfAnnotation(annotation) ?: emptyList(), declaration.first)
             }
         }
         return null
@@ -768,33 +768,33 @@ public object TypeAttendu {
      * @param arbreCourant l'arbre de l'unité courante.
      * @return le type de ressource (`"string"`…), ou null.
      */
-    public fun ressourceDeParametre(
+    public fun ressourceOfParameter(
         pont: PontEcj,
-        environnement: EnvironnementNoms,
-        methode: MethodBinding?,
+        environment: EnvironmentNames,
+        method: MethodBinding?,
         index: Int,
-        arbreCourant: CompilationUnitDeclaration?,
+        treeCurrent: CompilationUnitDeclaration?,
     ): String? {
-        nomsAnnotationsParametre(methode, index).firstOrNull { typeRessource(it) != null }
+        namesAnnotationsParameter(method, index).firstOrNull { typeRessource(it) != null }
             ?.let { return typeRessource(it) }
-        val selecteur = try {
-            methode?.selector?.let { String(it) }
+        val selector = try {
+            method?.selector?.let { String(it) }
         } catch (_: Exception) {
             null
         } ?: return null
-        val declarante = try {
-            methode?.declaringClass
+        val declaring = try {
+            method?.declaringClass
         } catch (_: Exception) {
             null
         } ?: return null
-        val declaration = declarationDeMethode(pont, environnement, declarante, selecteur, index, arbreCourant)
+        val declaration = declarationOfMethod(pont, environment, declaring, selector, index, treeCurrent)
             ?: return null
         val annotations = try {
             declaration.first.arguments?.getOrNull(index)?.annotations ?: emptyArray()
         } catch (_: Exception) {
             emptyArray()
         }
-        return annotations.firstNotNullOfOrNull { typeRessource(nomSimpleDe(it)) }
+        return annotations.firstNotNullOfOrNull { typeRessource(nameSimpleOf(it)) }
     }
 
     // ------------------------------------------------------------------ //
@@ -808,17 +808,17 @@ public object TypeAttendu {
      *
      * @return la paire (arbre porteur, déclaration de méthode), ou null.
      */
-    private fun declarationDeMethode(
+    private fun declarationOfMethod(
         pont: PontEcj?,
-        environnement: EnvironnementNoms?,
-        declarante: ReferenceBinding,
-        selecteur: String,
+        environment: EnvironmentNames?,
+        declaring: ReferenceBinding,
+        selector: String,
         index: Int,
-        arbreCourant: CompilationUnitDeclaration?,
+        treeCurrent: CompilationUnitDeclaration?,
     ): Pair<MethodDeclaration, CompilationUnitDeclaration>? {
-        for (arbre in listOfNotNull(arbreCourant, arbreResolue(pont, environnement, declarante))) {
-            val declaration = chercherMethode(arbre, declarante, selecteur, index)
-            if (declaration != null) return declaration to arbre
+        for (tree in listOfNotNull(treeCurrent, treeResolved(pont, environment, declaring))) {
+            val declaration = findMethod(tree, declaring, selector, index)
+            if (declaration != null) return declaration to tree
         }
         return null
     }
@@ -829,46 +829,46 @@ public object TypeAttendu {
      *
      * @return la paire (FQCN déclarant, déclaration de type), ou null.
      */
-    private fun declarationDeType(
+    private fun declarationOfType(
         pont: PontEcj?,
-        environnement: EnvironnementNoms?,
-        declarante: ReferenceBinding,
-        arbreCourant: CompilationUnitDeclaration?,
+        environment: EnvironmentNames?,
+        declaring: ReferenceBinding,
+        treeCurrent: CompilationUnitDeclaration?,
     ): Pair<String, TypeDeclaration>? {
         val fqcn = try {
-            String(declarante.readableName())
+            String(declaring.readableName())
         } catch (_: Exception) {
             return null
         }
-        for (arbre in listOfNotNull(arbreCourant, arbreResolue(pont, environnement, declarante))) {
-            val declaration = chercherType(arbre, declarante)
+        for (tree in listOfNotNull(treeCurrent, treeResolved(pont, environment, declaring))) {
+            val declaration = findType(tree, declaring)
             if (declaration != null) return fqcn to declaration
         }
         return null
     }
 
     /** L'arbre RÉSOLU de la source déclarante d'un binding (null si binaire/introuvable). */
-    private fun arbreResolue(
+    private fun treeResolved(
         pont: PontEcj?,
-        environnement: EnvironnementNoms?,
-        declarante: ReferenceBinding,
+        environment: EnvironmentNames?,
+        declaring: ReferenceBinding,
     ): CompilationUnitDeclaration? {
         val fqcn = try {
-            String(declarante.readableName())
+            String(declaring.readableName())
         } catch (_: Exception) {
             return null
         }
-        val fichier = environnement?.trouverFqcn(fqcn) as? EnvironnementNoms.Localisation.Source
+        val file = environment?.findFqcn(fqcn) as? EnvironmentNames.Location.Source
             ?: return null
-        val chemin = fichier.fichier
-        val texte = try {
-            chemin.toFile().readText()
+        val path = file.file
+        val text = try {
+            path.toFile().readText()
         } catch (_: Exception) {
             return null
         }
         val pontEffectif = pont ?: return null
         return try {
-            pontEffectif.resoudre(UnitesSource.EnMemoire(chemin.toString(), texte), genererCode = false).arbre
+            pontEffectif.resolve(UnitsSource.EnMemory(path.toString(), text), generateCode = false).tree
         } catch (_: Exception) {
             null
         }
@@ -877,20 +877,20 @@ public object TypeAttendu {
     /** Cherche une méthode par sélecteur dans l'arbre — les candidates dont
      *  le paramètre PORT UNE ANNOTATION dominent (surcharges : l'annotée
      *  est celle qui porte le typedef/la ressource). */
-    private fun chercherMethode(
-        arbre: CompilationUnitDeclaration,
-        declarante: ReferenceBinding,
-        selecteur: String,
+    private fun findMethod(
+        tree: CompilationUnitDeclaration,
+        declaring: ReferenceBinding,
+        selector: String,
         index: Int,
     ): MethodDeclaration? {
         var annot: MethodDeclaration? = null
-        var premiere: MethodDeclaration? = null
-        LectureAst.traverserResilient(arbre, object : VisiteurResilient() {
-            override fun visiteMethode(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
-                if (String(node.selector) != selecteur) return true
+        var first: MethodDeclaration? = null
+        ReadAst.traverseResilient(tree, object : VisitorResilient() {
+            override fun visitMethod(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+                if (String(node.selector) != selector) return true
                 val arguments = node.arguments ?: return true
                 if (index >= arguments.size) return true
-                if (premiere == null) premiere = node
+                if (first == null) first = node
                 val annotations = try {
                     arguments[index].annotations
                 } catch (_: Exception) {
@@ -900,59 +900,59 @@ public object TypeAttendu {
                 return true
             }
         })
-        return annot ?: premiere
+        return annot ?: first
     }
 
     /** Cherche la déclaration de type correspondant au binding déclarant. */
-    private fun chercherType(arbre: CompilationUnitDeclaration, declarante: ReferenceBinding): TypeDeclaration? {
-        var trouve: TypeDeclaration? = null
-        val nomAttendu = try {
-            String(declarante.sourceName())
+    private fun findType(tree: CompilationUnitDeclaration, declaring: ReferenceBinding): TypeDeclaration? {
+        var found: TypeDeclaration? = null
+        val nameAttendu = try {
+            String(declaring.sourceName())
         } catch (_: Exception) {
             return null
         }
-        LectureAst.traverserResilient(arbre, object : VisiteurResilient() {
-            override fun visiteType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
-                if (trouve == null && String(node.name) == nomAttendu) trouve = node
+        ReadAst.traverseResilient(tree, object : VisitorResilient() {
+            override fun visitType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+                if (found == null && String(node.name) == nameAttendu) found = node
                 return true
             }
         })
-        return trouve
+        return found
     }
 
     /** Les champs déclarés d'un TypeDeclaration (défensif). */
-    private fun champsDe(type: TypeDeclaration): Array<FieldDeclaration> = try {
+    private fun fieldsOf(type: TypeDeclaration): Array<FieldDeclaration> = try {
         type.fields ?: emptyArray()
     } catch (_: Exception) {
         emptyArray()
     }
 
     /** Le FQCN du type englobant d'une position dans l'arbre (T3 : porteur des constantes). */
-    private fun typeEnglobantDe(offset: Int, arbre: CompilationUnitDeclaration?): String {
-        if (arbre == null || offset < 0) return ""
-        var nom: String? = null
-        LectureAst.traverserResilient(arbre, object : VisiteurResilient() {
-            override fun visiteType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
-                val couvre = try {
+    private fun typeEnglobantOf(offset: Int, tree: CompilationUnitDeclaration?): String {
+        if (tree == null || offset < 0) return ""
+        var name: String? = null
+        ReadAst.traverseResilient(tree, object : VisitorResilient() {
+            override fun visitType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+                val covers = try {
                     node.sourceStart in 0..offset && node.declarationSourceEnd + 1 >= offset
                 } catch (_: Exception) {
                     false
                 }
-                if (couvre) {
+                if (covers) {
                     try {
-                        node.binding?.readableName()?.let { nom = String(it) }
+                        node.binding?.readableName()?.let { name = String(it) }
                     } catch (_: Exception) {
-                        nom = String(node.name)
+                        name = String(node.name)
                     }
                 }
                 return true
             }
         })
-        return nom ?: ""
+        return name ?: ""
     }
 
     /** Le simple nom d'une annotation AST (dernier segment du type). */
-    private fun nomSimpleDe(annotation: Annotation): String = try {
+    private fun nameSimpleOf(annotation: Annotation): String = try {
         val type = annotation.type ?: return ""
         when (type) {
             is org.eclipse.jdt.internal.compiler.ast.SingleTypeReference -> String(type.token)
@@ -966,7 +966,7 @@ public object TypeAttendu {
 
     /** Une constante du typedef : son NOM (affichage) et sa forme D'INSERTION. */
     public class ConstanteTypedef(
-        public val nom: String,
+        public val name: String,
         public val insertion: String,
     )
 
@@ -982,22 +982,22 @@ public object TypeAttendu {
      * @param annotation l'annotation AST résolue.
      * @return les constantes (null si l'attribut n'est pas un tableau de noms).
      */
-    private fun constantesDeAnnotation(annotation: Annotation): List<ConstanteTypedef>? {
+    private fun constantesOfAnnotation(annotation: Annotation): List<ConstanteTypedef>? {
         return try {
-            val valeur: Expression? = when (annotation) {
+            val value: Expression? = when (annotation) {
                 is NormalAnnotation -> annotation.memberValuePairs
                     ?.firstOrNull { String(it.name) == "value" }?.value
                 is SingleMemberAnnotation -> annotation.memberValue
                 else -> null
             }
-            val init = valeur as? ArrayInitializer ?: return null
+            val init = value as? ArrayInitializer ?: return null
             init.expressions?.mapNotNull { element ->
                 when (element) {
                     is SingleNameReference -> ConstanteTypedef(String(element.token), String(element.token))
                     is org.eclipse.jdt.internal.compiler.ast.QualifiedNameReference -> {
-                        val jetons = element.tokens ?: return@mapNotNull null
-                        if (jetons.isEmpty()) return@mapNotNull null
-                        ConstanteTypedef(String(jetons.last()), jetons.joinToString(".") { String(it) })
+                        val tokens = element.tokens ?: return@mapNotNull null
+                        if (tokens.isEmpty()) return@mapNotNull null
+                        ConstanteTypedef(String(tokens.last()), tokens.joinToString(".") { String(it) })
                     }
                     else -> null
                 }
@@ -1008,9 +1008,9 @@ public object TypeAttendu {
     }
 
     /** Le verdict typedef d'une DÉCLARATION de méthode trouvée (paramètre index). */
-    private fun typedefDeDeclaration(
+    private fun typedefOfDeclaration(
         declaration: MethodDeclaration,
-        arbre: CompilationUnitDeclaration,
+        tree: CompilationUnitDeclaration,
         index: Int,
     ): TypedefAttendu? {
         val annotations = try {
@@ -1018,9 +1018,9 @@ public object TypeAttendu {
         } catch (_: Exception) {
             emptyArray()
         }
-        val annotation = annotations.firstOrNull { estTypedef(nomSimpleDe(it)) } ?: return null
-        val constantes = constantesDeAnnotation(annotation) ?: emptyList()
-        val porteur = typeEnglobantDe(declaration.sourceStart, arbre)
-        return TypedefAttendu(constantes, porteur)
+        val annotation = annotations.firstOrNull { isTypedef(nameSimpleOf(it)) } ?: return null
+        val constantes = constantesOfAnnotation(annotation) ?: emptyList()
+        val holder = typeEnglobantOf(declaration.sourceStart, tree)
+        return TypedefAttendu(constantes, holder)
     }
 }

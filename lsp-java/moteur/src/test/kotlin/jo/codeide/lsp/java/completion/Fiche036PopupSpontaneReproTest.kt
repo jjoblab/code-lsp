@@ -1,8 +1,8 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.OutilsFixture
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.ToolsFixture
+import jo.codeide.lsp.java.internal.NatureItem
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -57,82 +57,82 @@ class Fiche036PopupSpontaneReproTest {
          * Complétion au caret marqué « ¦ » dans le corps de onCreate (fin de
          * source si absent — la convention de la suite).
          */
-        fun completerA(corps: String): ReponseCompletion {
-            val ancre = corps.replace("¦", "")
+        fun completerA(body: String): ResponseCompletion {
+            val ancre = body.replace("¦", "")
             val source = SOURCE_PRINCIPALE.replace("CORPS", ancre)
-            val marque = corps.indexOf('¦')
-            val offset = source.indexOf(ancre) + if (marque >= 0) marque else ancre.length
-            return MOTEUR.completer("/com/example/monip/MainActivity.java", source, offset)
+            val marked = body.indexOf('¦')
+            val offset = source.indexOf(ancre) + if (marked >= 0) marked else ancre.length
+            return ENGINE.completer("/com/example/monip/MainActivity.java", source, offset)
         }
 
         /** Dump de diagnostic (valeur d'exploration conservée du cahier). */
-        fun dumper(nom: String, reponse: ReponseCompletion) {
-            println("fiche036 $nom : genre=${reponse.genre}, ${reponse.items.size} items / ${reponse.totalDisponible}")
-            reponse.items.take(12).forEach { println("  ${it.nature} ${it.libelle} detail=${it.detail} autoImport=${it.autoImportFqn}") }
+        fun dumper(name: String, response: ResponseCompletion) {
+            println("fiche036 $name : genre=${response.kind}, ${response.items.size} items / ${response.totalAvailable}")
+            response.items.take(12).forEach { println("  ${it.nature} ${it.label} detail=${it.detail} autoImport=${it.autoImportFqn}") }
         }
 
         /** L'invariant central du bug device : aucun `R$*` ne fuit. */
-        fun aucuneImbriquee(nom: String, reponse: ReponseCompletion) {
+        fun noneNested(name: String, response: ResponseCompletion) {
             assertTrue(
-                reponse.items.none { it.libelle.contains('$') },
-                "$nom : AUCUN libellé ne contient « $ » (R\$style/R\$id/R\$string ne fuient jamais) — " +
-                    "fuites=${reponse.items.filter { it.libelle.contains('$') }.map { it.libelle }}",
+                response.items.none { it.label.contains('$') },
+                "$name : AUCUN libellé ne contient « $ » (R\$style/R\$id/R\$string ne fuient jamais) — " +
+                    "fuites=${response.items.filter { it.label.contains('$') }.map { it.label }}",
             )
         }
 
-        lateinit var MOTEUR: MoteurJava
+        lateinit var ENGINE: JavaEngine
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val android = OutilsFixture.androidJar()
+        fun beforeAll() {
+            val android = ToolsFixture.androidJar()
             assumeTrue(android != null, "android.jar absent (ANDROID_JAR/ANDROID_HOME/chemins machine) — repro ignorée")
-            val dossier = Files.createTempDirectory("fiche036")
-            val rJar = OutilsFixture.fabriquerRJar(dossier)
-            val racine = Files.createDirectories(dossier.resolve("app/src/main/java/com/example/monip"))
-            racine.resolve("MainActivity.java").writeText(SOURCE_PRINCIPALE.replace("CORPS", ""))
-            MOTEUR = MoteurJava(racines = listOf(racine), jars = listOf(android!!, rJar))
+            val directory = Files.createTempDirectory("fiche036")
+            val rJar = ToolsFixture.fabriquerRJar(directory)
+            val root = Files.createDirectories(directory.resolve("app/src/main/java/com/example/monip"))
+            root.resolve("MainActivity.java").writeText(SOURCE_PRINCIPALE.replace("CORPS", ""))
+            ENGINE = JavaEngine(roots = listOf(root), jars = listOf(android!!, rJar))
         }
     }
 
     @Test
-    fun popupApresDeclarationVariable() {
+    fun popupAfterDeclarationVariable() {
         // Caret juste après l'espace qui suit le « ; » de `int x = 5;`.
-        val reponse = completerA("int x = 5; ¦")
-        assertNotNull(reponse, "la réponse n'est jamais nulle (fiche 035)")
-        dumper("popupApresDeclarationVariable", reponse)
-        aucuneImbriquee("popupApresDeclarationVariable", reponse)
-        assertTrue(reponse.items.isNotEmpty(), "des items sont rendus après une déclaration (le popup spontané existe — c'est son CONTENU qui est caractérisé)")
+        val response = completerA("int x = 5; ¦")
+        assertNotNull(response, "la réponse n'est jamais nulle (fiche 035)")
+        dumper("popupApresDeclarationVariable", response)
+        noneNested("popupApresDeclarationVariable", response)
+        assertTrue(response.items.isNotEmpty(), "des items sont rendus après une déclaration (le popup spontané existe — c'est son CONTENU qui est caractérisé)")
     }
 
     @Test
-    fun popupApresRetourLigne() {
+    fun popupAfterResultLine() {
         // Caret sur la ligne vide suivant la déclaration (après l'indentation).
-        val reponse = completerA("int x = 5;\n            ¦")
-        assertNotNull(reponse, "la réponse n'est jamais nulle (fiche 035)")
-        dumper("popupApresRetourLigne", reponse)
-        aucuneImbriquee("popupApresRetourLigne", reponse)
+        val response = completerA("int x = 5;\n            ¦")
+        assertNotNull(response, "la réponse n'est jamais nulle (fiche 035)")
+        dumper("popupApresRetourLigne", response)
+        noneNested("popupApresRetourLigne", response)
     }
 
     @Test
-    fun popupApresEspaceDansDeclaration() {
+    fun popupAfterSpaceInDeclaration() {
         // Déclaration incomplète `String nom ` — caret après l'espace. Le
         // moteur du domaine rendait ICI les `R$*` (le popup spontané du
         // retour propriétaire) ; la réécriture rend le verdict honnête
         // INCONNU → liste VIDE (fiche 035) : le symptôme disparaît à la
         // racine, pas seulement son contenu.
-        val reponse = completerA("int x = 5;\n            String nom ¦")
-        assertNotNull(reponse, "la réponse n'est jamais nulle (fiche 035)")
-        dumper("popupApresEspaceDansDeclaration", reponse)
-        aucuneImbriquee("popupApresEspaceDansDeclaration", reponse)
+        val response = completerA("int x = 5;\n            String nom ¦")
+        assertNotNull(response, "la réponse n'est jamais nulle (fiche 035)")
+        dumper("popupApresEspaceDansDeclaration", response)
+        noneNested("popupApresEspaceDansDeclaration", response)
         assertTrue(
-            reponse.items.none { it.libelle.startsWith("R") },
-            "aucune suggestion R* ne s'immisce dans une déclaration en cours — items=${reponse.items.take(8).map { it.libelle }}",
+            response.items.none { it.label.startsWith("R") },
+            "aucune suggestion R* ne s'immisce dans une déclaration en cours — items=${response.items.take(8).map { it.label }}",
         )
     }
 
     @Test
-    fun importApresPaquetProjet() {
+    fun importAfterPkgProject() {
         // `import com.example.monip.` : les types directs du paquet projet
         // remontent (la forme LÉGITIME « R ») — mais JAMAIS les imbriquées.
         val source = """
@@ -143,14 +143,14 @@ class Fiche036PopupSpontaneReproTest {
             public class MainActivity {
             }
         """.trimIndent()
-        val marque = source.indexOf('¦')
-        val texte = source.replace("¦", "")
-        val reponse = MOTEUR.completer("/com/example/monip/MainActivity.java", texte, marque)
-        dumper("importApresPaquetProjet", reponse)
-        aucuneImbriquee("importApresPaquetProjet", reponse)
+        val marked = source.indexOf('¦')
+        val text = source.replace("¦", "")
+        val response = ENGINE.completer("/com/example/monip/MainActivity.java", text, marked)
+        dumper("importApresPaquetProjet", response)
+        noneNested("importApresPaquetProjet", response)
         assertTrue(
-            reponse.items.any { it.libelle == "R" && it.nature == NatureItem.CLASSE },
-            "« R » (type DIRECT du paquet projet, forme légitime) est proposé — items=${reponse.items.map { it.libelle }}",
+            response.items.any { it.label == "R" && it.nature == NatureItem.CLASSE },
+            "« R » (type DIRECT du paquet projet, forme légitime) est proposé — items=${response.items.map { it.label }}",
         )
     }
 }

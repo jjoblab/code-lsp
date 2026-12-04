@@ -20,7 +20,7 @@
 # Format (consommé par jo.codeide.lsp.java.coherence.* via CORPUS_ANDROID) :
 #   racine:<chemin absolu d'une racine de sources>
 #   classpath:<chemin absolu d'un jar>
-# Les dépendances PROJET sont couvertes par les racines (sources fraternelles),
+# Les dépendances PROJECT sont couvertes par les racines (sources fraternelles),
 # PAS par des jars — l'export les a substituées par un module void (R5).
 # ============================================================================
 set -euo pipefail
@@ -32,12 +32,12 @@ SDK="${ANDROID_SDK:-/home/z/my-project/android-sdk}"
 PREPARES="$REPO/lsp-java/bancs/corpus-android/prepares"
 LIBS="$PREPARES/ask-libs"
 
-[ -d "$ASK" ] || { echo "ERREUR : clone ASK absent ($ASK)"; exit 1; }
-[ -s "$EXPORT/artefacts.txt" ] || { echo "ERREUR : $EXPORT/artefacts.txt absent — lancer ask-export.init.gradle d'abord"; exit 1; }
-[ -s "$EXPORT/racines.txt" ] || { echo "ERREUR : $EXPORT/racines.txt absent"; exit 1; }
+[ -d "$ASK" ] || { echo "ERROR : clone ASK absent ($ASK)"; exit 1; }
+[ -s "$EXPORT/artefacts.txt" ] || { echo "ERROR : $EXPORT/artefacts.txt absent — lancer ask-export.init.gradle d'abord"; exit 1; }
+[ -s "$EXPORT/racines.txt" ] || { echo "ERROR : $EXPORT/racines.txt absent"; exit 1; }
 
 ANDROID_JAR=$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)
-[ -s "$ANDROID_JAR" ] || { echo "ERREUR : aucun android.jar sous $SDK/platforms"; exit 1; }
+[ -s "$ANDROID_JAR" ] || { echo "ERROR : aucun android.jar sous $SDK/platforms"; exit 1; }
 
 mkdir -p "$LIBS"
 MANIFESTE="$PREPARES/anysoftkeyboard.manifeste"
@@ -112,9 +112,9 @@ done < "$EXPORT/racines.txt" | sort -t$'\t' -k1,1n -k2,2 | cut -f2,3 | while IFS
   echo "racine:$chemin" >> "$MANIFESTE"
   # Sources générées du module (safe-args, buildConfig…) — modules non-Android
   # (junit-sharding) sans build/ : find gardé, échec neutralisé (set -e).
-  # NB : la RACINE SOURCE est le répertoire CONTENANT l'arbre de paquets —
+  # NB : la ROOT SOURCE est le répertoire CONTENANT l'arbre de paquets —
   # on remonte d'autant de segments que la déclaration `package` du fichier
-  # en exige (le parent direct du .java est le répertoire PAQUET, pas la
+  # en exige (le parent direct du .java est le répertoire PKG, pas la
   # racine : un BuildConfig y serait vu en package par défaut).
   genroot=$(realpath -m "$(dirname "$chemin")/../../build/generated")
   if [ -d "$genroot" ]; then

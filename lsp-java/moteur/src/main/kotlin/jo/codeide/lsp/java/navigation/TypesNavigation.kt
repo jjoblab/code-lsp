@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.diagnostics.Plage
+import jo.codeide.lsp.java.diagnostics.TextRange
 import java.nio.file.Path
 
 /**
@@ -14,15 +14,15 @@ import java.nio.file.Path
  * [ServiceNavigation] : intra-fichier d'abord, projet ensuite, binaire en
  * dernier recours — jamais l'inverse.
  */
-public enum class GenreCible {
+public enum class KindTarget {
     /** Déclaration dans le document COURANT (locale, champ, méthode ou type de l'unité ouverte). */
-    SOURCE_COURANTE,
+    SOURCE_CURRENT,
 
     /** Déclaration dans un AUTRE fichier source du projet (croix-fichiers par annuaire de noms). */
-    SOURCE_PROJET,
+    SOURCE_PROJECT,
 
     /** Cible binaire décompilée — URI `jdt://decompiled/…`, plage vide. */
-    BINAIRE_DECOMPILE,
+    BINARY_DECOMPILE,
 }
 
 /**
@@ -43,12 +43,12 @@ public enum class GenreCible {
  * @property plage la plage du NOM déclaré (vide pour un binaire).
  * @property nomSimple le nom simple du symbole visé (libellé picker).
  */
-public data class CibleNavigation(
-    public val genre: GenreCible,
-    public val chemin: Path?,
+public data class TargetNavigation(
+    public val kind: KindTarget,
+    public val path: Path?,
     public val uri: String,
-    public val plage: Plage,
-    public val nomSimple: String,
+    public val range: TextRange,
+    public val nameSimple: String,
 )
 
 /**
@@ -64,14 +64,14 @@ public data class CibleNavigation(
  * @property chemin le fichier source du supertype (null si binaire).
  * @property plage la plage du NOM dans la source du supertype (null si binaire).
  */
-public data class CibleSuper(
-    public val nom: String,
+public data class TargetSuper(
+    public val name: String,
     public val conteneur: String,
-    public val chemin: Path?,
-    public val plage: Plage?,
+    public val path: Path?,
+    public val range: TextRange?,
 ) {
     /** Libellé picker exact (deux espaces autour du séparateur « · »). */
-    public val libelle: String get() = "$nom  ·  $conteneur"
+    public val label: String get() = "$name  ·  $conteneur"
 }
 
 /**
@@ -84,9 +84,9 @@ public data class CibleSuper(
  *   symbole (filtrable par le paramètre `inclureDeclaration`).
  */
 public data class Usage(
-    public val chemin: String,
-    public val plage: Plage,
-    public val estDeclaration: Boolean,
+    public val path: String,
+    public val range: TextRange,
+    public val isDeclaration: Boolean,
 )
 
 /**
@@ -97,15 +97,15 @@ public data class Usage(
  *
  * @property codeLsp la valeur `kind` du protocole LSP 3.17.
  */
-public enum class GenreSurbrillance(public val codeLsp: Int) {
+public enum class KindHighlight(public val codeLsp: Int) {
     /** Occurrence textuelle (méthode, type — ni lecture ni écriture). */
-    TEXTE(1),
+    TEXT(1),
 
     /** Lecture d'une variable. */
-    LECTURE(2),
+    READ(2),
 
     /** Écriture d'une variable (déclaration ou cible d'affectation). */
-    ECRITURE(3),
+    WRITE(3),
 }
 
 /**
@@ -115,9 +115,9 @@ public enum class GenreSurbrillance(public val codeLsp: Int) {
  * @property plage la plage du JETON de l'occurrence.
  * @property genre le genre de surbrillance.
  */
-public data class Surbrillance(
-    public val plage: Plage,
-    public val genre: GenreSurbrillance,
+public data class Highlight(
+    public val range: TextRange,
+    public val kind: KindHighlight,
 )
 
 /**
@@ -126,7 +126,7 @@ public data class Surbrillance(
  * chaque niveau parent CONTIENT STRICTEMENT le précédent — croissance
  * stricte de la longueur ET inclusion).
  */
-public data class MaillonSelection(public val plage: Plage)
+public data class MaillonSelection(public val range: TextRange)
 
 /**
  * Une chaîne de sélection (fiche 027) : l'escalade complète depuis le
@@ -136,12 +136,12 @@ public data class MaillonSelection(public val plage: Plage)
  *
  * @property maillons les plages par ordre croissant strict.
  */
-public class ChaineSelection(public val maillons: List<MaillonSelection>) : Iterable<MaillonSelection> {
+public class ChainSelection(public val maillons: List<MaillonSelection>) : Iterable<MaillonSelection> {
     /** Le nombre de niveaux de la chaîne. */
     public val taille: Int get() = maillons.size
 
     /** Le maillon sommet (toute la source) — null si chaîne vide. */
-    public val sommet: MaillonSelection? get() = maillons.lastOrNull()
+    public val top: MaillonSelection? get() = maillons.lastOrNull()
 
     /** Itère les maillons du plus petit (jeton) au plus grand (unité). */
     override fun iterator(): Iterator<MaillonSelection> = maillons.iterator()

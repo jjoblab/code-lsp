@@ -1,7 +1,7 @@
 package jo.codeide.lsp.java
 
-import jo.codeide.lsp.java.diagnostics.Severite
-import jo.codeide.lsp.java.interne.ItemCompletion
+import jo.codeide.lsp.java.diagnostics.Severity
+import jo.codeide.lsp.java.internal.ItemCompletion
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -25,8 +25,8 @@ class Fiche031JrtExterneTest {
     @Test
     fun resolvesJavaLangFromExternalJdkViaJrtFsJar() {
         assumeTrue(aJdkExterne(), "JDK 21 externe absent — test ignoré (skip visible)")
-        val moteur = MoteurJava(jdkHome = jdkExterne)
-        assertTrue(moteur.isLikelyUsable(), "le jrt externe rend le moteur utilisable")
+        val engine = JavaEngine(jdkHome = jdkExterne)
+        assertTrue(engine.isLikelyUsable(), "le jrt externe rend le moteur utilisable")
         val source = """
             public class Essai {
                 public String salut() {
@@ -34,9 +34,9 @@ class Fiche031JrtExterneTest {
                 }
             }
         """.trimIndent()
-        val diagnostics = moteur.diagnose("/Essai.java", source)
+        val diagnostics = engine.diagnose("/Essai.java", source)
         assertTrue(
-            diagnostics.none { it.severite == Severite.ERREUR && it.message.contains("cannot be resolved") },
+            diagnostics.none { it.severity == Severity.ERROR && it.message.contains("cannot be resolved") },
             "aucun message « cannot be resolved » : ${diagnostics.map { it.message }}",
         )
     }
@@ -44,7 +44,7 @@ class Fiche031JrtExterneTest {
     @Test
     fun externalJdkCompletesStringMembers() {
         assumeTrue(aJdkExterne(), "JDK 21 externe absent — test ignoré (skip visible)")
-        val moteur = MoteurJava(jdkHome = jdkExterne)
+        val engine = JavaEngine(jdkHome = jdkExterne)
         val source = """
             public class Essai {
                 public int taille(String s) {
@@ -52,18 +52,18 @@ class Fiche031JrtExterneTest {
                 }
             }
         """.trimIndent()
-        val items: List<ItemCompletion> = moteur.complete("/Essai.java", source, source.indexOf("s.le") + 4)
+        val items: List<ItemCompletion> = engine.complete("/Essai.java", source, source.indexOf("s.le") + 4)
         assertTrue(items.isNotEmpty(), "complétion non null")
         assertTrue(
-            items.any { it.libelle == "length" },
-            "« length » proposé — les membres de String résolvent depuis l'image externe : ${items.map { it.libelle }}",
+            items.any { it.label == "length" },
+            "« length » proposé — les membres de String résolvent depuis l'image externe : ${items.map { it.label }}",
         )
     }
 
     @Test
     fun nullJdkHomeFallsBackToRuntime() {
-        val moteur = MoteurJava()
-        assertTrue(moteur.isLikelyUsable(), "jdkHome null : le jrt du runtime courant est utilisé par défaut")
+        val engine = JavaEngine()
+        assertTrue(engine.isLikelyUsable(), "jdkHome null : le jrt du runtime courant est utilisé par défaut")
     }
 
     // ----------------------------------------------------------------- //
@@ -90,8 +90,8 @@ class Fiche031JrtExterneTest {
     // ----------------------------------------------------------------- //
 
     /** Service factice de la régression — AUCUN module JVM ne le fournit. */
-    interface SondeFactice {
-        fun sonde(): String
+    interface ProbeFake {
+        fun probe(): String
     }
 
     /**
@@ -101,59 +101,59 @@ class Fiche031JrtExterneTest {
      * ART (provider présent dans le descripteur, classe introuvable ou
      * ininstanciable).
      */
-    private fun jarFournisseurCasse(dossier: Path, nomService: String): Path {
-        Files.createDirectories(dossier)
-        val jarCasse = dossier.resolve("fournisseur-casse.jar")
+    private fun jarProviderBroken(directory: Path, nameService: String): Path {
+        Files.createDirectories(directory)
+        val jarBroken = directory.resolve("fournisseur-casse.jar")
         java.util.zip.ZipOutputStream(
-            Files.newOutputStream(jarCasse),
+            Files.newOutputStream(jarBroken),
         ).use { zip ->
-            zip.putNextEntry(java.util.zip.ZipEntry("META-INF/services/$nomService"))
+            zip.putNextEntry(java.util.zip.ZipEntry("META-INF/services/$nameService"))
             zip.write("jo.factice.FournisseurInexistant".toByteArray())
             zip.closeEntry()
         }
-        return jarCasse
+        return jarBroken
     }
 
     /**
      * Fabrique un `lib/jrt-fs.jar` cassé (fournisseur FileSystemProvider
      * inexistant) — l'ossature du home JDK factice des tests de contrat.
      */
-    private fun jarJrtFsCasse(dossier: Path): Path {
-        val source = jarFournisseurCasse(dossier, "java.nio.file.spi.FileSystemProvider")
-        val cible = dossier.resolve("jrt-fs.jar")
-        Files.move(source, cible)
-        return cible
+    private fun jarJrtFsBroken(directory: Path): Path {
+        val source = jarProviderBroken(directory, "java.nio.file.spi.FileSystemProvider")
+        val target = directory.resolve("jrt-fs.jar")
+        Files.move(source, target)
+        return target
     }
 
     @Test
-    fun fournisseurCasseeContenuCommeSurArt() {
+    fun providerBrokenContenuCommeOnArt() {
         // ART reproduit EXACTEMENT : un service sans AUCUN module
         // fournisseur (contrairement à FileSystemProvider, fourni par
         // java.base sur JVM) dont le seul fournisseur déclaré est cassé.
         // Son instanciation lève ServiceConfigurationError — un Error.
-        val jar = jarFournisseurCasse(Files.createTempDirectory("svc-art"), SondeFactice::class.java.name)
-        val chargeurArt = java.net.URLClassLoader(
+        val jar = jarProviderBroken(Files.createTempDirectory("svc-art"), ProbeFake::class.java.name)
+        val loaderArt = java.net.URLClassLoader(
             arrayOf(jar.toUri().toURL()),
             null, // pas de parent : le chargeur ne voit QUE le jar cassé
         )
-        chargeurArt.use { chargeur ->
+        loaderArt.use { loader ->
             // AVANT v1.1.2 : ServiceConfigurationError s'échappait d'ici
             // (un Error, invisible à catch (Exception)) — c'est LE défaut
             // appareil. APRÈS : null, repli contenu.
-            val sonde =
-                jo.codeide.lsp.java.classpath.AccesJrt.premierFournisseur(
-                    SondeFactice::class.java,
-                    chargeur,
+            val probe =
+                jo.codeide.lsp.java.classpath.AccesJrt.firstProvider(
+                    ProbeFake::class.java,
+                    loader,
                 ) { true }
             kotlin.test.assertNull(
-                sonde,
+                probe,
                 "fournisseur cassé : l'Error d'instanciation est CONTENUE (null), jamais propagée",
             )
         }
     }
 
     @Test
-    fun surJvmLeFournisseurSystemeMasqueLeDefaut() {
+    fun onJvmTheProviderSystemeMasqueTheDefaut() {
         // DOCUMENTATION du masquage JVM (pourquoi la CI est aveugle à ce
         // défaut) : même avec un chargeur SANS parent et un jrt-fs.jar
         // cassé, l'itération du ServiceLoader rend le fournisseur jrt de
@@ -161,44 +161,44 @@ class Fiche031JrtExterneTest {
         // jamais atteint sur JVM. Vérifié expérimentalement : l'itération
         // COMPLÈTE finit par lever, mais firstOrNull(schéma jrt) s'arrête
         // au fournisseur système.
-        val jar = jarJrtFsCasse(Files.createTempDirectory("jrtfs-masque"))
-        val chargeur = java.net.URLClassLoader(arrayOf(jar.toUri().toURL()), null)
-        chargeur.use { c ->
-            val fournisseur = jo.codeide.lsp.java.classpath.AccesJrt.fournisseurJrtDe(c)
+        val jar = jarJrtFsBroken(Files.createTempDirectory("jrtfs-masque"))
+        val loader = java.net.URLClassLoader(arrayOf(jar.toUri().toURL()), null)
+        loader.use { c ->
+            val provider = jo.codeide.lsp.java.classpath.AccesJrt.providerJrtOf(c)
             kotlin.test.assertNotNull(
-                fournisseur,
+                provider,
                 "sur JVM, le fournisseur jrt de java.base précède le cassé (masquage documenté)",
             )
         }
     }
 
     @Test
-    fun ouvrirSurJdkFacticeNeLeveJamais() {
+    fun openOnJdkFakeNeLeveNever() {
         // Contrat de surface (fiche 031) : quel que soit l'état du home
         // JDK, ouvrir ne LÈVE JAMAIS — l'échec (provider cassé, image
         // illisible) se traduit par null ou un accès utilisable. Sur JVM
         // le fournisseur système peut masquer le défaut (comportement
         // accidentel mais stable) : la garantie testée est le NON-JET.
-        val dossier = Files.createTempDirectory("jdk-art-factice")
-        val lib = dossier.resolve("lib")
+        val directory = Files.createTempDirectory("jdk-art-factice")
+        val lib = directory.resolve("lib")
         Files.createDirectories(lib)
         Files.writeString(lib.resolve("modules"), "image factice")
-        jarJrtFsCasse(lib)
-        val acces = jo.codeide.lsp.java.classpath.AccesJrt.ouvrir(dossier)
+        jarJrtFsBroken(lib)
+        val acces = jo.codeide.lsp.java.classpath.AccesJrt.open(directory)
         acces?.close()
     }
 
     @Test
-    fun moteurSurJdkCasseeRepondAuxRequetes() {
+    fun engineOnJdkBrokenRepondAuxRequests() {
         // La signature EXACTE du défaut appareil : toute requête moteur
         // (complétion ici) répond SANS lever — même quand la plateforme
         // jrt est indisponible, le fichier courant reste servi (fiche 028).
-        val dossier = Files.createTempDirectory("jdk-art-factice-moteur")
-        val lib = dossier.resolve("lib")
+        val directory = Files.createTempDirectory("jdk-art-factice-moteur")
+        val lib = directory.resolve("lib")
         Files.createDirectories(lib)
         Files.writeString(lib.resolve("modules"), "image factice")
-        jarJrtFsCasse(lib)
-        val moteur = MoteurJava(jdkHome = dossier)
+        jarJrtFsBroken(lib)
+        val engine = JavaEngine(jdkHome = directory)
         val source = """
             public class Main {
                 private int compteurTotal = 0;
@@ -208,10 +208,10 @@ class Fiche031JrtExterneTest {
                 }
             }
         """.trimIndent()
-        val items = moteur.complete("/Main.java", source, source.indexOf("compteurTo;") + 10)
+        val items = engine.complete("/Main.java", source, source.indexOf("compteurTo;") + 10)
         assertTrue(
-            items.any { it.libelle == "compteurTotal" },
-            "la complétion répond même sans plateforme jrt (champ du fichier courant servi) : ${items.map { it.libelle }}",
+            items.any { it.label == "compteurTotal" },
+            "la complétion répond même sans plateforme jrt (champ du fichier courant servi) : ${items.map { it.label }}",
         )
     }
 }

@@ -1,8 +1,8 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.interne.ItemCompletion
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.internal.ItemCompletion
+import jo.codeide.lsp.java.internal.NatureItem
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -37,10 +37,10 @@ class Fiche020BindingCompletionTest {
          * Moteur partagé par la suite (jrt paresseux, racines/jars vides —
          * la plateforme vient du runtime, conformité « 17 »).
          */
-        val MOTEUR: MoteurJava by lazy { MoteurJava(racines = emptyList(), jars = emptyList()) }
+        val ENGINE: JavaEngine by lazy { JavaEngine(roots = emptyList(), jars = emptyList()) }
 
         /** Le squelette de `demo.Main` du cahier (champs + méthodes). */
-        val SQUELETTE = """
+        val SKELETON = """
             package demo;
 
             public class Main {
@@ -62,137 +62,137 @@ class Fiche020BindingCompletionTest {
          * Complète au caret marqué par « ¦ » dans le bloc de `getCounter`
          * (fin de bloc si absent) — la convention de toute la suite.
          */
-        fun completerA(bloc: String): jo.codeide.lsp.java.completion.ReponseCompletion {
-            val marque = bloc.indexOf('¦')
+        fun completerA(bloc: String): jo.codeide.lsp.java.completion.ResponseCompletion {
+            val marked = bloc.indexOf('¦')
             val ancre = bloc.replace("¦", "")
-            val texte = SQUELETTE.replace("BLOC", ancre)
+            val text = SKELETON.replace("BLOC", ancre)
             // L'ancre est unique dans le squelette : l'offset = position du
             // bloc inséré + position du marqueur DANS le bloc.
-            val offset = texte.indexOf(ancre) + if (marque >= 0) marque else ancre.length
-            return MOTEUR.completer("/demo/Main.java", texte, offset)
+            val offset = text.indexOf(ancre) + if (marked >= 0) marked else ancre.length
+            return ENGINE.completer("/demo/Main.java", text, offset)
         }
 
         /** Les libellés rendus (diagnostic des messages d'échec). */
-        fun List<ItemCompletion>.libelles(): List<String> = map { it.libelle }
+        fun List<ItemCompletion>.labels(): List<String> = map { it.label }
     }
 
     @org.junit.jupiter.api.Test
     fun memberCompletionOnStringVariable() {
-        val reponse = completerA("String s = \"abc\";\n            return s.le¦")
-        assertNotNull(reponse, "la réponse n'est jamais nulle (fiche 035)")
+        val response = completerA("String s = \"abc\";\n            return s.le¦")
+        assertNotNull(response, "la réponse n'est jamais nulle (fiche 035)")
         assertTrue(
-            reponse.items.any { it.libelle == "length" },
-            "« length » proposé sur une locale String — items=${reponse.items.libelles().take(8)}",
+            response.items.any { it.label == "length" },
+            "« length » proposé sur une locale String — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun memberCompletionIncludesInheritedMembers() {
-        val reponse = completerA("String s = \"abc\";\n            return s.¦")
-        val libelles = reponse.items.libelles()
-        assertTrue("isEmpty" in libelles, "« isEmpty » (String) présent — items=${libelles.take(8)}")
-        assertTrue("charAt" in libelles, "« charAt » (String) présent")
+        val response = completerA("String s = \"abc\";\n            return s.¦")
+        val labels = response.items.labels()
+        assertTrue("isEmpty" in labels, "« isEmpty » (String) présent — items=${labels.take(8)}")
+        assertTrue("charAt" in labels, "« charAt » (String) présent")
         assertTrue(
-            "equals" in libelles,
+            "equals" in labels,
             "« equals » (redéfinition String de Object) présent — la hiérarchie complète est balayée",
         )
         // PREUVE RÉELLE du balayage d'héritage (constat du banc de qualité
         // N2) : `notify` et `wait` ne sont redéfinis NULLE PART dans la
         // hiérarchie de String — ils ne remontent que si la chaîne va
         // jusqu'à Object (availableMethods d'ecj ne rend que les déclarées).
-        assertTrue("notify" in libelles, "« notify » (Object, jamais redéfini) présent — la chaîne va jusqu'à Object")
-        assertTrue("wait" in libelles, "« wait » (Object, jamais redéfini) présent")
+        assertTrue("notify" in labels, "« notify » (Object, jamais redéfini) présent — la chaîne va jusqu'à Object")
+        assertTrue("wait" in labels, "« wait » (Object, jamais redéfini) présent")
     }
 
     @org.junit.jupiter.api.Test
     fun memberCompletionOnOwnField() {
-        val reponse = completerA("return name.le¦")
+        val response = completerA("return name.le¦")
         assertTrue(
-            reponse.items.any { it.libelle == "length" },
-            "« length » proposé sur le champ String propre — items=${reponse.items.libelles().take(8)}",
+            response.items.any { it.label == "length" },
+            "« length » proposé sur le champ String propre — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun memberCompletionStaticQualifier() {
-        val reponse = completerA("return String.va¦")
-        val libelles = reponse.items.libelles()
+        val response = completerA("return String.va¦")
+        val labels = response.items.labels()
         assertTrue(
-            libelles.any { it == "valueOf" },
-            "« valueOf » (membre STATIQUE) proposé sur le qualifier de type — items=${libelles.take(8)}",
+            labels.any { it == "valueOf" },
+            "« valueOf » (membre STATIQUE) proposé sur le qualifier de type — items=${labels.take(8)}",
         )
         assertTrue(
-            "charAt" !in libelles,
+            "charAt" !in labels,
             "« charAt » (méthode d'INSTANCE) JAMAIS proposé sur un qualifier de type",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun nameCompletionProposesLocals() {
-        val reponse = completerA("int total = 42;\n            return tot¦")
+        val response = completerA("int total = 42;\n            return tot¦")
         assertTrue(
-            reponse.items.any { it.libelle == "total" },
-            "la locale « total » est proposée — items=${reponse.items.libelles().take(8)}",
+            response.items.any { it.label == "total" },
+            "la locale « total » est proposée — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun nameCompletionProposesEnclosingMembers() {
-        val reponse = completerA("return cou¦")
+        val response = completerA("return cou¦")
         assertTrue(
-            reponse.items.any { it.libelle == "counter" },
-            "le champ « counter » de la classe englobante est proposé — items=${reponse.items.libelles().take(8)}",
+            response.items.any { it.label == "counter" },
+            "le champ « counter » de la classe englobante est proposé — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun memberCompletionFiltersByPrefix() {
-        val reponse = completerA("String s = \"abc\";\n            return s.is¦")
+        val response = completerA("String s = \"abc\";\n            return s.is¦")
         assertTrue(
-            reponse.items.isNotEmpty(),
-            "des items sont rendus pour le préfixe « is » — items=${reponse.items.libelles().take(8)}",
+            response.items.isNotEmpty(),
+            "des items sont rendus pour le préfixe « is » — items=${response.items.labels().take(8)}",
         )
         assertTrue(
-            reponse.items.all { it.libelle.startsWith("is") },
-            "TOUS les items commencent par « is » (filtrage strict par préfixe) — items=${reponse.items.libelles().take(8)}",
+            response.items.all { it.label.startsWith("is") },
+            "TOUS les items commencent par « is » (filtrage strict par préfixe) — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
     fun completionOnBrokenCodeStillWorks() {
-        val reponse = completerA("int broken = undefinedThing;\n            String s = \"abc\";\n            return s.le¦")
+        val response = completerA("int broken = undefinedThing;\n            String s = \"abc\";\n            return s.le¦")
         assertTrue(
-            reponse.items.any { it.libelle == "length" },
-            "la récupération ecj résout malgré tout le contexte : « length » est proposé — items=${reponse.items.libelles().take(8)}",
+            response.items.any { it.label == "length" },
+            "la récupération ecj résout malgré tout le contexte : « length » est proposé — items=${response.items.labels().take(8)}",
         )
     }
 
     @org.junit.jupiter.api.Test
-    fun memberCompletionNatureEstChampOuMethode() {
+    fun memberCompletionNatureIsFieldOrMethod() {
         // Le détail du contrat de nature : les membres d'instance rendus par
         // la sonde sont typés CHAMP/MÉTHODE (alimentation du kind LSP
         // Method/Field, fiche 050).
-        val reponse = completerA("String s = \"abc\";\n            return s.¦")
+        val response = completerA("String s = \"abc\";\n            return s.¦")
         assertTrue(
-            reponse.items.any { it.nature == NatureItem.METHODE },
-            "au moins un item METHODE — items=${reponse.items.take(5).map { it.libelle to it.nature }}",
+            response.items.any { it.nature == NatureItem.METHOD },
+            "au moins un item METHODE — items=${response.items.take(5).map { it.label to it.nature }}",
         )
     }
 
     @org.junit.jupiter.api.Test
-    fun gelSurvitAuRetrecissementDeListe() {
+    fun frozenSurvitAuRetrecissementOfList() {
         // Régression découverte PAR la fiche 020 : sur une même clé de gel
         // (document + genre + récepteur), l'affinement du préfixe rétrécit
         // la liste SOUS la taille de la tête gelée — le comblement des
         // trous devait lever IndexOutOfBounds, avalée par le contrat
         // « jamais null » (fiche 035) en liste VIDE silencieuse. La même
         // séquence (large puis fin) doit rendre les deux fois des items.
-        val reponseLarge = completerA("String s = \"abc\";\n            return s.¦")
-        assertTrue(reponseLarge.items.size > 8, "la liste large gèle plus de 8 têtes (pré-condition du cas)")
-        val reponseFine = completerA("String s = \"abc\";\n            return s.le¦")
+        val responseLarge = completerA("String s = \"abc\";\n            return s.¦")
+        assertTrue(responseLarge.items.size > 8, "la liste large gèle plus de 8 têtes (pré-condition du cas)")
+        val responseFine = completerA("String s = \"abc\";\n            return s.le¦")
         assertTrue(
-            reponseFine.items.any { it.libelle == "length" },
-            "après affinement, « length » survit au gel rétréci — items=${reponseFine.items.libelles().take(8)}",
+            responseFine.items.any { it.label == "length" },
+            "après affinement, « length » survit au gel rétréci — items=${responseFine.items.labels().take(8)}",
         )
     }
 }

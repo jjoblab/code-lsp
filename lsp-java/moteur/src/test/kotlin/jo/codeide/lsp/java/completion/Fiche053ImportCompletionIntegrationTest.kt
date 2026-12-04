@@ -1,8 +1,8 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.OutilsFixture
-import jo.codeide.lsp.java.completion.CorrespondanceKindsLsp
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.ToolsFixture
+import jo.codeide.lsp.java.completion.MappingKindsLsp
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -37,7 +37,7 @@ class Fiche053ImportCompletionIntegrationTest {
     private companion object {
 
         /** Les 20 mots-clés proscrits des labels en contexte import. */
-        val MOTS_CLES_PROSCRITS = listOf(
+        val WORDS_KEYS_PROSCRITS = listOf(
             "package", "public", "class", "interface", "void", "static", "import", "final",
             "private", "protected", "extends", "implements", "new", "return", "if", "else",
             "for", "while", "try", "catch",
@@ -81,20 +81,20 @@ class Fiche053ImportCompletionIntegrationTest {
             }
         """.trimIndent()
 
-        lateinit var MOTEUR: MoteurJava
+        lateinit var ENGINE: JavaEngine
 
         /** Position (ligne, colonne) → offset (comptage de « \n » — côté harnais, comme le domaine). */
-        fun offset(source: String, ligne: Int, colonne: Int): Int {
-            var curseur = 0
-            repeat(ligne) {
-                curseur = source.indexOf('\n', curseur) + 1
+        fun offset(source: String, line: Int, column: Int): Int {
+            var cursor = 0
+            repeat(line) {
+                cursor = source.indexOf('\n', cursor) + 1
             }
-            return curseur + colonne
+            return cursor + column
         }
 
         /** Le kind LSP d'un item est-il AUTORISÉ en contexte import ? */
-        fun jo.codeide.lsp.java.interne.ItemCompletion.kindEstAutorise(): Boolean =
-            CorrespondanceKindsLsp.kindDe(nature) in listOf(
+        fun jo.codeide.lsp.java.internal.ItemCompletion.kindIsAutorise(): Boolean =
+            MappingKindsLsp.kindOf(nature) in listOf(
                 KindLsp.MODULE,
                 KindLsp.CLASS,
                 KindLsp.INTERFACE,
@@ -104,13 +104,13 @@ class Fiche053ImportCompletionIntegrationTest {
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val jar = OutilsFixture.androidJar()
+        fun beforeAll() {
+            val jar = ToolsFixture.androidJar()
             assumeTrue(jar != null, "android.jar absent (ANDROID_JAR/ANDROID_HOME/chemins machine) — intégration ignorée")
-            val dossier = Files.createTempDirectory("fiche053")
-            val racine = Files.createDirectories(dossier.resolve("src/com/example/e"))
-            racine.resolve("MainActivity.java").writeText(MAIN_V1)
-            MOTEUR = MoteurJava(racines = listOf(racine), jars = listOf(jar!!))
+            val directory = Files.createTempDirectory("fiche053")
+            val root = Files.createDirectories(directory.resolve("src/com/example/e"))
+            root.resolve("MainActivity.java").writeText(MAIN_V1)
+            ENGINE = JavaEngine(roots = listOf(root), jars = listOf(jar!!))
         }
     }
 
@@ -119,26 +119,26 @@ class Fiche053ImportCompletionIntegrationTest {
         // (1) didOpen v1 (classe vide) — PEUPLE le cache avec le texte
         // périmé (la préparation du bug : un cache par chemin ferait rater
         // le contexte à la requête suivante).
-        MOTEUR.completer("/com/example/e/MainActivity.java", MAIN_V1, MAIN_V1.length)
+        ENGINE.completer("/com/example/e/MainActivity.java", MAIN_V1, MAIN_V1.length)
 
         // (2) didChange full-sync v2 : « import android. » en ligne 2, puis
         // requête completion à (2, 15) — juste après le point.
         val position = offset(MAIN_V2, 2, 15)
-        val reponse = MOTEUR.completer("/com/example/e/MainActivity.java", MAIN_V2, position)
-        val libelles = reponse.items.map { it.libelle }
-        assertTrue(libelles.isNotEmpty(), "la réponse est non vide — genre=${reponse.genre}")
+        val response = ENGINE.completer("/com/example/e/MainActivity.java", MAIN_V2, position)
+        val labels = response.items.map { it.label }
+        assertTrue(labels.isNotEmpty(), "la réponse est non vide — genre=${response.kind}")
         for (attendu in listOf("os", "content", "widget", "Manifest", "R")) {
-            assertTrue(attendu in libelles, "« $attendu » est proposé — items=${libelles.take(12)}")
+            assertTrue(attendu in labels, "« $attendu » est proposé — items=${labels.take(12)}")
         }
-        val proscrits = libelles.filter { it in MOTS_CLES_PROSCRITS }
+        val proscrits = labels.filter { it in WORDS_KEYS_PROSCRITS }
         assertTrue(
             proscrits.isEmpty(),
             "aucun des 20 mots-clés Java ne figure dans les labels — trouvés=$proscrits",
         )
         assertTrue(
-            reponse.items.all { it.kindEstAutorise() },
+            response.items.all { it.kindIsAutorise() },
             "chaque item porte un kind Module/Class/Interface/Enum/Struct — JAMAIS Keyword — " +
-                "items=${reponse.items.take(6).map { CorrespondanceKindsLsp.kindDe(it.nature) to it.libelle }}",
+                "items=${response.items.take(6).map { MappingKindsLsp.kindOf(it.nature) to it.label }}",
         )
     }
 
@@ -147,12 +147,12 @@ class Fiche053ImportCompletionIntegrationTest {
         // didOpen SEUL suffit quand le texte est déjà à jour : Main2 v1
         // contient déjà « import android. ».
         val position = offset(MAIN2, 2, 15)
-        val reponse = MOTEUR.completer("/com/example/e/Main2.java", MAIN2, position)
-        val libelles = reponse.items.map { it.libelle }
-        assertTrue("os" in libelles, "« os » est proposé — items=${libelles.take(12)}")
-        assertTrue("content" in libelles, "« content » est proposé")
-        assertTrue("package" !in libelles, "le mot-clé « package » est absent des labels")
-        assertTrue("class" !in libelles, "le mot-clé « class » est absent des labels")
+        val response = ENGINE.completer("/com/example/e/Main2.java", MAIN2, position)
+        val labels = response.items.map { it.label }
+        assertTrue("os" in labels, "« os » est proposé — items=${labels.take(12)}")
+        assertTrue("content" in labels, "« content » est proposé")
+        assertTrue("package" !in labels, "le mot-clé « package » est absent des labels")
+        assertTrue("class" !in labels, "le mot-clé « class » est absent des labels")
     }
 
     @Test
@@ -160,10 +160,10 @@ class Fiche053ImportCompletionIntegrationTest {
         // Préfixe non vide SANS point : les paquets de PREMIER niveau
         // filtrés par préfixe.
         val position = offset(MAIN3, 2, 10)
-        val reponse = MOTEUR.completer("/com/example/e/Main3.java", MAIN3, position)
-        val libelles = reponse.items.map { it.libelle }
-        assertTrue("android" in libelles, "« android » est proposé (filtrage par préfixe) — items=${libelles.take(12)}")
-        assertTrue("androidx" in libelles, "« androidx » est proposé (filtrage par préfixe)")
-        assertTrue("package" !in libelles, "le mot-clé « package » est absent des labels")
+        val response = ENGINE.completer("/com/example/e/Main3.java", MAIN3, position)
+        val labels = response.items.map { it.label }
+        assertTrue("android" in labels, "« android » est proposé (filtrage par préfixe) — items=${labels.take(12)}")
+        assertTrue("androidx" in labels, "« androidx » est proposé (filtrage par préfixe)")
+        assertTrue("package" !in labels, "le mot-clé « package » est absent des labels")
     }
 }

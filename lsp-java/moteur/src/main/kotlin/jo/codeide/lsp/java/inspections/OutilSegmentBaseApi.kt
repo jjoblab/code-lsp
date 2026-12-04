@@ -34,16 +34,16 @@ public object OutilSegmentBaseApi {
             kotlin.system.exitProcess(2)
         }
         val source = Path.of(arguments[0])
-        val cible = Path.of(arguments[1])
+        val target = Path.of(arguments[1])
         if (!Files.isRegularFile(source)) {
             System.err.println("ERREUR : source introuvable : $source")
             kotlin.system.exitProcess(1)
         }
-        val octets = BaseApiAndroid.compilerSegment(source, cible)
-        val empreinteSegment = BaseApiAndroid.empreinte(cible)
-        val empreinteSource = BaseApiAndroid.empreinte(source)
-        println("Segment compact écrit : $cible ($octets octets)")
-        println("Empreinte SHA-256 segment : $empreinteSegment")
-        println("Empreinte SHA-256 source  : $empreinteSource")
+        val bytes = BaseApiAndroid.compilerSegment(source, target)
+        val fingerprintSegment = BaseApiAndroid.fingerprint(target)
+        val fingerprintSource = BaseApiAndroid.fingerprint(source)
+        println("Segment compact écrit : $target ($bytes octets)")
+        println("Empreinte SHA-256 segment : $fingerprintSegment")
+        println("Empreinte SHA-256 source  : $fingerprintSource")
     }
 }

@@ -74,7 +74,7 @@ class SessionLspKotlinIndexationTest {
         val facadeRef =
             java.util.concurrent.atomic
                 .AtomicReference<SessionLspKotlin>()
-        val moteur =
+        val engine =
             object : ServiceMoteurLangageKotlin by MoteurObservable() {
                 override fun definirClasspath(classpath: ClasspathKotlin): Boolean {
                     capture.add(
@@ -85,7 +85,7 @@ class SessionLspKotlinIndexationTest {
                     return true
                 }
             }
-        val facade = SessionLspKotlin(dossierTemp.resolve("nourricier"), moteur, dossierIndex = null)
+        val facade = SessionLspKotlin(dossierTemp.resolve("nourricier"), engine, dossierIndex = null)
         facadeRef.set(facade)
         facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         // Pendant le guichet : CONSTRUCTION ; au retour : PRET.
@@ -96,15 +96,15 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `fenetre - pack exotique, PRET honnete et guichet compte`() {
-        val moteur = MoteurObservable(prisEnCharge = false)
-        val facade = SessionLspKotlin(dossierTemp.resolve("exotique"), moteur, dossierIndex = null)
+        val engine = MoteurObservable(prisEnCharge = false)
+        val facade = SessionLspKotlin(dossierTemp.resolve("exotique"), engine, dossierIndex = null)
         facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         // Pack exotique : la fenêtre referme PRET (le monde d'avant,
         // jamais de PARTIEL inventé) et le guichet a été sollicité UNE
         // fois (ADR 0211).
         assertEquals(PhaseIndexation.PRET, facade.etatIndexation.value.phase)
         assertEquals(0, facade.etatIndexation.value.total)
-        assertEquals(1, moteur.classpathsMoteur.size)
+        assertEquals(1, engine.classpathsMoteur.size)
         facade.close()
     }
 
@@ -118,16 +118,16 @@ class SessionLspKotlinIndexationTest {
 
     @Test
     fun `apres close - appliquerModele est un no-op silencieux`() {
-        val moteur = MoteurObservable()
-        val facade = SessionLspKotlin(dossierTemp.resolve("close"), moteur, dossierIndex = null)
+        val engine = MoteurObservable()
+        val facade = SessionLspKotlin(dossierTemp.resolve("close"), engine, dossierIndex = null)
         facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
         facade.close()
-        val avant = facade.etatIndexation.value
+        val before = facade.etatIndexation.value
         // Façade morte : la pose postérieure est un no-op silencieux —
         // ni guichet sollicité, ni état déplacé (garde fermée).
         facade.appliquerModele(ProjetLsp(dossierTemp.path, emptyList(), "projet"))
-        assertEquals(avant, facade.etatIndexation.value)
-        assertEquals(1, moteur.classpathsMoteur.size, "le guichet n'a été sollicité qu'une fois")
-        assertTrue(moteur.classpathsMoteur.size == 1)
+        assertEquals(before, facade.etatIndexation.value)
+        assertEquals(1, engine.classpathsMoteur.size, "le guichet n'a été sollicité qu'une fois")
+        assertTrue(engine.classpathsMoteur.size == 1)
     }
 }

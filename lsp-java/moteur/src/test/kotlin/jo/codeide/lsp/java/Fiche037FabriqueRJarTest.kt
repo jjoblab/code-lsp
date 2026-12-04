@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java
 
-import jo.codeide.lsp.java.classpath.LecteurZipBrut
+import jo.codeide.lsp.java.classpath.ReaderZipRaw
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,14 +24,14 @@ class Fiche037FabriqueRJarTest {
      * buildRJar : rend le chemin d'un jar contenant exactement 4 entrées —
      * R, R$style, R$id, R$string — compilées depuis la source embarquée.
      */
-    private fun buildRJar(dossier: Path): Path = OutilsFixture.fabriquerRJar(dossier)
+    private fun buildRJar(directory: Path): Path = ToolsFixture.fabriquerRJar(directory)
 
     @Test
-    fun buildRJarQuatreEntrees() {
-        val dossier = Files.createTempDirectory("fiche037")
-        val jar = buildRJar(dossier)
+    fun buildRJarQuatreEntries() {
+        val directory = Files.createTempDirectory("fiche037")
+        val jar = buildRJar(directory)
         assertTrue(Files.isRegularFile(jar), "le jar existe")
-        val noms = LecteurZipBrut.scanNames(jar)
+        val names = ReaderZipRaw.scanNames(jar)
         assertEquals(
             setOf(
                 "com/example/monip/R.class",
@@ -39,13 +39,13 @@ class Fiche037FabriqueRJarTest {
                 "com/example/monip/R\$id.class",
                 "com/example/monip/R\$string.class",
             ),
-            noms,
+            names,
             "exactement 4 entrées",
         )
         // Les octets sont des fichiers de classe valides (magic).
-        for (nom in noms) {
-            val octets = LecteurZipBrut.readSingle(jar, nom)
-            assertEquals(0xCA, octets[0].toInt() and 0xFF, "magic CA pour $nom")
+        for (name in names) {
+            val bytes = ReaderZipRaw.readSingle(jar, name)
+            assertEquals(0xCA, bytes[0].toInt() and 0xFF, "magic CA pour $name")
         }
     }
 }

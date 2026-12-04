@@ -1,6 +1,6 @@
-package jo.codeide.lsp.java.coherence
+package jo.codeide.lsp.java.consistency
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 class P4VraisPositifsMutationTest {
 
     /** Le code de départ : valide (vérifié par P3 sur le même style). */
-    private val valide = """
+    private val valid = """
         package app;
 
         import java.util.ArrayList;
@@ -52,34 +52,34 @@ class P4VraisPositifsMutationTest {
     """.trimIndent()
 
     /** Un mutant : (libellé, source mutée, offset de l'ancre de mutation). */
-    private data class Mutant(val libelle: String, val source: String, val ancre: Int)
+    private data class Mutant(val label: String, val source: String, val ancre: Int)
 
     private fun mutants(): List<Mutant> {
-        val liste = mutableListOf<Mutant>()
+        val list = mutableListOf<Mutant>()
 
         // M1 — suppression de l'import java.util.List.
         run {
-            val source = valide.replace("import java.util.List;\n", "")
-            liste.add(Mutant("import supprimé", source, source.indexOf("List<String> rayons")))
+            val source = valid.replace("import java.util.List;\n", "")
+            list.add(Mutant("import supprimé", source, source.indexOf("List<String> rayons")))
         }
 
         // M2 — variable renommée à l'usage (référence non résolue).
         run {
-            val source = valide.replace("rayons.size()", "rayonsX.size()")
-            liste.add(Mutant("variable renommée", source, source.indexOf("rayonsX")))
+            val source = valid.replace("rayons.size()", "rayonsX.size()")
+            list.add(Mutant("variable renommée", source, source.indexOf("rayonsX")))
         }
 
         // M3 — type erroné (affectation int → String).
         run {
-            val source = valide.replace("private int capacite = 10;", "private String capacite = 10;")
-            liste.add(Mutant("type erroné", source, source.indexOf("10;")))
+            val source = valid.replace("private int capacite = 10;", "private String capacite = 10;")
+            list.add(Mutant("type erroné", source, source.indexOf("10;")))
         }
 
         // M4 — point-virgule manquant (l'ancre est la position du « ; »
         // attendu — ecj rapporte l'erreur d'insertion À CETTE position).
         run {
-            val source = valide.replace("return rayons.add(titre);", "return rayons.add(titre)")
-            liste.add(
+            val source = valid.replace("return rayons.add(titre);", "return rayons.add(titre)")
+            list.add(
                 Mutant(
                     "point-virgule manquant",
                     source,
@@ -90,42 +90,42 @@ class P4VraisPositifsMutationTest {
 
         // M5 — méthode inexistante sur le récepteur.
         run {
-            val source = valide.replace("rayons.isEmpty()", "rayons.estVide()")
-            liste.add(Mutant("méthode inexistante", source, source.indexOf("estVide()")))
+            val source = valid.replace("rayons.isEmpty()", "rayons.estVide()")
+            list.add(Mutant("méthode inexistante", source, source.indexOf("estVide()")))
         }
 
         // M6 — champ renommé à l'usage.
         run {
-            val source = valide.replace(">= capacite)", ">= capaciteX)")
-            liste.add(Mutant("champ renommé", source, source.indexOf("capaciteX")))
+            val source = valid.replace(">= capacite)", ">= capaciteX)")
+            list.add(Mutant("champ renommé", source, source.indexOf("capaciteX")))
         }
-        return liste
+        return list
     }
 
     @Test
-    fun `chaque mutant produit une erreur a la bonne plage`() {
-        val rapport = SocleCoherence.Rapport("P4", "rappel de vrais positifs par mutation (à la bonne plage)")
+    fun `each mutant produit a error a the bonne range`() {
+        val report = SocleConsistency.Report("P4", "rappel de vrais positifs par mutation (à la bonne plage)")
         for (mutant in mutants()) {
-            val diagnostics = SocleCoherence.temoinNeuf().diagnose("/app/Bibliotheque.java", mutant.source)
-            val erreurs = SocleCoherence.erreurs(diagnostics)
-            val surAncre = erreurs.filter { d ->
-                d.plage.debutOffset <= mutant.ancre && mutant.ancre < d.plage.finOffset + 12
+            val diagnostics = SocleConsistency.witnessNeuf().diagnose("/app/Bibliotheque.java", mutant.source)
+            val errors = SocleConsistency.errors(diagnostics)
+            val onAncre = errors.filter { d ->
+                d.range.startOffset <= mutant.ancre && mutant.ancre < d.range.endOffset + 12
             }
-            if (surAncre.isNotEmpty()) {
-                rapport.mesure()
+            if (onAncre.isNotEmpty()) {
+                report.measure()
                 println(
-                    "[P4] ${mutant.libelle} : ${surAncre.size} erreur(s) à l'ancre — codes : " +
-                        surAncre.map { it.code ?: "sans-code" }.toSet().joinToString(),
+                    "[P4] ${mutant.label} : ${onAncre.size} erreur(s) à l'ancre — codes : " +
+                        onAncre.map { it.code ?: "sans-code" }.toSet().joinToString(),
                 )
             } else {
-                rapport.violer(
-                    "${mutant.libelle} : aucune erreur ne recouvre l'ancre ${mutant.ancre} " +
-                        "(erreurs totales : ${erreurs.joinToString { it.message }})",
+                report.violate(
+                    "${mutant.label} : aucune erreur ne recouvre l'ancre ${mutant.ancre} " +
+                        "(erreurs totales : ${errors.joinToString { it.message }})",
                     "faux négatif (G-005 — rappel de mutation insuffisant)",
                 )
             }
         }
-        rapport.clore("${mutants().size} mutants")
+        report.close("${mutants().size} mutants")
         assertTrue(mutants().isNotEmpty(), "la liste de mutants ne doit pas être vide")
     }
 
@@ -136,19 +136,19 @@ class P4VraisPositifsMutationTest {
      */
     private fun mutantImport(source: String): Pair<String, Int>? {
         val regex = Regex("(?m)^import\\s+(?:static\\s+)?[\\w.]+\\.(\\w+)\\s*;\\s*$")
-        val correspondance = regex.find(source) ?: return null
-        val nomSimple = correspondance.groupValues[1]
-        val plage = correspondance.range
+        val mapping = regex.find(source) ?: return null
+        val nameSimple = mapping.groupValues[1]
+        val range = mapping.range
         // Ancre de recherche : après la DERNIÈRE ligne d'import du fichier
         // muté (les imports restants peuvent encore contenir le nom simple,
         // p.ex. `import foo.List.Bar;`) — l'offset est recalculé APRÈS
         // suppression de la ligne (décalage vers la gauche).
-        val finImportsOriginale = Regex("(?m)^import\\s.*$").findAll(source).maxOfOrNull { it.range.last }
+        val endImportsOriginal = Regex("(?m)^import\\s.*$").findAll(source).maxOfOrNull { it.range.last }
             ?: return null
-        val longueurSupprimee = plage.last + 1 - plage.first
-        val sourceMute = source.removeRange(plage.first, plage.last + 1)
-        val decalage = (finImportsOriginale - longueurSupprimee).coerceAtLeast(0)
-        val ancre = SocleCoherence.premiereOccurrenceHorsCommentaires(sourceMute, nomSimple, decalage)
+        val lengthRemoved = range.last + 1 - range.first
+        val sourceMute = source.removeRange(range.first, range.last + 1)
+        val offset = (endImportsOriginal - lengthRemoved).coerceAtLeast(0)
+        val ancre = SocleConsistency.firstOccurrenceOutsideComments(sourceMute, nameSimple, offset)
         if (ancre < 0) return null
         return sourceMute to ancre
     }
@@ -158,72 +158,72 @@ class P4VraisPositifsMutationTest {
      * méthode jamais déclarée en tête du premier corps de membre ;
      * (source mutée, ancre) ou null si aucun corps trouvable.
      */
-    private fun mutantAppelInexistant(source: String): Pair<String, Int>? {
-        val insertion = SocleCoherence.insertionPremierCorps(source)
+    private fun mutantCallInexistant(source: String): Pair<String, Int>? {
+        val insertion = SocleConsistency.insertionFirstBody(source)
         if (insertion < 0) return null
-        val appel = "zzCorpusP4Muet();"
-        val sourceMute = source.substring(0, insertion) + appel + source.substring(insertion)
+        val call = "zzCorpusP4Muet();"
+        val sourceMute = source.substring(0, insertion) + call + source.substring(insertion)
         return sourceMute to insertion
     }
 
     @Test
-    fun `rappel de vrais positifs par mutation sur corpus reel (gate CORPUS_ANDROID)`() {
-        val projets = SocleCoherence.projetsCorpus()
+    fun `callback of vrais positifs per mutation on corpus real (gate CORPUS_ANDROID)`() {
+        val projects = SocleConsistency.projectsCorpus()
         assumeTrue(
-            projets.isNotEmpty(),
+            projects.isNotEmpty(),
             "CORPUS_ANDROID/manifestes absents — corpus réel non préparé " +
                 "(lsp-java/scripts/telecharger-corpus-android.sh puis lsp-java/scripts/preparer-manifestes-corpus.sh) ; " +
                 "gate ignorée, jamais un vert silencieux",
         )
 
-        val rapport = SocleCoherence.Rapport("P4", "rappel de vrais positifs par mutation sur corpus réel")
+        val report = SocleConsistency.Report("P4", "rappel de vrais positifs par mutation sur corpus réel")
         var totalMutants = 0
         var totalAttrapes = 0
-        for (projet in projets) {
-            val moteur = MoteurJava(racines = projet.toutesRacines, jars = projet.jars)
+        for (project in projects) {
+            val engine = JavaEngine(roots = project.allRoots, jars = project.jars)
             var attrapes = 0
             var joues = 0
             val codesVus = mutableMapOf<String, Int>()
             try {
-                for (fichier in projet.fichiersNoyau.take(12)) {
-                    val source = Files.readString(fichier)
-                    for (mutant in listOfNotNull(mutantImport(source), mutantAppelInexistant(source))) {
+                for (file in project.filesNoyau.take(12)) {
+                    val source = Files.readString(file)
+                    for (mutant in listOfNotNull(mutantImport(source), mutantCallInexistant(source))) {
                         val (sourceMute, ancre) = mutant
                         joues++
-                        val erreurs = runCatching { moteur.diagnose(fichier.toString(), sourceMute) }
+                        val errors = runCatching { engine.diagnose(file.toString(), sourceMute) }
                             .getOrDefault(emptyList())
-                            .filter { it.severite == jo.codeide.lsp.java.diagnostics.Severite.ERREUR }
-                        val surAncre = erreurs.filter { d ->
-                            d.plage.debutOffset <= ancre && ancre < d.plage.finOffset + 12
+                            .filter { it.severity == jo.codeide.lsp.java.diagnostics.Severity.ERROR }
+                        val onAncre = errors.filter { d ->
+                            d.range.startOffset <= ancre && ancre < d.range.endOffset + 12
                         }
-                        if (surAncre.isNotEmpty()) {
+                        if (onAncre.isNotEmpty()) {
                             attrapes++
-                            surAncre.forEach { codesVus.merge(it.code ?: "sans-code", 1, Int::plus) }
+                            onAncre.forEach { codesVus.merge(it.code ?: "sans-code", 1, Int::plus) }
                         } else {
-                            rapport.violer(
-                                "${projet.cle}/${fichier.fileName} : aucune erreur ne recouvre l'ancre $ancre " +
-                                    "(erreurs totales : ${erreurs.joinToString { it.message }})",
+                            report.violate(
+                                "${project.key}/${file.fileName} : aucune erreur ne recouvre l'ancre $ancre " +
+                                    "(erreurs totales : ${errors.joinToString { it.message }})",
                                 "faux négatif sur code réel (G-005 — rappel de mutation insuffisant)",
                             )
                         }
                     }
                 }
             } finally {
-                moteur.dispose()
+                engine.dispose()
             }
-            val rappel = if (joues == 0) 1.0 else attrapes.toDouble() / joues
-            println("[P4] ${projet.cle} : $attrapes/$joues mutants attrapés (rappel $rappel), codes : $codesVus")
+            val callback = if (joues == 0) 1.0 else attrapes.toDouble() / joues
+            println("[P4] ${project.key} : $attrapes/$joues mutants attrapés (rappel $callback), codes : $codesVus")
             totalMutants += joues
             totalAttrapes += attrapes
         }
-        val rappelGlobal = if (totalMutants == 0) 1.0 else totalAttrapes.toDouble() / totalMutants
-        println("[P4] corpus réel : $totalAttrapes/$totalMutants mutants attrapés (rappel global $rappelGlobal)")
-        if (totalMutants > 0 && rappelGlobal < 0.95) {
-            rapport.violer(
-                "rappel global $rappelGlobal < 0,95 sur $totalMutants mutants",
+        val callbackGlobal = if (totalMutants == 0) 1.0 else totalAttrapes.toDouble() / totalMutants
+        println("[P4] corpus réel : $totalAttrapes/$totalMutants mutants attrapés (rappel global $callbackGlobal)")
+        if (totalMutants > 0 && callbackGlobal < 0.95) {
+            report.violate(
+                "rappel global $callbackGlobal < 0,95 sur $totalMutants mutants",
                 "rappel sous le seuil ADR 0030 (c) — faux négatifs à arbitrer (G-005)",
             )
         }
-        rapport.clore("corpus réel (${projets.size} projets, $totalMutants mutants)")
+        report.close("corpus réel (${projects.size} projets, $totalMutants mutants)")
     }
 }

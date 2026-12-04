@@ -11,7 +11,7 @@ package jo.lspjava.api
  */
 public class CompletionItem {
     init {
-        alarmeStub()
+        alarmStub()
     }
 
     /** Stub de la nature d'item (enum imbriquée du même nom binaire). */
@@ -19,22 +19,22 @@ public class CompletionItem {
 
     /** Libellé affichable (ce que compare le banc, à l'ordre près). */
     public fun label(): String {
-        alarmeStub()
+        alarmStub()
     }
 
     /** Nature de l'item (sérialisée par son nom d'enum au runtime réel). */
     public fun kind(): Kind {
-        alarmeStub()
+        alarmStub()
     }
 
     /** Pertinence interne du vendored (informatif, non comparé). */
     public fun relevance(): Int {
-        alarmeStub()
+        alarmStub()
     }
 }
 
 /** Alarme chargée : un stub a atteint l'exécution — le jar oracle manque. */
-private fun alarmeStub(): Nothing = throw IllegalStateException(
+private fun alarmStub(): Nothing = throw IllegalStateException(
     "STUB CHARGÉ — la classe jo.lspjava du banc de parité est un stub de compilation : " +
         "le jar réel du vendored (.oracle/java-1.16.0.jar, lsp-java/scripts/preparer-oracle.sh) " +
         "est absent du classpath d'exécution ou n'a pas fourni cette classe (dérive de façade ?).",

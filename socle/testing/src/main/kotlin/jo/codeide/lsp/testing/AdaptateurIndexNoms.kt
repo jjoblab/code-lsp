@@ -2,7 +2,7 @@ package jo.codeide.lsp.testing
 
 import jo.codeide.lsp.index.ServiceIndexDisque
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.IndexNoms
+import jo.codeide.lsp.java.IndexNames
 import jo.codeide.lsp.model.ClasspathInstantane
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -33,10 +33,10 @@ public class AdaptateurIndexNoms(
     private val service: ServiceIndexDisque,
     classpath: ClasspathInstantane,
     scope: CoroutineScope,
-) : IndexNoms {
+) : IndexNames {
 
     /** La vue d'index du classpath (fusion LSM à la requête). */
-    private val vue: VueIndex = service.vuePour(classpath)
+    private val view: VueIndex = service.vuePour(classpath)
 
     /** Observateurs de la transition PRÊT (exécutés une fois au plus). */
     private val observateurs = mutableListOf<() -> Unit>()
@@ -47,18 +47,18 @@ public class AdaptateurIndexNoms(
 
     /** Job de la surveillance d'état. */
     private val surveillance: Job = scope.launch {
-        vue.etat.collect { etat ->
+        view.etat.collect { etat ->
             if (!pret && (etat.phase == jo.codeide.lsp.index.PhaseIndex.PRET || etat.phase == jo.codeide.lsp.index.PhaseIndex.PARTIEL)) {
                 pret = true
-                for (observateur in observateurs.toList()) {
-                    observateur()
+                for (observer in observateurs.toList()) {
+                    observer()
                 }
             }
         }
     }
 
     /** L'index a-t-il fini sa construction (PRÊT ou PARTIEL honnête) ? */
-    override fun estPret(): Boolean = pret
+    override fun isPret(): Boolean = pret
 
     /**
      * La vue ADAPTÉE : c'est ELLE que [ServiceIndexDisque.construire] doit
@@ -66,48 +66,48 @@ public class AdaptateurIndexNoms(
      * mise en cache côté service), construire une autre vue ne ferait
      * jamais transitionner celle observée ici.
      */
-    public fun vue(): VueIndex = vue
+    public fun view(): VueIndex = view
 
     /**
      * Enregistre un observateur de la transition PRÊT : un index DÉJÀ prêt
      * l'exécute immédiatement (contrat du cahier, fiches 032/034).
      */
-    override fun ajouterObservateurPret(observateur: () -> Unit) {
+    override fun addObserverPret(observer: () -> Unit) {
         if (pret) {
-            observateur()
+            observer()
             return
         }
-        observateurs.add(observateur)
+        observateurs.add(observer)
     }
 
     /** Jar porteur d'un FQCN (le chemin du CONTENEUR — l'entrée d'index est la ressource classe interne). */
-    override fun jarDe(fqcn: String): String? = vue.localiser(fqcn)?.conteneur?.chemin
+    override fun jarOf(fqcn: String): String? = view.localiser(fqcn)?.conteneur?.chemin
 
     /** Noms simples commençant par un préfixe (bornés). */
-    override fun nomsParPrefixe(prefixe: String, limite: Int): List<String> =
-        vue.nomsParPrefixe(prefixe, limite.coerceAtLeast(1)).map { it.nomSimple }
+    override fun namesPerPrefix(prefix: String, limit: Int): List<String> =
+        view.nomsParPrefixe(prefix, limit.coerceAtLeast(1)).map { it.nomSimple }
 
     /** FQCN portant EXACTEMENT un nom simple (rendus bruts, filtre moteur). */
-    override fun fqnsForSimpleName(nom: String): List<String> =
-        vue.nomsParPrefixe(nom, LIMITE_RECHERCHE_EXACTE)
-            .filter { it.nomSimple == nom }
+    override fun fqnsForSimpleName(name: String): List<String> =
+        view.nomsParPrefixe(name, LIMITE_RECHERCHE_EXACTE)
+            .filter { it.nomSimple == name }
             .flatMap { it.fqcns }
 
     /** Le paquet existe dans un segment prêt (tolérance aux préfixes intermédiaires). */
-    override fun estPaquet(paquet: String): Boolean = vue.estPaquet(paquet)
+    override fun isPkg(pkg: String): Boolean = view.estPaquet(pkg)
 
     /** Sous-paquets directs d'un paquet. */
-    override fun sousPaquetsDirects(paquet: String): List<String> = vue.sousPaquetsDirects(paquet)
+    override fun subPkgsDirects(pkg: String): List<String> = view.sousPaquetsDirects(pkg)
 
     /** Types d'un paquet (FQCN bruts — le moteur filtre `$` en aval). */
-    override fun typesDansPaquet(paquet: String): List<String> = vue.typesDansPaquet(paquet)
+    override fun typesInPkg(pkg: String): List<String> = view.typesDansPaquet(pkg)
 
     /** Membres statiques d'un type (noms simples). */
-    override fun membresStatiques(fqcn: String): List<String> =
-        vue.membresStatiques(fqcn).map { it.nom }
+    override fun membersStatic(fqcn: String): List<String> =
+        view.membresStatiques(fqcn).map { it.nom }
 
     /** Libère la surveillance d'état (la vue reste interrogeable). */
-    public fun fermer() {
+    public fun close() {
         surveillance.cancel()
     }
 

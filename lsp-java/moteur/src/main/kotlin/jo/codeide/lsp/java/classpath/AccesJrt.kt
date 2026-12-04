@@ -48,12 +48,12 @@ import java.util.logging.Logger
  */
 public class AccesJrt private constructor(
     private val fs: FileSystem,
-    private val paquetsVersModules: Map<String, MutableList<String>>,
-    private val chargeurExterne: URLClassLoader?,
+    private val pkgsToModules: Map<String, MutableList<String>>,
+    private val loaderExterne: URLClassLoader?,
 ) : AutoCloseable {
 
     /** Racine `/modules` de l'image. */
-    private val racineModules: Path = fs.getPath("/modules")
+    private val rootModules: Path = fs.getPath("/modules")
 
     /**
      * Indique si un paquet existe dans l'image (au moins un module le déclare).
@@ -61,7 +61,7 @@ public class AccesJrt private constructor(
      * @param paquet nom du paquet en points (`java.lang`).
      * @return vrai ssi le paquet existe.
      */
-    public fun estPaquet(paquet: String): Boolean = paquetsVersModules.containsKey(paquet)
+    public fun isPkg(pkg: String): Boolean = pkgsToModules.containsKey(pkg)
 
     /**
      * Ensemble des paquets déclarés par l'image (étage N2 — segments de
@@ -70,7 +70,7 @@ public class AccesJrt private constructor(
      *
      * @return les noms de paquets connus (en points).
      */
-    public fun paquetsConnus(): Set<String> = paquetsVersModules.keys.toSet()
+    public fun pkgsKnown(): Set<String> = pkgsToModules.keys.toSet()
 
     /**
      * Modules déclarant un paquet (sonde de diagnostic).
@@ -78,7 +78,7 @@ public class AccesJrt private constructor(
      * @param paquet nom du paquet en points.
      * @return la liste (possiblement vide) des noms de modules.
      */
-    public fun modulesDe(paquet: String): List<String> = paquetsVersModules[paquet]?.toList() ?: emptyList()
+    public fun modulesOf(pkg: String): List<String> = pkgsToModules[pkg]?.toList() ?: emptyList()
 
     /**
      * Noms simples des classes POSÉES dans un paquet (étage N2 — annuaire de
@@ -89,24 +89,24 @@ public class AccesJrt private constructor(
      * @return les noms simples des `.class` du paquet (imbriqués `$` compris —
      *   le filtrage est en aval, fiche 032).
      */
-    public fun nomsClassesDuPaquet(paquet: String): List<String> {
-        val modules = paquetsVersModules[paquet] ?: return emptyList()
-        val noms = mutableListOf<String>()
+    public fun namesClassesOfPkg(pkg: String): List<String> {
+        val modules = pkgsToModules[pkg] ?: return emptyList()
+        val names = mutableListOf<String>()
         for (module in modules) {
-            val dossier = racineModules.resolve(module).resolve(paquet.replace('.', '/'))
-            if (!Files.isDirectory(dossier)) continue
+            val directory = rootModules.resolve(module).resolve(pkg.replace('.', '/'))
+            if (!Files.isDirectory(directory)) continue
             try {
-                Files.list(dossier).use { entrees ->
-                    entetes@ for (entree in entrees) {
-                        val nom = entree.fileName.toString()
-                        if (nom.endsWith(".class")) noms.add(nom.removeSuffix(".class"))
+                Files.list(directory).use { entries ->
+                    entetes@ for (entry in entries) {
+                        val name = entry.fileName.toString()
+                        if (name.endsWith(".class")) names.add(name.removeSuffix(".class"))
                     }
                 }
             } catch (_: Exception) {
                 // module illisible : écarté
             }
         }
-        return noms
+        return names
     }
 
     /**
@@ -117,18 +117,18 @@ public class AccesJrt private constructor(
      *
      * @param consommateur receveur de chaque chemin de classe (barres `/`).
      */
-    public fun parcourirClasses(consommateur: (String) -> Unit) {
-        val racine = fs.getPath("/modules")
-        if (!Files.isDirectory(racine)) return
+    public fun traverseClasses(consumer: (String) -> Unit) {
+        val root = fs.getPath("/modules")
+        if (!Files.isDirectory(root)) return
         try {
-            Files.walk(racine).use { flux ->
-                flux.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".class") }
-                    .forEach { chemin ->
-                        val relatif = racine.relativize(chemin).toString()
+            Files.walk(root).use { stream ->
+                stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".class") }
+                    .forEach { path ->
+                        val relative = root.relativize(path).toString()
                         // Le premier segment est le module : l'entrée de classe
                         // commence après (forme paquet/Nom.class).
-                        val premiereBarre = relatif.indexOf('/')
-                        if (premiereBarre > 0) consommateur(relatif.substring(premiereBarre + 1))
+                        val firstBar = relative.indexOf('/')
+                        if (firstBar > 0) consumer(relative.substring(firstBar + 1))
                     }
             }
         } catch (_: Exception) {
@@ -145,16 +145,16 @@ public class AccesJrt private constructor(
      * @return les octets de la classe, ou null si le paquet ou la classe est
      *   absent de l'image.
      */
-    public fun octets(fqcn: String): ByteArray? {
-        val dernierPoint = fqcn.lastIndexOf('.')
-        if (dernierPoint < 0) return null
-        val paquet = fqcn.substring(0, dernierPoint)
-        val cheminClasse = fqcn.replace('.', '/') + ".class"
-        val modules = paquetsVersModules[paquet] ?: return null
+    public fun bytes(fqcn: String): ByteArray? {
+        val lastPoint = fqcn.lastIndexOf('.')
+        if (lastPoint < 0) return null
+        val pkg = fqcn.substring(0, lastPoint)
+        val pathClass = fqcn.replace('.', '/') + ".class"
+        val modules = pkgsToModules[pkg] ?: return null
         for (module in modules) {
-            val chemin = racineModules.resolve(module).resolve(cheminClasse)
-            if (Files.isRegularFile(chemin)) {
-                return Files.readAllBytes(chemin)
+            val path = rootModules.resolve(module).resolve(pathClass)
+            if (Files.isRegularFile(path)) {
+                return Files.readAllBytes(path)
             }
         }
         return null
@@ -165,7 +165,7 @@ public class AccesJrt private constructor(
      * jrt du runtime, lui, est partagé par la JVM — jamais fermé ici).
      */
     override fun close() {
-        chargeurExterne?.close()
+        loaderExterne?.close()
     }
 
     public companion object {
@@ -179,19 +179,19 @@ public class AccesJrt private constructor(
          * @return l'accès ouvert, ou null si l'image est absente/inutilisable.
          */
         @JvmStatic
-        public fun ouvrir(jdkHome: Path?): AccesJrt? {
+        public fun open(jdkHome: Path?): AccesJrt? {
             val home = jdkHome ?: Path.of(System.getProperty("java.home"))
             if (!Files.isRegularFile(home.resolve("lib/modules"))) return null
             if (jdkHome == null) {
                 // Runtime courant : fournisseur système déjà installé par la JVM.
                 try {
                     val fs = FileSystems.getFileSystem(URI("jrt:/"))
-                    return AccesJrt(fs, construireCartePaquets(fs), null)
+                    return AccesJrt(fs, buildCartePkgs(fs), null)
                 } catch (_: FileSystemNotFoundException) {
                     // Fournisseur absent (plateforme exotique) : repli jar externe.
                 }
             }
-            return ouvrirDepuisJarExterne(home)
+            return openSinceJarExterne(home)
         }
 
         /** Journal des échecs de fournisseur (traçage harnais — v1.1.2). */
@@ -213,18 +213,18 @@ public class AccesJrt private constructor(
          * par la première requête — défaut constaté sur appareil :
          * complétion/surlignage/inlay en erreur, plus AUCUN diagnostic).
          */
-        private fun ouvrirDepuisJarExterne(home: Path): AccesJrt? {
+        private fun openSinceJarExterne(home: Path): AccesJrt? {
             val jrtFsJar = home.resolve("lib/jrt-fs.jar")
             if (!Files.isRegularFile(jrtFsJar)) return null
             return try {
-                val chargeur = URLClassLoader(arrayOf(jrtFsJar.toUri().toURL()))
-                val fournisseur = fournisseurJrtDe(chargeur)
-                if (fournisseur == null) {
-                    chargeur.close()
+                val loader = URLClassLoader(arrayOf(jrtFsJar.toUri().toURL()))
+                val provider = providerJrtOf(loader)
+                if (provider == null) {
+                    loader.close()
                     return null
                 }
-                val fs = fournisseur.newFileSystem(URI("jrt:/"), mapOf("java.home" to home.toString()))
-                AccesJrt(fs, construireCartePaquets(fs), chargeur)
+                val fs = provider.newFileSystem(URI("jrt:/"), mapOf("java.home" to home.toString()))
+                AccesJrt(fs, buildCartePkgs(fs), loader)
             } catch (t: Throwable) {
                 // ART : ServiceConfigurationError / LinkageError ne sont pas
                 // des Exception — la cause est journalisée (traçable en
@@ -262,8 +262,8 @@ public class AccesJrt private constructor(
          * @param chargeur le chargeur du `lib/jrt-fs.jar` cible.
          * @return le fournisseur jrt instancié, ou null (échec contenu).
          */
-        internal fun fournisseurJrtDe(chargeur: ClassLoader): FileSystemProvider? =
-            premierFournisseur(FileSystemProvider::class.java, chargeur) { it.scheme == "jrt" }
+        internal fun providerJrtOf(loader: ClassLoader): FileSystemProvider? =
+            firstProvider(FileSystemProvider::class.java, loader) { it.scheme == "jrt" }
 
         /**
          * Le premier fournisseur d'un service satisfaisant [predicat] — le
@@ -281,13 +281,13 @@ public class AccesJrt private constructor(
          * @return le premier fournisseur instancié satisfaisant le prédicat,
          *   ou null (échec contenu).
          */
-        internal fun <S : Any> premierFournisseur(
+        internal fun <S : Any> firstProvider(
             service: Class<S>,
-            chargeur: ClassLoader,
-            predicat: (S) -> Boolean,
+            loader: ClassLoader,
+            predicate: (S) -> Boolean,
         ): S? =
             try {
-                ServiceLoader.load(service, chargeur).firstOrNull(predicat)
+                ServiceLoader.load(service, loader).firstOrNull(predicate)
             } catch (t: Throwable) {
                 LOGGER.log(
                     Level.WARNING,
@@ -301,14 +301,14 @@ public class AccesJrt private constructor(
          * Parcourt `/modules/<module>` jusqu'au niveau paquet et construit la
          * carte paquet → modules. Un seul passage à l'ouverture.
          */
-        private fun construireCartePaquets(fs: FileSystem): Map<String, MutableList<String>> {
+        private fun buildCartePkgs(fs: FileSystem): Map<String, MutableList<String>> {
             val carte = HashMap<String, MutableList<String>>()
-            val racine = fs.getPath("/modules")
-            if (!Files.isDirectory(racine)) return carte
-            Files.list(racine).use { modules ->
+            val root = fs.getPath("/modules")
+            if (!Files.isDirectory(root)) return carte
+            Files.list(root).use { modules ->
                 for (module in modules) {
-                    val nomModule = module.fileName.toString()
-                    visiterPaquets(module, "", nomModule, carte, 0)
+                    val nameModule = module.fileName.toString()
+                    visitPkgs(module, "", nameModule, carte, 0)
                 }
             }
             return carte
@@ -320,37 +320,37 @@ public class AccesJrt private constructor(
          * sous-arbre porte des `.class` (les paquets intermédiaires comptent :
          * `java` doit exister pour que `java.lang` soit atteignable).
          */
-        private fun visiterPaquets(
-            dossier: Path,
-            prefixePaquet: String,
-            nomModule: String,
+        private fun visitPkgs(
+            directory: Path,
+            prefixPkg: String,
+            nameModule: String,
             carte: HashMap<String, MutableList<String>>,
-            profondeur: Int,
+            depth: Int,
         ): Boolean {
-            if (profondeur > 12) return false // garde contre les images exotiques
-            var sousArbreContientClasses = false
+            if (depth > 12) return false // garde contre les images exotiques
+            var subTreeContainsClasses = false
             val entetes = try {
-                Files.list(dossier).use { it.toList() }
+                Files.list(directory).use { it.toList() }
             } catch (_: Exception) {
                 return false
             }
             for (entete in entetes) {
                 if (Files.isDirectory(entete)) {
-                    val nom = entete.fileName.toString()
-                    val paquetEnfant = if (prefixePaquet.isEmpty()) nom else "$prefixePaquet.$nom"
-                    if (visiterPaquets(entete, paquetEnfant, nomModule, carte, profondeur + 1)) {
-                        sousArbreContientClasses = true
+                    val name = entete.fileName.toString()
+                    val pkgChild = if (prefixPkg.isEmpty()) name else "$prefixPkg.$name"
+                    if (visitPkgs(entete, pkgChild, nameModule, carte, depth + 1)) {
+                        subTreeContainsClasses = true
                     }
                 } else if (entete.fileName.toString().endsWith(".class")) {
-                    sousArbreContientClasses = true
+                    subTreeContainsClasses = true
                 }
             }
-            if (sousArbreContientClasses && prefixePaquet.isNotEmpty()) {
-                carte.getOrPut(prefixePaquet) { mutableListOf() }.let {
-                    if (nomModule !in it) it.add(nomModule)
+            if (subTreeContainsClasses && prefixPkg.isNotEmpty()) {
+                carte.getOrPut(prefixPkg) { mutableListOf() }.let {
+                    if (nameModule !in it) it.add(nameModule)
                 }
             }
-            return sousArbreContientClasses
+            return subTreeContainsClasses
         }
     }
 }

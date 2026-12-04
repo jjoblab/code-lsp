@@ -1,7 +1,7 @@
 package jo.codeide.lsp.java.inlay
 
-import jo.codeide.lsp.java.interne.LectureAst
-import jo.codeide.lsp.java.interne.LectureAst.VisiteurResilient
+import jo.codeide.lsp.java.internal.ReadAst
+import jo.codeide.lsp.java.internal.ReadAst.VisitorResilient
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
 import org.eclipse.jdt.internal.compiler.ast.LambdaExpression
 import org.eclipse.jdt.internal.compiler.ast.LocalDeclaration
@@ -16,7 +16,7 @@ import org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding
  * arrive à l'étage N8 ; l'étage N3 verrouille le genre côté moteur, c'est
  * le contrat visible par le client.
  */
-public enum class GenreIndice(
+public enum class KindIndex(
     /** Valeur numérique du kind dans le protocole LSP. */
     public val codeLsp: Int,
 ) {
@@ -24,7 +24,7 @@ public enum class GenreIndice(
     TYPE(1),
 
     /** Indice de nom de paramètre (avant un argument d'appel). */
-    PARAMETRE(2),
+    PARAMETER(2),
 }
 
 /**
@@ -40,11 +40,11 @@ public enum class GenreIndice(
  * @property paddingGauche espacement demandé à gauche du libellé.
  * @property paddingDroit espacement demandé à droite du libellé.
  */
-public data class IndiceInlay(
+public data class IndexInlay(
     public val offset: Int,
-    public val libelle: String,
-    public val genre: GenreIndice,
-    public val paddingGauche: Boolean = false,
+    public val label: String,
+    public val kind: KindIndex,
+    public val paddingLeft: Boolean = false,
     public val paddingDroit: Boolean = false,
 )
 
@@ -86,13 +86,13 @@ public object ServiceInlay {
      * @param source le texte source dans le système de l'arbre.
      * @return les indices (non triés — contrat de désordre documenté).
      */
-    public fun indices(arbre: CompilationUnitDeclaration?, source: String): List<IndiceInlay> {
-        if (arbre == null) return emptyList()
-        val parametres = CollecteurParametres()
-        LectureAst.traverserResilient(arbre, parametres)
-        val types = CollecteurTypes(source)
-        LectureAst.traverserResilient(arbre, types)
-        return parametres.indices + types.indices
+    public fun indices(tree: CompilationUnitDeclaration?, source: String): List<IndexInlay> {
+        if (tree == null) return emptyList()
+        val parameters = CollectorParameters()
+        ReadAst.traverseResilient(tree, parameters)
+        val types = CollectorTypes(source)
+        ReadAst.traverseResilient(tree, types)
+        return parameters.indices + types.indices
     }
 
     /** Nom court d'un type résolu (les libellés inlay sont des noms courts). */
@@ -106,24 +106,24 @@ public object ServiceInlay {
      * Passe 1 : indices de noms de paramètres aux sites d'appel — un
      * « nom: » par argument, ancré au DÉBUT de l'argument.
      */
-    private class CollecteurParametres : VisiteurResilient() {
-        val indices = mutableListOf<IndiceInlay>()
+    private class CollectorParameters : VisitorResilient() {
+        val indices = mutableListOf<IndexInlay>()
 
-        override fun visiteEnvoi(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val binding = node.binding as? MethodBinding
             if (binding == null || !binding.isValidBinding) return true
             val classe = binding.declaringClass as? ReferenceBinding ?: return true
             // Binaires : silence — jamais de faux noms (fiche 023).
             if (classe.isBinaryBinding()) return true
-            val noms = binding.parameterNames ?: return true
+            val names = binding.parameterNames ?: return true
             val arguments = node.arguments ?: return true
-            if (noms.size != arguments.size) return true
+            if (names.size != arguments.size) return true
             for (i in arguments.indices) {
                 indices.add(
-                    IndiceInlay(
+                    IndexInlay(
                         offset = arguments[i].sourceStart,
-                        libelle = "${String(noms[i])}:",
-                        genre = GenreIndice.PARAMETRE,
+                        label = "${String(names[i])}:",
+                        kind = KindIndex.PARAMETER,
                         paddingDroit = true,
                     ),
                 )
@@ -136,46 +136,46 @@ public object ServiceInlay {
      * Passe 2 : indices de TYPE — var, paramètres lambda implicites,
      * frontières de chaînage.
      */
-    private class CollecteurTypes(private val source: String) : VisiteurResilient() {
-        val indices = mutableListOf<IndiceInlay>()
+    private class CollectorTypes(private val source: String) : VisitorResilient() {
+        val indices = mutableListOf<IndexInlay>()
 
-        override fun visiteLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitLocale(node: LocalDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             // Seules les déclarations « var » sont annotées (fiche 030) —
             // l'anti-piège « var dans une chaîne littérale » est couvert
             // par construction : ce visiteur ne voit que des nœuds AST.
             val typeRef = node.type as? SingleTypeReference ?: return true
             if (String(typeRef.token) != "var") return true
-            val typeReel = court(node.binding?.type) ?: return true
-            val finNom = finDeNomDe(node, source) ?: return true
-            indices.add(IndiceInlay(finNom, ": $typeReel", GenreIndice.TYPE))
+            val typeReal = court(node.binding?.type) ?: return true
+            val endName = endOfNameOf(node, source) ?: return true
+            indices.add(IndexInlay(endName, ": $typeReal", KindIndex.TYPE))
             return true
         }
 
-        override fun visiteLambda(node: LambdaExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitLambda(node: LambdaExpression, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             if (!node.argumentsTypeElided()) return true
-            for (parametre in node.arguments ?: emptyArray()) {
-                val type = court(parametre.binding?.type) ?: continue
-                indices.add(IndiceInlay(parametre.sourceEnd + 1, ": $type", GenreIndice.TYPE))
+            for (parameter in node.arguments ?: emptyArray()) {
+                val type = court(parameter.binding?.type) ?: continue
+                indices.add(IndexInlay(parameter.sourceEnd + 1, ": $type", KindIndex.TYPE))
             }
             return true
         }
 
-        override fun visiteEnvoi(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+        override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             // Frontière de chaînage : le récepteur doit être un APPEL (le
             // premier maillon — récepteur constructeur — ne porte rien) et
             // la frontière doit être multi-lignes (un chaînage monoligne
             // ne serait que du bruit visuel — fiche 002).
-            val recepteur = node.receiver as? MessageSend ?: return true
-            val debutSel = (node.nameSourcePosition ushr 32).toInt()
-            if (debutSel <= recepteur.sourceEnd + 1) return true
-            if (!source.substring(recepteur.sourceEnd + 1, debutSel).contains('\n')) return true
-            val typeRecepteur = court(recepteur.resolvedType) ?: court(node.actualReceiverType) ?: return true
+            val receiver = node.receiver as? MessageSend ?: return true
+            val startSel = (node.nameSourcePosition ushr 32).toInt()
+            if (startSel <= receiver.sourceEnd + 1) return true
+            if (!source.substring(receiver.sourceEnd + 1, startSel).contains('\n')) return true
+            val typeReceiver = court(receiver.resolvedType) ?: court(node.actualReceiverType) ?: return true
             indices.add(
-                IndiceInlay(
-                    offset = recepteur.sourceEnd + 1,
-                    libelle = typeRecepteur,
-                    genre = GenreIndice.TYPE,
-                    paddingGauche = true,
+                IndexInlay(
+                    offset = receiver.sourceEnd + 1,
+                    label = typeReceiver,
+                    kind = KindIndex.TYPE,
+                    paddingLeft = true,
                 ),
             )
             return true
@@ -189,13 +189,13 @@ public object ServiceInlay {
      *
      * @return l'offset exclusif de fin du nom, ou null (texte incohérent).
      */
-    private fun finDeNomDe(node: LocalDeclaration, source: String): Int? {
-        val finType = node.type?.sourceEnd ?: return null
-        var i = finType + 1
+    private fun endOfNameOf(node: LocalDeclaration, source: String): Int? {
+        val endType = node.type?.sourceEnd ?: return null
+        var i = endType + 1
         while (i < source.length && source[i].isWhitespace()) i++
-        val debutNom = i
+        val startName = i
         while (i < source.length && source[i].isJavaIdentifierPart()) i++
-        if (i == debutNom) return null
+        if (i == startName) return null
         return i
     }
 }

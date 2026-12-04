@@ -32,17 +32,17 @@ import javax.xml.stream.XMLInputFactory
 public object BaseApiAndroid {
 
     /** Une entrée de niveau : `since`, et `inlined` éventuel (champs). */
-    public class Niveau(public val since: Int, public val inlined: Int?)
+    public class Level(public val since: Int, public val inlined: Int?)
 
     /** Les membres d'une classe du SDK. */
-    private class ClasseApi(
+    private class ClassApi(
         val since: Int,
-        val methodes: MutableMap<String, Int> = HashMap(),
-        val champs: MutableMap<String, Niveau> = HashMap(),
+        val methods: MutableMap<String, Int> = HashMap(),
+        val fields: MutableMap<String, Level> = HashMap(),
     )
 
     /** La base chargée (null tant que non chargée / introuvable). */
-    private val chargee = AtomicReference<Map<String, ClasseApi>?>(null)
+    private val loaded = AtomicReference<Map<String, ClassApi>?>(null)
 
     /** Le fil unique de chargement (démarré au premier besoin). */
     private val fil = AtomicReference<Thread?>(null)
@@ -55,23 +55,23 @@ public object BaseApiAndroid {
      * ou désigné directement par la propriété (ADR 0024 : compilation
      * binaire de la base, cible ~1,7 Mo, re-compilable bit-à-bit).
      */
-    private fun chemin(): Path? {
-        val brut = System.getProperty("jo.codeide.lsp.java.lint.baseapi") ?: return null
-        return runCatching { Path.of(brut) }.getOrNull()
+    private fun path(): Path? {
+        val raw = System.getProperty("jo.codeide.lsp.java.lint.baseapi") ?: return null
+        return runCatching { Path.of(raw) }.getOrNull()
     }
 
     /** Le chemin du SEGMENT COMPACT associé à un chemin de base (null sinon). */
-    private fun segmentDe(chemin: Path): Path? {
-        if (chemin.fileName.toString().endsWith("." + EXTENSION_SEGMENT)) return chemin
-        val voisin = chemin.resolveSibling(chemin.fileName.toString() + "." + EXTENSION_SEGMENT)
-        return if (Files.isRegularFile(voisin)) voisin else null
+    private fun segmentOf(path: Path): Path? {
+        if (path.fileName.toString().endsWith("." + EXTENSION_SEGMENT)) return path
+        val neighbor = path.resolveSibling(path.fileName.toString() + "." + EXTENSION_SEGMENT)
+        return if (Files.isRegularFile(neighbor)) neighbor else null
     }
 
     /**
      * Vrai ssi la base est chargée et disponible — la sonde de l'hôte
      * (le repli honnête s'annonce, il ne se tait pas).
      */
-    public fun disponible(): Boolean = chargee.get() != null
+    public fun available(): Boolean = loaded.get() != null
 
     /**
      * Lance le chargement en tâche de fond si nécessaire et ATTEND sa fin
@@ -80,73 +80,73 @@ public object BaseApiAndroid {
      *
      * @return la base, ou null (absente/illisible — contrôles muets).
      */
-    private fun base(): Map<String, ClasseApi>? {
-        chargee.get()?.let { return it }
-        val demarreur = fil.get() ?: run {
-            val nouveau = Thread({ charger() }, "lspjava-base-api").apply {
+    private fun base(): Map<String, ClassApi>? {
+        loaded.get()?.let { return it }
+        val starter = fil.get() ?: run {
+            val new = Thread({ load() }, "lspjava-base-api").apply {
                 isDaemon = true
                 start()
             }
-            fil.compareAndSet(null, nouveau)
-            fil.get() ?: nouveau
+            fil.compareAndSet(null, new)
+            fil.get() ?: new
         }
-        demarreur.join(30_000)
-        return chargee.get()
+        starter.join(30_000)
+        return loaded.get()
     }
 
     /** Le parse réel (fil de fond) : segment compact d'abord, xml ensuite. */
-    private fun charger() {
-        val chemin = chemin() ?: return
+    private fun load() {
+        val path = path() ?: return
         val carte = runCatching {
-            val segment = segmentDe(chemin)
+            val segment = segmentOf(path)
             when {
-                segment == null -> lire(chemin)
+                segment == null -> lire(path)
                 // Un segment illisible/corrompu ne tue JAMAIS la base :
                 // repli honnête sur le xml (jamais un silence fabriqué).
-                else -> runCatching { lireSegment(segment) }.getOrNull() ?: lire(chemin)
+                else -> runCatching { lireSegment(segment) }.getOrNull() ?: lire(path)
             }
         }.getOrNull() ?: return
-        chargee.set(carte)
+        loaded.set(carte)
     }
 
     /** Ouvre le flux (gzip transparent). */
-    private fun ouvrir(chemin: Path): InputStream {
-        val brut = Files.newInputStream(chemin)
-        return if (chemin.fileName.toString().endsWith(".gz")) {
-            java.util.zip.GZIPInputStream(brut)
+    private fun open(path: Path): InputStream {
+        val raw = Files.newInputStream(path)
+        return if (path.fileName.toString().endsWith(".gz")) {
+            java.util.zip.GZIPInputStream(raw)
         } else {
-            brut
+            raw
         }
     }
 
     /** Parse l'api-versions.xml en carte interne. */
-    private fun lire(chemin: Path): Map<String, ClasseApi> {
-        val carte = HashMap<String, ClasseApi>()
+    private fun lire(path: Path): Map<String, ClassApi> {
+        val carte = HashMap<String, ClassApi>()
         val fabrique = XMLInputFactory.newFactory()
         fabrique.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
         fabrique.setProperty(XMLInputFactory.SUPPORT_DTD, false)
-        ouvrir(chemin).use { flux ->
-            val lecteur = fabrique.createXMLStreamReader(flux)
-            var classeCourante: ClasseApi? = null
-            while (lecteur.hasNext()) {
-                when (lecteur.next()) {
-                    javax.xml.stream.XMLStreamConstants.START_ELEMENT -> when (lecteur.localName) {
+        open(path).use { stream ->
+            val reader = fabrique.createXMLStreamReader(stream)
+            var classCurrent: ClassApi? = null
+            while (reader.hasNext()) {
+                when (reader.next()) {
+                    javax.xml.stream.XMLStreamConstants.START_ELEMENT -> when (reader.localName) {
                         "class" -> {
-                            val nom = lecteur.getAttributeValue(null, "name") ?: continue
-                            val since = lecteur.getAttributeValue(null, "since")?.toIntOrNull() ?: 1
-                            val nouvelle = carte.getOrPut(nom) { ClasseApi(since) }
-                            classeCourante = nouvelle
+                            val name = reader.getAttributeValue(null, "name") ?: continue
+                            val since = reader.getAttributeValue(null, "since")?.toIntOrNull() ?: 1
+                            val new = carte.getOrPut(name) { ClassApi(since) }
+                            classCurrent = new
                         }
                         "method" -> {
-                            val nom = lecteur.getAttributeValue(null, "name") ?: continue
-                            val since = lecteur.getAttributeValue(null, "since")?.toIntOrNull() ?: continue
-                            classeCourante?.methodes?.putIfAbsent(nom, since)
+                            val name = reader.getAttributeValue(null, "name") ?: continue
+                            val since = reader.getAttributeValue(null, "since")?.toIntOrNull() ?: continue
+                            classCurrent?.methods?.putIfAbsent(name, since)
                         }
                         "field" -> {
-                            val nom = lecteur.getAttributeValue(null, "name") ?: continue
-                            val since = lecteur.getAttributeValue(null, "since")?.toIntOrNull() ?: continue
-                            val inlined = lecteur.getAttributeValue(null, "inlined")?.toIntOrNull()
-                            classeCourante?.champs?.putIfAbsent(nom, Niveau(since, inlined))
+                            val name = reader.getAttributeValue(null, "name") ?: continue
+                            val since = reader.getAttributeValue(null, "since")?.toIntOrNull() ?: continue
+                            val inlined = reader.getAttributeValue(null, "inlined")?.toIntOrNull()
+                            classCurrent?.fields?.putIfAbsent(name, Level(since, inlined))
                         }
                         else -> {}
                     }
@@ -165,19 +165,19 @@ public object BaseApiAndroid {
      * @param parametres les noms SIMPLES des types de paramètres (« CharSequence »).
      * @return le niveau since, ou null (inconnu ou collision non résolue).
      */
-    public fun sinceMethode(classe: String, selecteur: String, parametres: List<String>): Int? {
+    public fun sinceMethod(classe: String, selector: String, parameters: List<String>): Int? {
         val c = base()?.get(classe) ?: return null
-        val cles = c.methodes.keys.filter { cle ->
-            val parenthese = cle.indexOf('(')
-            parenthese > 0 && cle.substring(0, parenthese) == selecteur &&
-                cle.substring(parenthese + 1, cle.length - 1)
-                    .split(',').map { it.trim().substringAfterLast('.') } == parametres
+        val keys = c.methods.keys.filter { key ->
+            val parenthesis = key.indexOf('(')
+            parenthesis > 0 && key.substring(0, parenthesis) == selector &&
+                key.substring(parenthesis + 1, key.length - 1)
+                    .split(',').map { it.trim().substringAfterLast('.') } == parameters
         }
-        return cles.singleOrNull()?.let { c.methodes[it] }
+        return keys.singleOrNull()?.let { c.methods[it] }
     }
 
     /** Le niveau d'une CLASSE du SDK (nom interne). */
-    public fun sinceClasse(classe: String): Int? = base()?.get(classe)?.since
+    public fun sinceClass(classe: String): Int? = base()?.get(classe)?.since
 
     /**
      * Le niveau d'un CHAMP du SDK (with son `inlined` éventuel).
@@ -185,18 +185,18 @@ public object BaseApiAndroid {
      * @param classe le nom interne du propriétaire.
      * @param champ le nom du champ.
      */
-    public fun niveauChamp(classe: String, champ: String): Niveau? = base()?.get(classe)?.champs?.get(champ)
+    public fun levelField(classe: String, field: String): Level? = base()?.get(classe)?.fields?.get(field)
 
     /** Le nom interne d'un binding (« android.widget.TextView » → « android/widget/TextView »). */
-    public fun nomInterneDe(lisible: String): String = lisible.replace('.', '/')
+    public fun nameInternalOf(readable: String): String = readable.replace('.', '/')
 
     /**
      * Réinitialise l'état chargé (usage BANC documenté : recharger une
      * autre base sous la même propriété — la production ne la touche
      * jamais, la base vit pour toute la session).
      */
-    public fun reinitialiser() {
-        chargee.set(null)
+    public fun reset() {
+        loaded.set(null)
         fil.set(null)
     }
 
@@ -219,65 +219,65 @@ public object BaseApiAndroid {
      * @param cible le fichier segment à écrire (créé/écrasé).
      * @return le nombre d'octets écrits.
      */
-    public fun compilerSegment(source: Path, cible: Path): Long {
+    public fun compilerSegment(source: Path, target: Path): Long {
         val carte = lire(source)
-        Files.createDirectories(cible.toAbsolutePath().parent)
+        Files.createDirectories(target.toAbsolutePath().parent)
         DataOutputStream(
             java.util.zip.GZIPOutputStream(
-                java.io.BufferedOutputStream(Files.newOutputStream(cible)),
+                java.io.BufferedOutputStream(Files.newOutputStream(target)),
             ),
-        ).use { flux ->
-            flux.write(MAGIE_SEGMENT.toByteArray(Charsets.US_ASCII))
-            flux.writeByte(VERSION_SEGMENT)
-            flux.writeInt(carte.size)
-            for (nomClasse in carte.keys.sorted()) {
-                val classe = carte.getValue(nomClasse)
-                flux.writeUTF(nomClasse)
-                flux.writeInt(classe.since)
-                val methodes = classe.methodes.entries.sortedBy { it.key }
-                flux.writeInt(methodes.size)
-                for ((cle, since) in methodes) {
-                    flux.writeUTF(cle)
-                    flux.writeInt(since)
+        ).use { stream ->
+            stream.write(MAGIE_SEGMENT.toByteArray(Charsets.US_ASCII))
+            stream.writeByte(VERSION_SEGMENT)
+            stream.writeInt(carte.size)
+            for (nameClass in carte.keys.sorted()) {
+                val classe = carte.getValue(nameClass)
+                stream.writeUTF(nameClass)
+                stream.writeInt(classe.since)
+                val methods = classe.methods.entries.sortedBy { it.key }
+                stream.writeInt(methods.size)
+                for ((key, since) in methods) {
+                    stream.writeUTF(key)
+                    stream.writeInt(since)
                 }
-                val champs = classe.champs.entries.sortedBy { it.key }
-                flux.writeInt(champs.size)
-                for ((nom, niveau) in champs) {
-                    flux.writeUTF(nom)
-                    flux.writeInt(niveau.since)
-                    flux.writeInt(niveau.inlined ?: -1)
+                val fields = classe.fields.entries.sortedBy { it.key }
+                stream.writeInt(fields.size)
+                for ((name, level) in fields) {
+                    stream.writeUTF(name)
+                    stream.writeInt(level.since)
+                    stream.writeInt(level.inlined ?: -1)
                 }
             }
         }
-        return Files.size(cible)
+        return Files.size(target)
     }
 
     /** La lecture d'un segment compact (v1) — muette sur format inconnu. */
-    private fun lireSegment(chemin: Path): Map<String, ClasseApi>? {
+    private fun lireSegment(path: Path): Map<String, ClassApi>? {
         DataInputStream(
             java.util.zip.GZIPInputStream(
-                java.io.BufferedInputStream(Files.newInputStream(chemin)),
+                java.io.BufferedInputStream(Files.newInputStream(path)),
             ),
-        ).use { flux ->
+        ).use { stream ->
             val magie = ByteArray(MAGIE_SEGMENT.length)
-            flux.readFully(magie)
+            stream.readFully(magie)
             if (String(magie, Charsets.US_ASCII) != MAGIE_SEGMENT) return null
-            if (flux.readByte().toInt() != VERSION_SEGMENT) return null
-            val nombreClasses = flux.readInt()
-            val carte = HashMap<String, ClasseApi>(nombreClasses * 2)
+            if (stream.readByte().toInt() != VERSION_SEGMENT) return null
+            val nombreClasses = stream.readInt()
+            val carte = HashMap<String, ClassApi>(nombreClasses * 2)
             repeat(nombreClasses) {
-                val nomClasse = flux.readUTF()
-                val classe = ClasseApi(flux.readInt())
-                repeat(flux.readInt()) {
-                    classe.methodes[flux.readUTF()] = flux.readInt()
+                val nameClass = stream.readUTF()
+                val classe = ClassApi(stream.readInt())
+                repeat(stream.readInt()) {
+                    classe.methods[stream.readUTF()] = stream.readInt()
                 }
-                repeat(flux.readInt()) {
-                    val nom = flux.readUTF()
-                    val since = flux.readInt()
-                    val inlined = flux.readInt()
-                    classe.champs[nom] = Niveau(since, if (inlined < 0) null else inlined)
+                repeat(stream.readInt()) {
+                    val name = stream.readUTF()
+                    val since = stream.readInt()
+                    val inlined = stream.readInt()
+                    classe.fields[name] = Level(since, if (inlined < 0) null else inlined)
                 }
-                carte[nomClasse] = classe
+                carte[nameClass] = classe
             }
             return carte
         }
@@ -291,14 +291,14 @@ public object BaseApiAndroid {
      * @param chemin le fichier à signer.
      * @return l'empreinte hexadécimale minuscule, ou null (illisible).
      */
-    public fun empreinte(chemin: Path): String? = runCatching {
+    public fun fingerprint(path: Path): String? = runCatching {
         val condensat = MessageDigest.getInstance("SHA-256")
-        java.io.BufferedInputStream(Files.newInputStream(chemin)).use { flux ->
-            val tampon = ByteArray(64 * 1024)
+        java.io.BufferedInputStream(Files.newInputStream(path)).use { stream ->
+            val buffer = ByteArray(64 * 1024)
             while (true) {
-                val lus = flux.read(tampon)
+                val lus = stream.read(buffer)
                 if (lus < 0) break
-                condensat.update(tampon, 0, lus)
+                condensat.update(buffer, 0, lus)
             }
         }
         condensat.digest().joinToString("") { "%02x".format(it) }

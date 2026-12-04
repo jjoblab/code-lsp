@@ -1,8 +1,8 @@
-package jo.codeide.lsp.java.coherence
+package jo.codeide.lsp.java.consistency
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.completion.GenreContexte
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.completion.KindContext
+import jo.codeide.lsp.java.internal.NatureItem
 import org.junit.jupiter.api.Test
 import kotlin.test.assertTrue
 
@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 class P6CompletionResolubleTest {
 
     /** Position NOM : locals, champ et paramètre en portée, `;` présent. */
-    private val sourceNom = """
+    private val sourceName = """
         package app;
 
         public class Salle {
@@ -44,7 +44,7 @@ class P6CompletionResolubleTest {
     """.trimIndent()
 
     /** Position MEMBRE : champ public de String en réception, `;` présent. */
-    private val sourceMembre = """
+    private val sourceMember = """
         package app;
 
         public class SalleMembre {
@@ -65,149 +65,149 @@ class P6CompletionResolubleTest {
         }
     """.trimIndent()
 
-    private fun classification(moteur: MoteurJava, chemin: String, source: String, caret: Int) =
-        moteur.completer(chemin, source, caret)
+    private fun classification(engine: JavaEngine, path: String, source: String, caret: Int) =
+        engine.completer(path, source, caret)
 
     @Test
-    fun `suggestions semantiques inserables sans erreur de resolution (position NOM)`() {
-        val rapport = SocleCoherence.Rapport("P6", "suggestions résolubles — position NOM (`var x = |;`)")
-        val moteur = MoteurJava()
-        val caret = sourceNom.indexOf("var x = ") + "var x = ".length
-        val reponse = classification(moteur, "/app/Salle.java", sourceNom, caret)
+    fun `suggestions semantic inserables without error of resolution (position name)`() {
+        val report = SocleConsistency.Report("P6", "suggestions résolubles — position NOM (`var x = |;`)")
+        val engine = JavaEngine()
+        val caret = sourceName.indexOf("var x = ") + "var x = ".length
+        val response = classification(engine, "/app/Salle.java", sourceName, caret)
         assertTrue(
-            reponse.items.isNotEmpty(),
-            "la position NOM doit classer et proposer des items (genre ${reponse.genre})",
+            response.items.isNotEmpty(),
+            "la position NOM doit classer et proposer des items (genre ${response.kind})",
         )
-        println("[P6] position NOM : genre=${reponse.genre}, ${reponse.items.size} items, total=${reponse.totalDisponible}")
+        println("[P6] position NOM : genre=${response.kind}, ${response.items.size} items, total=${response.totalAvailable}")
 
-        val examinables = reponse.items.filter {
-            it.nature in setOf(NatureItem.CHAMP, NatureItem.VARIABLE, NatureItem.PARAMETRE, NatureItem.CONSTANTE_ENUM)
+        val examinables = response.items.filter {
+            it.nature in setOf(NatureItem.FIELD, NatureItem.VARIABLE, NatureItem.PARAMETER, NatureItem.CONSTANTE_ENUM)
         }
         for (item in examinables) {
-            val texte = item.texteInsertion ?: item.libelle
-            val apresSource = SocleCoherence.insererSuggestion(
-                sourceNom,
+            val text = item.textInsertion ?: item.label
+            val afterSource = SocleConsistency.insertSuggestion(
+                sourceName,
                 caret,
-                SocleCoherence.longueurPrefixeAuCaret(sourceNom, caret),
-                texte,
-                item.editionsAdditionnelles,
+                SocleConsistency.lengthPrefixAuCaret(sourceName, caret),
+                text,
+                item.editsAdditional,
             )
-            val erreurs = SocleCoherence.erreurs(SocleCoherence.temoinNeuf().diagnose("/app/Salle.java", apresSource))
-            val deResolution = erreurs.filter(SocleCoherence::estErreurDeResolution)
-            if (deResolution.isEmpty()) {
-                rapport.mesure()
+            val errors = SocleConsistency.errors(SocleConsistency.witnessNeuf().diagnose("/app/Salle.java", afterSource))
+            val ofResolution = errors.filter(SocleConsistency::isErrorOfResolution)
+            if (ofResolution.isEmpty()) {
+                report.measure()
             } else {
-                deResolution.forEach {
-                    rapport.violer(
-                        "item « ${item.libelle} » (${item.nature}) : erreur de résolution après insertion — ${it.message}",
+                ofResolution.forEach {
+                    report.violate(
+                        "item « ${item.label} » (${item.nature}) : erreur de résolution après insertion — ${it.message}",
                         "suggestion inaccessible/inexistante dans le contexte (G-004)",
                     )
                 }
             }
         }
         assertTrue(examinables.isNotEmpty(), "la position NOM doit proposer au moins une variable/champ/paramètre")
-        rapport.clore("${examinables.size} items sémantiques examinés")
+        report.close("${examinables.size} items sémantiques examinés")
     }
 
     @Test
-    fun `suggestions de membres inserables (position MEMBRE, mesure)`() {
-        val rapport = SocleCoherence.Rapport("P6", "suggestions résolubles — position MEMBRE (`prenom.|;`)")
-        val moteur = MoteurJava()
-        val caret = sourceMembre.indexOf("prenom.") + "prenom.".length
-        val reponse = classification(moteur, "/app/SalleMembre.java", sourceMembre, caret)
-        if (reponse.items.isEmpty()) {
+    fun `suggestions of members inserables (position member, measure)`() {
+        val report = SocleConsistency.Report("P6", "suggestions résolubles — position MEMBRE (`prenom.|;`)")
+        val engine = JavaEngine()
+        val caret = sourceMember.indexOf("prenom.") + "prenom.".length
+        val response = classification(engine, "/app/SalleMembre.java", sourceMember, caret)
+        if (response.items.isEmpty()) {
             // Mesure (pas un échec dur) : la position membre à préfixe VIDE peut
             // encore manquer de couverture — c'est une donnée de baseline, pas un
             // crash.
-            rapport.violer(
-                "la position MEMBRE à préfixe vide ne rend aucun item (genre ${reponse.genre})",
+            report.violate(
+                "la position MEMBRE à préfixe vide ne rend aucun item (genre ${response.kind})",
                 "classification de contexte à préfixe vide (H9/G-004 — échelle de splice)",
             )
-            rapport.clore("position MEMBRE — aucun item (baseline)")
+            report.close("position MEMBRE — aucun item (baseline)")
             return
         }
-        println("[P6] position MEMBRE : genre=${reponse.genre}, ${reponse.items.size} items")
+        println("[P6] position MEMBRE : genre=${response.kind}, ${response.items.size} items")
 
-        val champValeur = reponse.items.filter { it.nature == NatureItem.CHAMP }
-        for (item in champValeur) {
-            val apresSource = SocleCoherence.insererSuggestion(
-                sourceMembre,
+        val fieldValue = response.items.filter { it.nature == NatureItem.FIELD }
+        for (item in fieldValue) {
+            val afterSource = SocleConsistency.insertSuggestion(
+                sourceMember,
                 caret,
-                SocleCoherence.longueurPrefixeAuCaret(sourceMembre, caret),
-                item.texteInsertion ?: item.libelle,
-                item.editionsAdditionnelles,
+                SocleConsistency.lengthPrefixAuCaret(sourceMember, caret),
+                item.textInsertion ?: item.label,
+                item.editsAdditional,
             )
-            val erreurs = SocleCoherence.erreurs(SocleCoherence.temoinNeuf().diagnose("/app/SalleMembre.java", apresSource))
-            val deResolution = erreurs.filter(SocleCoherence::estErreurDeResolution)
-            if (deResolution.isEmpty()) rapport.mesure() else {
-                deResolution.forEach {
-                    rapport.violer("champ « ${item.libelle} » : ${it.message}", "suggestion inaccessible (G-004)")
+            val errors = SocleConsistency.errors(SocleConsistency.witnessNeuf().diagnose("/app/SalleMembre.java", afterSource))
+            val ofResolution = errors.filter(SocleConsistency::isErrorOfResolution)
+            if (ofResolution.isEmpty()) report.measure() else {
+                ofResolution.forEach {
+                    report.violate("champ « ${item.label} » : ${it.message}", "suggestion inaccessible (G-004)")
                 }
             }
         }
 
         // Les méthodes : convention client standard `label()` — classification
         // des erreurs (résolution = violation ; type/syntaxe = information).
-        val methodes = reponse.items.filter { it.nature == NatureItem.METHODE }.take(12)
-        for (item in methodes) {
-            val apresSource = SocleCoherence.insererSuggestion(
-                sourceMembre,
+        val methods = response.items.filter { it.nature == NatureItem.METHOD }.take(12)
+        for (item in methods) {
+            val afterSource = SocleConsistency.insertSuggestion(
+                sourceMember,
                 caret,
-                SocleCoherence.longueurPrefixeAuCaret(sourceMembre, caret),
-                (item.texteInsertion ?: item.libelle) + "()",
-                item.editionsAdditionnelles,
+                SocleConsistency.lengthPrefixAuCaret(sourceMember, caret),
+                (item.textInsertion ?: item.label) + "()",
+                item.editsAdditional,
             )
-            val erreurs = SocleCoherence.erreurs(SocleCoherence.temoinNeuf().diagnose("/app/SalleMembre.java", apresSource))
-            val deResolution = erreurs.filter(SocleCoherence::estErreurDeResolution)
-            if (deResolution.isEmpty()) {
-                rapport.mesure()
+            val errors = SocleConsistency.errors(SocleConsistency.witnessNeuf().diagnose("/app/SalleMembre.java", afterSource))
+            val ofResolution = errors.filter(SocleConsistency::isErrorOfResolution)
+            if (ofResolution.isEmpty()) {
+                report.measure()
             } else {
-                deResolution.forEach {
-                    rapport.violer("méthode « ${item.libelle} » : ${it.message}", "suggestion inaccessible (G-004)")
+                ofResolution.forEach {
+                    report.violate("méthode « ${item.label} » : ${it.message}", "suggestion inaccessible (G-004)")
                 }
             }
         }
-        rapport.clore("${champValeur.size} champs + ${methodes.size} méthodes examinés")
+        report.close("${fieldValue.size} champs + ${methods.size} méthodes examinés")
     }
 
     @Test
-    fun `types inserables avec auto-import (position TYPE, mesure)`() {
-        val rapport = SocleCoherence.Rapport("P6", "types résolubles — position TYPE (`private Str| reserve;`)")
-        val moteur = MoteurJava()
+    fun `types inserables with auto-import (position TYPE, measure)`() {
+        val report = SocleConsistency.Report("P6", "types résolubles — position TYPE (`private Str| reserve;`)")
+        val engine = JavaEngine()
         val caret = sourceType.indexOf("Str") + "Str".length
-        val reponse = classification(moteur, "/app/SalleType.java", sourceType, caret)
-        assertTrue(reponse.items.isNotEmpty(), "la position TYPE doit proposer des types")
-        println("[P6] position TYPE : genre=${reponse.genre}, ${reponse.items.size} items")
+        val response = classification(engine, "/app/SalleType.java", sourceType, caret)
+        assertTrue(response.items.isNotEmpty(), "la position TYPE doit proposer des types")
+        println("[P6] position TYPE : genre=${response.kind}, ${response.items.size} items")
 
-        val types = reponse.items.filter { it.nature in setOf(NatureItem.CLASSE, NatureItem.INTERFACE) }.take(12)
+        val types = response.items.filter { it.nature in setOf(NatureItem.CLASSE, NatureItem.INTERFACE) }.take(12)
         for (item in types) {
-            val apresSource = SocleCoherence.insererSuggestion(
+            val afterSource = SocleConsistency.insertSuggestion(
                 sourceType,
                 caret,
-                SocleCoherence.longueurPrefixeAuCaret(sourceType, caret),
-                item.texteInsertion ?: item.libelle,
-                item.editionsAdditionnelles,
+                SocleConsistency.lengthPrefixAuCaret(sourceType, caret),
+                item.textInsertion ?: item.label,
+                item.editsAdditional,
             )
-            val erreurs = SocleCoherence.erreurs(SocleCoherence.temoinNeuf().diagnose("/app/SalleType.java", apresSource))
-            val deResolution = erreurs.filter(SocleCoherence::estErreurDeResolution)
-            if (deResolution.isEmpty()) {
-                rapport.mesure()
+            val errors = SocleConsistency.errors(SocleConsistency.witnessNeuf().diagnose("/app/SalleType.java", afterSource))
+            val ofResolution = errors.filter(SocleConsistency::isErrorOfResolution)
+            if (ofResolution.isEmpty()) {
+                report.measure()
             } else {
-                deResolution.forEach {
-                    rapport.violer(
-                        "type « ${item.libelle} » : ${it.message} (auto-import=${item.autoImportFqn})",
+                ofResolution.forEach {
+                    report.violate(
+                        "type « ${item.label} » : ${it.message} (auto-import=${item.autoImportFqn})",
                         "suggestion de type non résoluble malgré l'auto-import (G-004)",
                     )
                 }
             }
         }
         assertTrue(types.isNotEmpty(), "la position TYPE doit proposer au moins un type simple")
-        rapport.clore("${types.size} types examinés")
+        report.close("${types.size} types examinés")
     }
 
     /** Garde de compilation : le genre INCONNU existe (référence de l'énum). */
     @Test
-    fun `genres de contexte referables`() {
-        assertTrue(GenreContexte.INCONNU.name.isNotEmpty())
+    fun `kinds of context referables`() {
+        assertTrue(KindContext.UNKNOWN.name.isNotEmpty())
     }
 }

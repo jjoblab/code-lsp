@@ -39,7 +39,7 @@ CLASSES_MAIN="lsp-java/moteur/build/classes/kotlin/main"
 JAR_ECJ="ecj-art/build/ecj-patche/ecj-3.40.0-art.jar"
 
 for chemin in "$CLASSES_BANC" "$CLASSES_MAIN" "$JAR_ECJ"; do
-    [ -e "$chemin" ] || { echo "ERREUR : $chemin absent (build incomplet)." >&2; exit 1; }
+    [ -e "$chemin" ] || { echo "ERROR : $chemin absent (build incomplet)." >&2; exit 1; }
 done
 
 # --- 2. Localiser kotlin-stdlib et lsp4j (le classpath d'exécution du banc) --
@@ -50,7 +50,7 @@ LSP4J="$(find "$HOME"/.gradle/caches/modules-2/files-2.1/org.eclipse.lsp4j/org.e
 JSONRPC="$(find "$HOME"/.gradle/caches/modules-2/files-2.1/org.eclipse.lsp4j/org.eclipse.lsp4j.jsonrpc \
     -name 'org.eclipse.lsp4j.jsonrpc-*.jar' ! -name '*sources*' 2>/dev/null | sort | tail -1)"
 for var in STDLIB LSP4J JSONRPC; do
-    [ -n "${!var}" ] || { echo "ERREUR : jar \$$var introuvable dans le cache Gradle." >&2; exit 1; }
+    [ -n "${!var}" ] || { echo "ERROR : jar \$$var introuvable dans le cache Gradle." >&2; exit 1; }
 done
 echap "stdlib: $(basename "$STDLIB") · lsp4j: $(basename "$LSP4J")"
 

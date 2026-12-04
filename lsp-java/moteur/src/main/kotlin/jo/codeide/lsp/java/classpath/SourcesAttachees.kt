@@ -39,16 +39,16 @@ public class SourcesAttachees(
 ) {
 
     /** Un canal de sources résolu (dossier plat ou zip). */
-    private sealed interface Canal {
+    private sealed interface Channel {
         /** Dossier racine des sources (`sources/android-37.2`). */
-        data class Dossier(val racine: Path) : Canal
+        data class Directory(val root: Path) : Channel
 
         /** Archive zip de sources (`lib/src.zip` du JDK). */
-        data class Zip(val chemin: Path, val fs: FileSystem) : Canal
+        data class Zip(val path: Path, val fs: FileSystem) : Channel
     }
 
     /** Les canaux découverts (ordre : android d'abord, jdk ensuite). */
-    private val canaux: List<Canal> = construireCanaux(jarsClasspath, jdkHome)
+    private val channels: List<Channel> = buildChannels(jarsClasspath, jdkHome)
 
     /**
      * Cache des sources lues par FQCN — les NÉGATIFS sont mémorisés par
@@ -61,7 +61,7 @@ public class SourcesAttachees(
 
     /** Plafond du cache texte (FQCN) — le SDK android-37 dépasse 30 Mo. */
     private companion object {
-        const val PLAFOND_CACHE = 512
+        const val CAP_CACHE = 512
     }
 
     init {
@@ -77,9 +77,9 @@ public class SourcesAttachees(
      *   absentes, type introuvable, pas de javadoc).
      */
     public fun javadocType(fqcn: String): String? {
-        val texte = texteType(fqcn) ?: return null
-        return javadocAvantDeclaration(texte) { zone ->
-            chercherDeclarationType(texte, zone, nomSimpleDe(fqcn))
+        val text = textType(fqcn) ?: return null
+        return javadocBeforeDeclaration(text) { zone ->
+            findDeclarationType(text, zone, nameSimpleOf(fqcn))
         }
     }
 
@@ -94,10 +94,10 @@ public class SourcesAttachees(
      * @param selecteur le nom de la méthode (`onCreate`).
      * @return le texte javadoc brut, ou null.
      */
-    public fun javadocMethode(fqcn: String, selecteur: String): String? {
-        val texte = texteType(fqcn) ?: return null
-        return javadocAvantDeclaration(texte) { zone ->
-            chercherDeclarationMethode(texte, zone, selecteur)
+    public fun javadocMethod(fqcn: String, selector: String): String? {
+        val text = textType(fqcn) ?: return null
+        return javadocBeforeDeclaration(text) { zone ->
+            findDeclarationMethod(text, zone, selector)
         }
     }
 
@@ -108,15 +108,15 @@ public class SourcesAttachees(
      * @param nom le nom du champ.
      * @return le texte javadoc brut, ou null.
      */
-    public fun javadocChamp(fqcn: String, nom: String): String? {
-        val texte = texteType(fqcn) ?: return null
-        return javadocAvantDeclaration(texte) { zone ->
-            chercherDeclarationChamp(texte, zone, nom)
+    public fun javadocField(fqcn: String, name: String): String? {
+        val text = textType(fqcn) ?: return null
+        return javadocBeforeDeclaration(text) { zone ->
+            findDeclarationField(text, zone, name)
         }
     }
 
     /** Vrai si au moins un canal de sources a été découvert. */
-    public val actif: Boolean get() = canaux.isNotEmpty()
+    public val active: Boolean get() = channels.isNotEmpty()
 
     /**
      * Le NOM DE FICHIER lisible du type dans les sources attachées
@@ -126,15 +126,15 @@ public class SourcesAttachees(
      * @param fqcn le nom entièrement qualifié.
      * @return le nom du fichier source, ou null (absent des canaux).
      */
-    public fun fichierType(fqcn: String): String? {
-        val relatif = fqcn.replace('.', '/') + ".java"
-        for (canal in canaux) {
-            when (canal) {
-                is Canal.Dossier -> if (Files.isRegularFile(canal.racine.resolve(relatif))) {
-                    return relatif.substringAfterLast('/')
+    public fun fileType(fqcn: String): String? {
+        val relative = fqcn.replace('.', '/') + ".java"
+        for (channel in channels) {
+            when (channel) {
+                is Channel.Directory -> if (Files.isRegularFile(channel.root.resolve(relative))) {
+                    return relative.substringAfterLast('/')
                 }
-                is Canal.Zip -> if (Files.isRegularFile(canal.fs.getPath("/$relatif"))) {
-                    return relatif.substringAfterLast('/')
+                is Channel.Zip -> if (Files.isRegularFile(channel.fs.getPath("/$relative"))) {
+                    return relative.substringAfterLast('/')
                 }
             }
         }
@@ -143,8 +143,8 @@ public class SourcesAttachees(
 
     /** Ferme les systèmes de fichiers zip ouverts. */
     public fun close() {
-        for (canal in canaux) {
-            if (canal is Canal.Zip) runCatching { canal.fs.close() }
+        for (channel in channels) {
+            if (channel is Channel.Zip) runCatching { channel.fs.close() }
         }
     }
 
@@ -153,30 +153,30 @@ public class SourcesAttachees(
     // --------------------------------------------------------------- //
 
     /** Construit les canaux : sources android du SDK (déduites du jar), puis src.zip du JDK. */
-    private fun construireCanaux(jars: List<Path>, jdkHome: Path?): List<Canal> {
-        val resultats = ArrayList<Canal>()
+    private fun buildChannels(jars: List<Path>, jdkHome: Path?): List<Channel> {
+        val results = ArrayList<Channel>()
         // 1. SDK android : le premier jar plateforme (`platforms/android-X/…`)
         //    donne la version API → `sources/android-X` à côté.
         for (jar in jars) {
             val parent = jar.parent ?: continue
             if (parent.fileName?.toString() == "platforms" || parent.parent?.fileName?.toString() == "platforms") continue
             val sdk = parent.parent ?: continue
-            val dossier = sdk.resolve("sources").resolve(parent.fileName ?: continue)
-            if (Files.isDirectory(dossier)) {
-                resultats.add(Canal.Dossier(dossier))
+            val directory = sdk.resolve("sources").resolve(parent.fileName ?: continue)
+            if (Files.isDirectory(directory)) {
+                results.add(Channel.Directory(directory))
                 break
             }
         }
         // Forme repli : jar posé directement SOUS `platforms/android-37.2/`.
-        if (resultats.isEmpty()) {
+        if (results.isEmpty()) {
             for (jar in jars) {
                 val parent = jar.parent ?: continue
                 if (parent.fileName?.toString()?.startsWith("android-") == true &&
                     parent.parent?.fileName?.toString() == "platforms"
                 ) {
-                    val dossier = parent.parent.parent?.resolve("sources")?.resolve(parent.fileName) ?: continue
-                    if (Files.isDirectory(dossier)) {
-                        resultats.add(Canal.Dossier(dossier))
+                    val directory = parent.parent.parent?.resolve("sources")?.resolve(parent.fileName) ?: continue
+                    if (Files.isDirectory(directory)) {
+                        results.add(Channel.Directory(directory))
                         break
                     }
                 }
@@ -184,21 +184,21 @@ public class SourcesAttachees(
         }
         // 2. JDK : `lib/src.zip` (JAVA_HOME explicite, puis déduction
         //    depuis le java courant — miroir des sondes jdkHome moteur).
-        val home = jdkHome ?: homeDuJavaCourant()
+        val home = jdkHome ?: homeOfJavaCurrent()
         val srcZip = home?.resolve("lib")?.resolve("src.zip")
         if (srcZip != null && Files.isRegularFile(srcZip)) {
             runCatching {
                 val fs = FileSystems.newFileSystem(srcZip, mapOf("java.util.zip.ZipFile" to "true"))
-                resultats.add(Canal.Zip(srcZip, fs))
+                results.add(Channel.Zip(srcZip, fs))
             }
         }
-        return resultats
+        return results
     }
 
     /** Le JAVA_HOME déduit du java qui exécute (`…/lib/…` du chemin binaire). */
-    private fun homeDuJavaCourant(): Path? {
-        val cle = "java.home"
-        val home = System.getProperty(cle) ?: return null
+    private fun homeOfJavaCurrent(): Path? {
+        val key = "java.home"
+        val home = System.getProperty(key) ?: return null
         return runCatching { Path.of(home) }.getOrNull()
     }
 
@@ -207,44 +207,44 @@ public class SourcesAttachees(
     // --------------------------------------------------------------- //
 
     /** Le texte source du type (cache par FQCN, canaux dans l'ordre). */
-    private fun texteType(fqcn: String): String? {
+    private fun textType(fqcn: String): String? {
         val enCache = cacheSources[fqcn]
         if (enCache != null) return enCache as? String
-        val relatif = fqcn.replace('.', '/') + ".java"
-        var texte: String? = null
-        for (canal in canaux) {
-            texte = when (canal) {
-                is Canal.Dossier -> lireFichier(canal.racine.resolve(relatif))
-                is Canal.Zip -> {
+        val relative = fqcn.replace('.', '/') + ".java"
+        var text: String? = null
+        for (channel in channels) {
+            text = when (channel) {
+                is Channel.Directory -> lireFile(channel.root.resolve(relative))
+                is Channel.Zip -> {
                     // Le src.zip du JDK range les sources sous <module>/
                     // (java.base/java/lang/String.java) — le chemin nu ET
                     // le chemin préfixé par le module déduit du paquet
                     // (java.lang → java.base, javax.crypto → java.base)
                     // sont sondés.
                     var lu: String? = null
-                    val direct = canal.fs.getPath("/$relatif")
-                    if (Files.isRegularFile(direct)) lu = lireFichier(direct)
+                    val direct = channel.fs.getPath("/$relative")
+                    if (Files.isRegularFile(direct)) lu = lireFile(direct)
                     if (lu == null) {
-                        val module = moduleDuPaquet(fqcn.substringBeforeLast('.', ""))
+                        val module = moduleOfPkg(fqcn.substringBeforeLast('.', ""))
                         if (module != null) {
-                            val prefixe = canal.fs.getPath("/$module/$relatif")
-                            if (Files.isRegularFile(prefixe)) lu = lireFichier(prefixe)
+                            val prefix = channel.fs.getPath("/$module/$relative")
+                            if (Files.isRegularFile(prefix)) lu = lireFile(prefix)
                         }
                     }
                     // Repli : balayer les entrées du zip par SUFFIXE (un
                     // src.zip à plat, ou un module inattendu).
                     if (lu == null) {
-                        val cible = relatif.substringAfterLast('/')
-                        val paquet = relatif.substringBeforeLast('/')
-                        val prefixeModule = moduleDuPaquet(fqcn.substringBeforeLast('.', ""))
-                        for (canalChemin in canal.fs.rootDirectories) {
-                            val candidats = ArrayList<String>()
-                            if (prefixeModule != null) candidats.add("$prefixeModule/$relatif")
-                            candidats.add(relatif)
-                            for (candidat in candidats) {
-                                val chemin = canalChemin.resolve(candidat)
-                                if (Files.isRegularFile(chemin)) {
-                                    lu = lireFichier(chemin)
+                        val target = relative.substringAfterLast('/')
+                        val pkg = relative.substringBeforeLast('/')
+                        val prefixModule = moduleOfPkg(fqcn.substringBeforeLast('.', ""))
+                        for (channelPath in channel.fs.rootDirectories) {
+                            val candidates = ArrayList<String>()
+                            if (prefixModule != null) candidates.add("$prefixModule/$relative")
+                            candidates.add(relative)
+                            for (candidate in candidates) {
+                                val path = channelPath.resolve(candidate)
+                                if (Files.isRegularFile(path)) {
+                                    lu = lireFile(path)
                                     break
                                 }
                             }
@@ -254,16 +254,16 @@ public class SourcesAttachees(
                     lu
                 }
             }
-            if (texte != null) break
+            if (text != null) break
         }
-        if (cacheSources.size >= PLAFOND_CACHE) cacheSources.clear()
-        cacheSources[fqcn] = texte ?: Absente
-        return texte
+        if (cacheSources.size >= CAP_CACHE) cacheSources.clear()
+        cacheSources[fqcn] = text ?: Absente
+        return text
     }
 
     /** Lecture d'un fichier texte UTF-8 (null silencieux — contrat honnête). */
-    private fun lireFichier(chemin: Path): String? = runCatching {
-        Files.readString(chemin, Charsets.UTF_8)
+    private fun lireFile(path: Path): String? = runCatching {
+        Files.readString(path, Charsets.UTF_8)
     }.getOrNull()
 
     // --------------------------------------------------------------- //
@@ -283,98 +283,98 @@ public class SourcesAttachees(
      * lignes est couverte : on remonte tant que la ligne précédente
      * ressemble à un prologue de déclaration).
      */
-    private fun javadocAvantDeclaration(
-        texte: String,
-        trouverDeclaration: (Int) -> Int,
+    private fun javadocBeforeDeclaration(
+        text: String,
+        findDeclaration: (Int) -> Int,
     ): String? {
-        val borne = minOf(texte.length, BORNE_SCAN)
-        val positionDeclaration = trouverDeclaration(borne)
+        val bound = minOf(text.length, BOUND_SCAN)
+        val positionDeclaration = findDeclaration(bound)
         if (positionDeclaration < 0) return null
         // 1. Début de la LIGNE portant le mot-clé de la déclaration.
-        var debutLigne = texte.lastIndexOf('\n', positionDeclaration) + 1
+        var startLine = text.lastIndexOf('\n', positionDeclaration) + 1
         // 2. Remonter les lignes de PROLOGUE : modificateurs, annotations,
         //    types génériques éclatés — une ligne est un prologue si elle
         //    n'est ni vide, ni un commentaire, ni une accolade fermante.
-        while (debutLigne > 0) {
-            val finLignePrecedente = debutLigne - 1
-            val debutLignePrecedente = texte.lastIndexOf('\n', finLignePrecedente - 1) + 1
-            val lignePrecedente = texte.substring(debutLignePrecedente, finLignePrecedente).trim()
-            if (lignePrecedente.isEmpty()) break
-            if (lignePrecedente.endsWith("*/")) {
+        while (startLine > 0) {
+            val endLinePrevious = startLine - 1
+            val startLinePrevious = text.lastIndexOf('\n', endLinePrevious - 1) + 1
+            val linePrevious = text.substring(startLinePrevious, endLinePrevious).trim()
+            if (linePrevious.isEmpty()) break
+            if (linePrevious.endsWith("*/")) {
                 // La javadoc : extraire du "/**" le plus proche en amont.
-                val ouverture = texte.lastIndexOf("/**", debutLignePrecedente)
-                if (ouverture >= 0) return texte.substring(ouverture, finLignePrecedente)
+                val opening = text.lastIndexOf("/**", startLinePrevious)
+                if (opening >= 0) return text.substring(opening, endLinePrevious)
                 break
             }
-            if (lignePrecedente.startsWith("//")) {
+            if (linePrevious.startsWith("//")) {
                 // Commentaire de ligne du PROLOGUE (cas réel du SDK :
                 // « // Strictly speaking this should be marked as @Nullable… »
                 // entre la javadoc et la déclaration findViewById) : le
                 // franchir et continuer à remonter.
-                debutLigne = debutLignePrecedente
+                startLine = startLinePrevious
                 continue
             }
-            if (lignePrecedente.startsWith("*") || lignePrecedente.startsWith("/*") ||
-                lignePrecedente.startsWith("}") || lignePrecedente.startsWith("{")
+            if (linePrevious.startsWith("*") || linePrevious.startsWith("/*") ||
+                linePrevious.startsWith("}") || linePrevious.startsWith("{")
             ) {
                 break
             }
             // Ligne de prologue (modificateur/annotation/générique) :
             // continuer à remonter.
-            debutLigne = debutLignePrecedente
+            startLine = startLinePrevious
         }
         return null
     }
 
     /** La position de la déclaration du TYPE public/package (mot-clé + nom). */
-    private fun chercherDeclarationType(texte: String, borne: Int, nomSimple: String): Int {
-        for (motCle in listOf("class ", "interface ", "enum ", "record ", "@interface ")) {
-            var depuis = 0
+    private fun findDeclarationType(text: String, bound: Int, nameSimple: String): Int {
+        for (wordKey in listOf("class ", "interface ", "enum ", "record ", "@interface ")) {
+            var since = 0
             while (true) {
-                val i = texte.indexOf(motCle, depuis)
-                if (i < 0 || i >= borne) break
-                val apres = i + motCle.length
-                if (texte.regionMatches(apres, nomSimple, 0, nomSimple.length) &&
-                    !apresEstIdent(texte, apres + nomSimple.length) &&
-                    !dansUnCommentaire(texte, i)
+                val i = text.indexOf(wordKey, since)
+                if (i < 0 || i >= bound) break
+                val after = i + wordKey.length
+                if (text.regionMatches(after, nameSimple, 0, nameSimple.length) &&
+                    !afterIsIdent(text, after + nameSimple.length) &&
+                    !inUnComment(text, i)
                 ) {
                     return i
                 }
-                depuis = i + 1
+                since = i + 1
             }
         }
         return -1
     }
 
     /** La position de la déclaration d'une MÉTHODE (sélecteur + `(`). */
-    private fun chercherDeclarationMethode(texte: String, borne: Int, selecteur: String): Int {
-        var depuis = 0
+    private fun findDeclarationMethod(text: String, bound: Int, selector: String): Int {
+        var since = 0
         while (true) {
-            val i = texte.indexOf(selecteur, depuis)
-            if (i < 0 || i >= borne) break
-            val apres = i + selecteur.length
-            if (!avantEstIdent(texte, i) && !apresEstIdent(texte, apres) && texte.startsWith("(", apres) &&
-                !dansUnCommentaire(texte, i)
+            val i = text.indexOf(selector, since)
+            if (i < 0 || i >= bound) break
+            val after = i + selector.length
+            if (!beforeIsIdent(text, i) && !afterIsIdent(text, after) && text.startsWith("(", after) &&
+                !inUnComment(text, i)
             ) {
                 return i
             }
-            depuis = i + 1
+            since = i + 1
         }
         return -1
     }
 
     /** La position de la déclaration d'un CHAMP (nom + ` =` / `;`). */
-    private fun chercherDeclarationChamp(texte: String, borne: Int, nom: String): Int {
-        var depuis = 0
+    private fun findDeclarationField(text: String, bound: Int, name: String): Int {
+        var since = 0
         while (true) {
-            val i = texte.indexOf(nom, depuis)
-            if (i < 0 || i >= borne) break
-            val apres = i + nom.length
-            if (!avantEstIdent(texte, i) && !apresEstIdent(texte, apres) && !dansUnCommentaire(texte, i)) {
-                val c = texte.getOrNull(apres)
+            val i = text.indexOf(name, since)
+            if (i < 0 || i >= bound) break
+            val after = i + name.length
+            if (!beforeIsIdent(text, i) && !afterIsIdent(text, after) && !inUnComment(text, i)) {
+                val c = text.getOrNull(after)
                 if (c == '=' || c == ';' || (c != null && c.isWhitespace())) return i
             }
-            depuis = i + 1
+            since = i + 1
         }
         return -1
     }
@@ -387,39 +387,39 @@ public class SourcesAttachees(
      * gagne. Balayage des marqueurs en amont de la position : le dernier
      * ouvrant non fermé décide.
      */
-    internal fun dansUnCommentaire(texte: String, position: Int): Boolean {
-        var ouverture = -1
-        var chercheDepuis = 0
+    internal fun inUnComment(text: String, position: Int): Boolean {
+        var opening = -1
+        var findSince = 0
         while (true) {
-            val bloc = texte.indexOf("/*", chercheDepuis)
+            val bloc = text.indexOf("/*", findSince)
             if (bloc < 0 || bloc >= position) break
-            val fermeture = texte.indexOf("*/", bloc + 2)
-            if (fermeture < 0 || fermeture >= position) {
-                ouverture = bloc
+            val closing = text.indexOf("*/", bloc + 2)
+            if (closing < 0 || closing >= position) {
+                opening = bloc
                 break
             }
-            chercheDepuis = fermeture + 2
+            findSince = closing + 2
         }
-        if (ouverture >= 0) return true
+        if (opening >= 0) return true
         // Commentaire de ligne : le « // » le plus proche sur la MÊME ligne.
-        var ligneDebut = texte.lastIndexOf('\n', position - 1) + 1
+        var lineStart = text.lastIndexOf('\n', position - 1) + 1
         while (true) {
-            val l = texte.indexOf("//", ligneDebut)
+            val l = text.indexOf("//", lineStart)
             if (l < 0 || l >= position) return false
             return true
         }
     }
 
     /** Vrai si le caractère AVANT la position étend un identifiant. */
-    private fun avantEstIdent(texte: String, position: Int): Boolean =
-        position > 0 && (texte[position - 1].isJavaIdentifierPart())
+    private fun beforeIsIdent(text: String, position: Int): Boolean =
+        position > 0 && (text[position - 1].isJavaIdentifierPart())
 
     /** Vrai si le caractère À la position étend un identifiant. */
-    private fun apresEstIdent(texte: String, position: Int): Boolean =
-        position < texte.length && texte[position].isJavaIdentifierPart()
+    private fun afterIsIdent(text: String, position: Int): Boolean =
+        position < text.length && text[position].isJavaIdentifierPart()
 
     /** Le nom simple d'un FQCN (dernier segment). */
-    private fun nomSimpleDe(fqcn: String): String = fqcn.substringAfterLast('.')
+    private fun nameSimpleOf(fqcn: String): String = fqcn.substringAfterLast('.')
 
     /**
      * Le module JPMS le plus probable d'un paquet (src.zip du JDK range
@@ -427,22 +427,22 @@ public class SourcesAttachees(
      * null si le paquet n'est pas un paquet JDK connu (le repli par
      * chemin direct a déjà été tenté).
      */
-    internal fun moduleDuPaquet(paquet: String): String? = when {
-        paquet.startsWith("java.lang") && paquet != "java.lang.annotation" && paquet != "java.lang.instrument" -> "java.base"
-        paquet.startsWith("java.util") && !paquet.startsWith("java.util.jar") && !paquet.startsWith("java.util.zip") -> "java.base"
-        paquet.startsWith("java.io") || paquet.startsWith("java.nio") || paquet.startsWith("java.net") ||
-            paquet.startsWith("java.security") || paquet.startsWith("java.text") || paquet.startsWith("java.time") ||
-            paquet.startsWith("java.math") || paquet.startsWith("java.rmi") == false && paquet == "java.lang.ref" -> "java.base"
-        paquet.startsWith("javax.crypto") || paquet.startsWith("javax.net") || paquet.startsWith("javax.security") -> "java.base"
-        paquet.startsWith("javax.swing") || paquet.startsWith("javax.accessibility") -> "java.desktop"
-        paquet.startsWith("javax.xml") -> "java.xml"
-        paquet.startsWith("java.sql") || paquet.startsWith("javax.sql") -> "java.sql"
-        paquet.startsWith("java.rmi") || paquet.startsWith("java.rmi.") -> "java.rmi"
-        paquet.startsWith("jdk.") -> "jdk.unsupported"
-        paquet.startsWith("com.sun.") -> null
+    internal fun moduleOfPkg(pkg: String): String? = when {
+        pkg.startsWith("java.lang") && pkg != "java.lang.annotation" && pkg != "java.lang.instrument" -> "java.base"
+        pkg.startsWith("java.util") && !pkg.startsWith("java.util.jar") && !pkg.startsWith("java.util.zip") -> "java.base"
+        pkg.startsWith("java.io") || pkg.startsWith("java.nio") || pkg.startsWith("java.net") ||
+            pkg.startsWith("java.security") || pkg.startsWith("java.text") || pkg.startsWith("java.time") ||
+            pkg.startsWith("java.math") || pkg.startsWith("java.rmi") == false && pkg == "java.lang.ref" -> "java.base"
+        pkg.startsWith("javax.crypto") || pkg.startsWith("javax.net") || pkg.startsWith("javax.security") -> "java.base"
+        pkg.startsWith("javax.swing") || pkg.startsWith("javax.accessibility") -> "java.desktop"
+        pkg.startsWith("javax.xml") -> "java.xml"
+        pkg.startsWith("java.sql") || pkg.startsWith("javax.sql") -> "java.sql"
+        pkg.startsWith("java.rmi") || pkg.startsWith("java.rmi.") -> "java.rmi"
+        pkg.startsWith("jdk.") -> "jdk.unsupported"
+        pkg.startsWith("com.sun.") -> null
         else -> "java.base"
     }
 
     /** La zone de tête scannée pour chercher une déclaration. */
-    private val BORNE_SCAN = 300_000
+    private val BOUND_SCAN = 300_000
 }

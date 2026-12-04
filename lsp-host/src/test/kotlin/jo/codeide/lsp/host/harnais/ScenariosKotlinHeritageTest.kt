@@ -42,15 +42,15 @@ import java.util.concurrent.TimeUnit
 @Suppress("TooManyFunctions")
 class ScenariosKotlinHeritageTest {
     /** Ouvre un fichier du projet (texte disque) et retourne l'URI. */
-    private fun ouvrir(
+    private fun open(
         connexion: OutilsHarnais.Connexion,
-        cheminRelatif: String,
-        texte: String,
+        pathRelative: String,
+        text: String,
         langage: String = "kotlin",
     ): String {
-        val uri = File(connexion.racine, cheminRelatif).toURI().toString()
-        connexion.distant.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, langage, 1, texte)),
+        val uri = File(connexion.root, pathRelative).toURI().toString()
+        connexion.remote.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, langage, 1, text)),
         )
         return uri
     }
@@ -79,7 +79,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = ouvrir(connexion, "src/jo/demo/MonActivite.kt", source)
+            val uri = open(connexion, "src/jo/demo/MonActivite.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(
                 0,
@@ -108,7 +108,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = ouvrir(connexion, "src/jo/demo/Inconnu.kt", source)
+            val uri = open(connexion, "src/jo/demo/Inconnu.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(1, nonResolus.size, "le vrai inconnu DOIT rester signalé")
             assertEquals(DiagnosticSeverity.Error, nonResolus.single().severity)
@@ -133,8 +133,8 @@ class ScenariosKotlinHeritageTest {
 
                 open class BaseActivite : Activity()
                 """.trimIndent() + "\n"
-            ouvrir(connexion, "src/jo/demo/BaseActivite.kt", base)
-            val enfant =
+            open(connexion, "src/jo/demo/BaseActivite.kt", base)
+            val child =
                 """
                 package jo.demo
 
@@ -144,7 +144,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = ouvrir(connexion, "src/jo/demo/Enfant.kt", enfant)
+            val uri = open(connexion, "src/jo/demo/Enfant.kt", child)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(
                 0,
@@ -171,7 +171,7 @@ class ScenariosKotlinHeritageTest {
                   }
                 }
                 """.trimIndent() + "\n"
-            val uri = ouvrir(connexion, "src/jo/demo/TouteSeule.kt", source)
+            val uri = open(connexion, "src/jo/demo/TouteSeule.kt", source)
             val nonResolus = nonResolus(connexion, uri)
             assertEquals(1, nonResolus.size, "sans supertype, la voie héritée ne prouve RIEN")
             assertTrue(nonResolus.single().message.contains("methodeQuiNexistePas"))

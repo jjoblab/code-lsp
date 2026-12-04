@@ -54,20 +54,20 @@ import java.util.concurrent.TimeUnit
 class ScenariosJavaAndroidTest {
     /** Ouvre MainActivity.java et retourne son URI. */
     private fun ouvrirMainActivity(connexion: OutilsHarnais.Connexion): String {
-        val uri = File(connexion.racine, "src/com/ex/app/MainActivity.java").toURI().toString()
-        val texte = File(connexion.racine, "src/com/ex/app/MainActivity.java").readText()
-        connexion.distant.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "java", 1, texte)),
+        val uri = File(connexion.root, "src/com/ex/app/MainActivity.java").toURI().toString()
+        val text = File(connexion.root, "src/com/ex/app/MainActivity.java").readText()
+        connexion.remote.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "java", 1, text)),
         )
         return uri
     }
 
     /** Pousse la sync de production (JSON sur disque → notification). */
     private fun pousserSync(connexion: OutilsHarnais.Connexion) {
-        val fichier = ecrireClasspathJava(connexion.racine, OutilsHarnais.androidJar)
+        val file = ecrireClasspathJava(connexion.root, OutilsHarnais.androidJar)
         connexion.endpoint.notify(
             "harnais/appliquerClasspath",
-            mapOf("chemin" to fichier.absolutePath),
+            mapOf("chemin" to file.absolutePath),
         )
     }
 
@@ -87,26 +87,26 @@ class ScenariosJavaAndroidTest {
             // RÉGIME DÉFAUT AVANT SYNC : le moteur défaut (jrt desktop,
             // sans racines sources du module) ne connaît NI Greeter NI
             // ActivityMainBinding — LE SYMPTÔME RAPPORTÉ.
-            val avant = client(connexion).attendre(uri) { p -> p.diagnostics.isNotEmpty() }
-            val greeterAvant = erreurNonResolue(avant, "Greeter cannot be resolved")
+            val before = client(connexion).attendre(uri) { p -> p.diagnostics.isNotEmpty() }
+            val greeterAvant = erreurNonResolue(before, "Greeter cannot be resolved")
             assertNotNull(
                 greeterAvant,
                 "avant sync, le régime défaut doit signaler Greeter non résolu " +
-                    "(symptôme du propriétaire) — reçus : ${avant.diagnostics.map { it.message }}",
+                    "(symptôme du propriétaire) — reçus : ${before.diagnostics.map { it.message }}",
             )
 
             // SYNC DE PRODUCTION → modèle → moteur :app → ContextListener
             // → live-republish des documents ouverts.
             pousserSync(connexion)
 
-            val apres =
-                client(connexion).attendre(uri, delaiMs = 60_000) { p ->
+            val after =
+                client(connexion).attendre(uri, delayMs = 60_000) { p ->
                     p.diagnostics.none { d -> d.message.contains("cannot be resolved", ignoreCase = true) }
                 }
             assertEquals(
                 0,
-                apres.diagnostics.count { d -> d.message.contains("cannot be resolved", ignoreCase = true) },
-                "après sync, AUCUN « cannot be resolved » ne doit rester : ${apres.diagnostics.map { it.message }}",
+                after.diagnostics.count { d -> d.message.contains("cannot be resolved", ignoreCase = true) },
+                "après sync, AUCUN « cannot be resolved » ne doit rester : ${after.diagnostics.map { it.message }}",
             )
         } finally {
             connexion.arreter()
@@ -118,20 +118,20 @@ class ScenariosJavaAndroidTest {
         val connexion = demarrerServeurJava("d1bis")
         try {
             val uri = ouvrirMainActivity(connexion)
-            val avant = client(connexion).attendre(uri) { p -> p.diagnostics.isNotEmpty() }
+            val before = client(connexion).attendre(uri) { p -> p.diagnostics.isNotEmpty() }
             assertNotNull(
-                erreurNonResolue(avant, "ActivityMainBinding cannot be resolved"),
+                erreurNonResolue(before, "ActivityMainBinding cannot be resolved"),
                 "avant sync, le régime défaut doit signaler le ViewBinding " +
-                    "(symptôme du propriétaire) — reçus : ${avant.diagnostics.map { it.message }}",
+                    "(symptôme du propriétaire) — reçus : ${before.diagnostics.map { it.message }}",
             )
             pousserSync(connexion)
-            val apres =
-                client(connexion).attendre(uri, delaiMs = 60_000) { p ->
+            val after =
+                client(connexion).attendre(uri, delayMs = 60_000) { p ->
                     p.diagnostics.none { d -> d.message.contains("cannot be resolved", ignoreCase = true) }
                 }
             assertEquals(
                 0,
-                apres.diagnostics.count { d -> d.message.contains("ActivityMainBinding") },
+                after.diagnostics.count { d -> d.message.contains("ActivityMainBinding") },
                 "le ViewBinding de la racine generated doit résoudre sur le moteur :app",
             )
         } finally {
@@ -150,22 +150,22 @@ class ScenariosJavaAndroidTest {
             // orchestrateur — la requête qui suit route par l'instantané).
             Thread.sleep(1_500)
             val uri = ouvrirMainActivity(connexion)
-            val texte = File(connexion.racine, "src/com/ex/app/MainActivity.java").readText()
-            val decalage = texte.indexOf("greeter.saluer()")
-            assertTrue(decalage >= 0, "l'usage de Greeter doit exister dans MainActivity.java")
+            val text = File(connexion.root, "src/com/ex/app/MainActivity.java").readText()
+            val offset = text.indexOf("greeter.saluer()")
+            assertTrue(offset >= 0, "l'usage de Greeter doit exister dans MainActivity.java")
             // La position du TYPE « Greeter » dans la déclaration du champ.
-            val positionGreeter = OutilsHarnais.positionDe(texte, texte.indexOf("Greeter greeter"))
+            val positionGreeter = OutilsHarnais.positionOf(text, text.indexOf("Greeter greeter"))
 
-            val reponse =
-                connexion.distant.textDocumentService
+            val response =
+                connexion.remote.textDocumentService
                     .definition(
                         DefinitionParams(TextDocumentIdentifier(uri), positionGreeter),
                     ).get(120, TimeUnit.SECONDS)
-            val cibles: List<Location> = reponse.left ?: emptyList()
+            val targets: List<Location> = response.left ?: emptyList()
             assertTrue(
-                cibles.any { l -> l.uri.endsWith("Greeter.java") },
+                targets.any { l -> l.uri.endsWith("Greeter.java") },
                 "la définition de Greeter doit atterrir dans Greeter.java — reçues : " +
-                    cibles.map { it.uri },
+                    targets.map { it.uri },
             )
         } finally {
             connexion.arreter()
@@ -179,29 +179,29 @@ class ScenariosJavaAndroidTest {
             pousserSync(connexion)
             Thread.sleep(1_500)
             val uri = ouvrirMainActivity(connexion)
-            val texte = File(connexion.racine, "src/com/ex/app/MainActivity.java").readText()
-            val positionGreeter = OutilsHarnais.positionDe(texte, texte.indexOf("Greeter greeter"))
-            val contexte = ReferenceContext()
-            contexte.setIncludeDeclaration(true)
-            val reponse =
-                connexion.distant.textDocumentService
+            val text = File(connexion.root, "src/com/ex/app/MainActivity.java").readText()
+            val positionGreeter = OutilsHarnais.positionOf(text, text.indexOf("Greeter greeter"))
+            val context = ReferenceContext()
+            context.setIncludeDeclaration(true)
+            val response =
+                connexion.remote.textDocumentService
                     .references(
                         ReferenceParams(
                             TextDocumentIdentifier(uri),
                             positionGreeter,
-                            contexte,
+                            context,
                         ),
                     ).get(120, TimeUnit.SECONDS)
-            assertNotNull(reponse, "references ne doit jamais être null")
+            assertNotNull(response, "references ne doit jamais être null")
             assertTrue(
-                reponse.size >= 2,
+                response.size >= 2,
                 "Greeter est référencé au moins DEUX fois (déclaration du champ + usage saluer()) " +
-                    "— reçues : ${reponse.size}",
+                    "— reçues : ${response.size}",
             )
             assertTrue(
-                reponse.any { l -> l.uri.endsWith("MainActivity.java") },
+                response.any { l -> l.uri.endsWith("MainActivity.java") },
                 "les occurrences de MÊME PAQUET vivent dans MainActivity.java — reçues : " +
-                    reponse.map { it.uri },
+                    response.map { it.uri },
             )
         } finally {
             connexion.arreter()
@@ -215,19 +215,19 @@ class ScenariosJavaAndroidTest {
             pousserSync(connexion)
             Thread.sleep(1_500)
             val uri = ouvrirMainActivity(connexion)
-            val texte = File(connexion.racine, "src/com/ex/app/MainActivity.java").readText()
+            val text = File(connexion.root, "src/com/ex/app/MainActivity.java").readText()
             val positionBinding =
-                OutilsHarnais.positionDe(texte, texte.indexOf("ActivityMainBinding.inflate"))
-            val reponse =
-                connexion.distant.textDocumentService
+                OutilsHarnais.positionOf(text, text.indexOf("ActivityMainBinding.inflate"))
+            val response =
+                connexion.remote.textDocumentService
                     .definition(
                         DefinitionParams(TextDocumentIdentifier(uri), positionBinding),
                     ).get(120, TimeUnit.SECONDS)
-            val cibles: List<Location> = reponse.left ?: emptyList()
+            val targets: List<Location> = response.left ?: emptyList()
             assertTrue(
-                cibles.any { l -> l.uri.contains("generated") && l.uri.endsWith("ActivityMainBinding.java") },
+                targets.any { l -> l.uri.contains("generated") && l.uri.endsWith("ActivityMainBinding.java") },
                 "la définition du ViewBinding doit atterrir dans la racine GENERATED du module " +
-                    "— reçues : ${cibles.map { it.uri }}",
+                    "— reçues : ${targets.map { it.uri }}",
             )
         } finally {
             connexion.arreter()
@@ -243,15 +243,15 @@ class ScenariosJavaAndroidTest {
             val uri = ouvrirMainActivity(connexion)
             // La publication PROPRE peut être VIDE (aucune erreur du tout) :
             // on attend simplement l'ABSENCE du symptôme « cannot be resolved ».
-            val apres =
-                client(connexion).attendre(uri, delaiMs = 60_000) { p ->
+            val after =
+                client(connexion).attendre(uri, delayMs = 60_000) { p ->
                     p.diagnostics.none { d -> d.message.contains("cannot be resolved", ignoreCase = true) }
                 }
             assertEquals(
                 0,
-                apres.diagnostics.count { d -> d.message.contains("setContentView") },
+                after.diagnostics.count { d -> d.message.contains("setContentView") },
                 "setContentView(View) est HÉRITÉ d'android.app.Activity (android.jar) — " +
-                    "jamais de faux « cannot be resolved » : ${apres.diagnostics.map { it.message }}",
+                    "jamais de faux « cannot be resolved » : ${after.diagnostics.map { it.message }}",
             )
         } finally {
             connexion.arreter()
@@ -267,14 +267,14 @@ class ScenariosJavaAndroidTest {
         try {
             val params = org.eclipse.lsp4j.InitializeParams()
             params.workspaceFolders =
-                listOf(org.eclipse.lsp4j.WorkspaceFolder(connexion.racine.toURI().toString(), "harnais"))
-            val resultat = connexion.distant.initialize(params).get(120, TimeUnit.SECONDS)
-            val capacites = resultat.capabilities
-            assertTrue(OutilsHarnais.annonce(capacites.definitionProvider), "definitionProvider")
-            assertTrue(OutilsHarnais.annonce(capacites.typeDefinitionProvider), "typeDefinitionProvider")
-            assertTrue(OutilsHarnais.annonce(capacites.implementationProvider), "implementationProvider")
-            assertTrue(OutilsHarnais.annonce(capacites.referencesProvider), "referencesProvider")
-            val experimental = capacites.experimental
+                listOf(org.eclipse.lsp4j.WorkspaceFolder(connexion.root.toURI().toString(), "harnais"))
+            val result = connexion.remote.initialize(params).get(120, TimeUnit.SECONDS)
+            val capabilities = result.capabilities
+            assertTrue(OutilsHarnais.annonce(capabilities.definitionProvider), "definitionProvider")
+            assertTrue(OutilsHarnais.annonce(capabilities.typeDefinitionProvider), "typeDefinitionProvider")
+            assertTrue(OutilsHarnais.annonce(capabilities.implementationProvider), "implementationProvider")
+            assertTrue(OutilsHarnais.annonce(capabilities.referencesProvider), "referencesProvider")
+            val experimental = capabilities.experimental
             // Le transport Gson désérialise le champ Object en JsonObject —
             // lecture explicite (le client cel-lsp de production fait son
             // propre mapping de cette map expérimentale).

@@ -32,7 +32,7 @@ import org.junit.jupiter.api.io.TempDir
 class ReproFreezeInvocation2Test {
 
     @TempDir
-    lateinit var dossier: Path
+    lateinit var directory: Path
 
     /** Les sources du jar androidx factice (la hiérarchie des logs). */
     private val sourcesAndroidx = mapOf(
@@ -112,32 +112,32 @@ class ReproFreezeInvocation2Test {
     """.trimIndent() + "\n"
 
     /** Le montage complet : racine + jar androidx ×2 (le DOUBLON des logs). */
-    private fun monter(): Triple<MoteurJava, Path, Int> {
-        val racine = Files.createDirectories(dossier.resolve("racine/com/exemple/monip"))
-        Files.writeString(racine.resolve("MainActivity.java"), sourceMain)
+    private fun monter(): Triple<JavaEngine, Path, Int> {
+        val root = Files.createDirectories(directory.resolve("racine/com/exemple/monip"))
+        Files.writeString(root.resolve("MainActivity.java"), sourceMain)
 
-        val classes = OutilsFixture.compilerEnMemoire(dossier, sourcesAndroidx)
-        val jar = dossier.resolve("fake-androidx.jar")
-        OutilsFixture.ecrireJar(
+        val classes = ToolsFixture.compilerEnMemory(directory, sourcesAndroidx)
+        val jar = directory.resolve("fake-androidx.jar")
+        ToolsFixture.writeJar(
             jar,
-            classes.entries.associate { (nom, octets) -> nom to octets },
+            classes.entries.associate { (name, bytes) -> name to bytes },
         )
 
-        val jdk = jo.codeide.lsp.java.navigation.JdkDeTest.home()
+        val jdk = jo.codeide.lsp.java.navigation.JdkOfTest.home()
         org.junit.jupiter.api.Assumptions.assumeTrue(jdk != null, "JDK de test indisponible")
 
-        val moteur = MoteurJava(
-            racines = listOf(racine.parent),
+        val engine = JavaEngine(
+            roots = listOf(root.parent),
             jars = listOf(jar, jar), // LE DOUBLON : la même classe vue deux fois
             jdkHome = jdk,
         )
-        val offsetMembre = sourceMain.indexOf("textView.") + "textView.".length
-        return Triple(moteur, racine.resolve("MainActivity.java"), offsetMembre)
+        val offsetMember = sourceMain.indexOf("textView.") + "textView.".length
+        return Triple(engine, root.resolve("MainActivity.java"), offsetMember)
     }
 
     /** Vidage des piles de tous les fils (motif ChaosConcurrenceTest). */
-    private fun dumpDesPiles(contexte: String): String = buildString {
-        appendLine("=== FIGAGE : $contexte — piles de tous les fils ===")
+    private fun dumpSomePiles(context: String): String = buildString {
+        appendLine("=== FIGAGE : $context — piles de tous les fils ===")
         for ((fil, elements) in Thread.getAllStackTraces().entries.sortedBy { it.key.name }) {
             appendLine("--- FIL ${fil.name} (état ${fil.state}) ---")
             elements.take(30).forEach { appendLine("    $it") }
@@ -145,63 +145,63 @@ class ReproFreezeInvocation2Test {
     }
 
     /** Exécute borné ; au dépassement, DUMP + échec franc. */
-    private fun borne(contexte: String, calcul: () -> Unit) {
+    private fun bound(context: String, computation: () -> Unit) {
         val fil = Thread {
             try {
-                calcul()
+                computation()
             } catch (t: Throwable) {
-                println("[REPRO] $contexte → EXCEPTION ${t.javaClass.simpleName}: ${t.message?.take(120)}")
+                println("[REPRO] $context → EXCEPTION ${t.javaClass.simpleName}: ${t.message?.take(120)}")
             }
         }
         fil.isDaemon = true
         fil.start()
         fil.join(TimeUnit.SECONDS.toMillis(20))
         if (fil.isAlive) {
-            fail(dumpDesPiles(contexte))
+            fail(dumpSomePiles(context))
         }
     }
 
     @Test
-    fun `deuxieme invocation membre a la meme ancre avec jar duplique ne figure pas`() {
-        val (moteur, chemin, offset) = monter()
+    fun `second invocation member a the same ancre with jar duplicated ne figure pas`() {
+        val (engine, path, offset) = monter()
         // 1re invocation (membre : textView.| )
-        borne("1re invocation membre") {
-            val r1 = moteur.completer(chemin.toString(), sourceMain, offset)
+        bound("1re invocation membre") {
+            val r1 = engine.completer(path.toString(), sourceMain, offset)
             println("[REPRO] 1re invocation membre → ${r1.items.size} item(s)")
         }
         // 2e invocation : MÊME ancre, MÊME préfixe — la clé C-08 D4 est
         // identique, l'invocation monte à 2 (inaccessibles marqués).
-        borne("2e invocation membre (l'ancre du figage appareil)") {
-            val r2 = moteur.completer(chemin.toString(), sourceMain, offset)
+        bound("2e invocation membre (l'ancre du figage appareil)") {
+            val r2 = engine.completer(path.toString(), sourceMain, offset)
             println("[REPRO] 2e invocation membre → ${r2.items.size} item(s)")
         }
         // 3e invocation (projet) — la borne suivante du contrat C-08.
-        borne("3e invocation membre") {
-            val r3 = moteur.completer(chemin.toString(), sourceMain, offset)
+        bound("3e invocation membre") {
+            val r3 = engine.completer(path.toString(), sourceMain, offset)
             println("[REPRO] 3e invocation membre → ${r3.items.size} item(s)")
         }
-        moteur.dispose()
+        engine.dispose()
     }
 
     @Test
-    fun `deuxieme invocation nom avec prefixe ne figure pas`() {
-        val (moteur, chemin, _) = monter()
+    fun `second invocation name with prefix ne figure pas`() {
+        val (engine, path, _) = monter()
         // Contexte NOM : un identifiant nu avec préfixe (l'ancre des
         // STATIQUES IMPORTABLES — fiche C-08 D2, le 2e appel).
-        val sourceNom = sourceMain.replace("textView.\n", "tex\n")
-        val offsetNom = sourceNom.indexOf("tex") + 3
-        borne("1re invocation nom (tex|)") {
-            val r1 = moteur.completer(chemin.toString(), sourceNom, offsetNom)
+        val sourceName = sourceMain.replace("textView.\n", "tex\n")
+        val offsetName = sourceName.indexOf("tex") + 3
+        bound("1re invocation nom (tex|)") {
+            val r1 = engine.completer(path.toString(), sourceName, offsetName)
             println("[REPRO] 1re invocation nom → ${r1.items.size} item(s)")
         }
-        borne("2re invocation nom (tex| — statiques importables)") {
-            val r2 = moteur.completer(chemin.toString(), sourceNom, offsetNom)
+        bound("2re invocation nom (tex| — statiques importables)") {
+            val r2 = engine.completer(path.toString(), sourceName, offsetName)
             println("[REPRO] 2e invocation nom → ${r2.items.size} item(s)")
         }
-        borne("3e invocation nom (tex| — projet)") {
-            val r3 = moteur.completer(chemin.toString(), sourceNom, offsetNom)
+        bound("3e invocation nom (tex| — projet)") {
+            val r3 = engine.completer(path.toString(), sourceName, offsetName)
             println("[REPRO] 3e invocation nom → ${r3.items.size} item(s)")
         }
-        moteur.dispose()
+        engine.dispose()
     }
 }

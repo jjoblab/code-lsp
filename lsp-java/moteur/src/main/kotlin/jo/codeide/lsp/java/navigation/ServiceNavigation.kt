@@ -1,9 +1,9 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.classpath.EnvironnementNoms
-import jo.codeide.lsp.java.diagnostics.Plage
-import jo.codeide.lsp.java.hierarchie.CibleTypeHierarchie
-import jo.codeide.lsp.java.interne.LectureAst
+import jo.codeide.lsp.java.classpath.EnvironmentNames
+import jo.codeide.lsp.java.diagnostics.TextRange
+import jo.codeide.lsp.java.hierarchy.TargetTypeHierarchy
+import jo.codeide.lsp.java.internal.ReadAst
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration
 import org.eclipse.jdt.internal.compiler.ast.FieldDeclaration
 import org.eclipse.jdt.internal.compiler.ast.MethodDeclaration
@@ -54,10 +54,10 @@ import kotlin.io.path.readText
  *   null = aucun champ synthétique sur ce moteur.
  */
 public class ServiceNavigation(
-    private val resoudre: (String, String) -> CompilationUnitDeclaration?,
-    private val localiser: (String) -> EnvironnementNoms.Localisation?,
-    private val sousTypesDeFqn: (String) -> List<CibleTypeHierarchie>,
-    private val cibleChampSynthetique: ((fqcnDeclarant: String, champ: String) -> jo.codeide.lsp.java.classpath.TypesSynthetiques.CibleChampSynthetique?)? = null,
+    private val resolve: (String, String) -> CompilationUnitDeclaration?,
+    private val locate: (String) -> EnvironmentNames.Location?,
+    private val subTypesOfFqn: (String) -> List<TargetTypeHierarchy>,
+    private val targetFieldSynthetic: ((fqcnDeclaring: String, field: String) -> jo.codeide.lsp.java.classpath.TypesSynthetic.TargetFieldSynthetic?)? = null,
 ) {
 
     // ------------------------------------------------------------------ //
@@ -77,20 +77,20 @@ public class ServiceNavigation(
      *   fiche 049 exige « résultat NON NULL avec une liste VIDE »).
      */
     public fun definition(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-    ): List<CibleNavigation> {
-        val symbole = symboleEn(arbre, sourceArbre, position) ?: return emptyList()
-        return when (symbole.nature) {
-            NatureSymbole.LOCALE -> {
-                val locale = symbole.bindingEcj as? LocalVariableBinding ?: return emptyList()
-                cibleLocale(chemin, locale)
+    ): List<TargetNavigation> {
+        val symbol = symbolEn(tree, sourceTree, position) ?: return emptyList()
+        return when (symbol.nature) {
+            NatureSymbol.LOCALE -> {
+                val locale = symbol.bindingEcj as? LocalVariableBinding ?: return emptyList()
+                targetLocale(path, locale)
             }
-            NatureSymbole.METHODE -> cibleMethode(chemin, arbre, sourceArbre, symbole)
-            NatureSymbole.CHAMP -> cibleChamp(chemin, arbre, sourceArbre, symbole)
-            NatureSymbole.TYPE -> cibleType(chemin, arbre, sourceArbre, symbole.fqnTypeDuSymbole ?: return emptyList())
+            NatureSymbol.METHOD -> targetMethod(path, tree, sourceTree, symbol)
+            NatureSymbol.FIELD -> targetField(path, tree, sourceTree, symbol)
+            NatureSymbol.TYPE -> targetType(path, tree, sourceTree, symbol.fqnTypeOfSymbol ?: return emptyList())
         }
     }
 
@@ -113,14 +113,14 @@ public class ServiceNavigation(
      * @return les cibles (0 ou 1 — exactement 1 pour un type résolvable).
      */
     public fun typeDefinition(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-    ): List<CibleNavigation> {
-        val symbole = symboleEn(arbre, sourceArbre, position) ?: return emptyList()
-        val fqnType = symbole.fqnTypeDuSymbole ?: return emptyList()
-        return cibleType(chemin, arbre, sourceArbre, fqnType)
+    ): List<TargetNavigation> {
+        val symbol = symbolEn(tree, sourceTree, position) ?: return emptyList()
+        val fqnType = symbol.fqnTypeOfSymbol ?: return emptyList()
+        return targetType(path, tree, sourceTree, fqnType)
     }
 
     // ------------------------------------------------------------------ //
@@ -143,21 +143,21 @@ public class ServiceNavigation(
      * @return les cibles (une par héritier direct, sur le NOM de classe).
      */
     public fun implementation(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-    ): List<CibleNavigation> {
-        if (arbre == null) return emptyList()
-        val typeEnContexte = typeAuCaretOuEnglobant(arbre, sourceArbre, position) ?: return emptyList()
-        val fqn = fqnCompletDe(typeEnContexte) ?: return emptyList()
-        return sousTypesDeFqn(fqn).map { sousType ->
-            CibleNavigation(
-                genre = GenreCible.SOURCE_PROJET,
-                chemin = sousType.chemin,
-                uri = "file://${sousType.chemin}",
-                plage = sousType.plageNom,
-                nomSimple = sousType.nomSimple,
+    ): List<TargetNavigation> {
+        if (tree == null) return emptyList()
+        val typeEnContext = typeAuCaretOrEnglobant(tree, sourceTree, position) ?: return emptyList()
+        val fqn = fqnCompletOf(typeEnContext) ?: return emptyList()
+        return subTypesOfFqn(fqn).map { subType ->
+            TargetNavigation(
+                kind = KindTarget.SOURCE_PROJECT,
+                path = subType.path,
+                uri = "file://${subType.path}",
+                range = subType.rangeName,
+                nameSimple = subType.nameSimple,
             )
         }
     }
@@ -179,22 +179,22 @@ public class ServiceNavigation(
      * @return les cibles internes (chemin + plage + libellé picker).
      */
     public fun superDefinition(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-    ): List<CibleSuper> {
-        if (arbre == null) return emptyList()
+    ): List<TargetSuper> {
+        if (tree == null) return emptyList()
         // 1. Une méthode au caret (déclaration englobante ou envoi) : la
         //    méthode OUTREPASSÉE au-dessus du déclarant.
-        val methode = methodeAuCaret(arbre, position)
-        if (methode != null) {
-            val cible = superMethodeDe(methode)
-            if (cible != null) return listOf(cible)
+        val method = methodAuCaret(tree, position)
+        if (method != null) {
+            val target = superMethodOf(method)
+            if (target != null) return listOf(target)
         }
         // 2. Retombée : les supertypes DIRECTS du type en contexte.
-        val typeEnContexte = typeAuCaretOuEnglobant(arbre, sourceArbre, position) ?: return emptyList()
-        return supertypesDirectsDe(typeEnContexte)
+        val typeEnContext = typeAuCaretOrEnglobant(tree, sourceTree, position) ?: return emptyList()
+        return supertypesDirectsOf(typeEnContext)
     }
 
     // ------------------------------------------------------------------ //
@@ -216,17 +216,17 @@ public class ServiceNavigation(
      * @return le FQN, ou null (caret sans binding, type de base).
      */
     public fun fqcnAt(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-        cibleType: Boolean,
+        targetType: Boolean,
     ): String? {
-        val symbole = symboleEn(arbre, sourceArbre, position) ?: return null
-        return if (cibleType) {
-            symbole.fqnTypeDuSymbole
+        val symbol = symbolEn(tree, sourceTree, position) ?: return null
+        return if (targetType) {
+            symbol.fqnTypeOfSymbol
         } else {
-            symbole.fqnProprietaire ?: symbole.fqnTypeDuSymbole
+            symbol.fqnOwner ?: symbol.fqnTypeOfSymbol
         }
     }
 
@@ -235,73 +235,73 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** Cible d'une LOCALE : lien direct du binding vers sa déclaration. */
-    private fun cibleLocale(chemin: String, locale: LocalVariableBinding): List<CibleNavigation> {
+    private fun targetLocale(path: String, locale: LocalVariableBinding): List<TargetNavigation> {
         val declaration = try { locale.declaration } catch (_: Exception) { null } ?: return emptyList()
-        val nom = try { String(declaration.name) } catch (_: Exception) { null } ?: return emptyList()
+        val name = try { String(declaration.name) } catch (_: Exception) { null } ?: return emptyList()
         return listOf(
-            CibleNavigation(
-                genre = GenreCible.SOURCE_COURANTE,
-                chemin = Path.of(chemin),
-                uri = "file://$chemin",
-                plage = Plage(declaration.sourceStart, declaration.sourceStart + nom.length),
-                nomSimple = nom,
+            TargetNavigation(
+                kind = KindTarget.SOURCE_CURRENT,
+                path = Path.of(path),
+                uri = "file://$path",
+                range = TextRange(declaration.sourceStart, declaration.sourceStart + name.length),
+                nameSimple = name,
             ),
         )
     }
 
     /** Cible d'une MÉTHODE : registre intra-unité, puis projet, puis binaire. */
-    private fun cibleMethode(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
-        symbole: SymboleAuCaret,
-    ): List<CibleNavigation> {
-        val binding = symbole.bindingEcj as? MethodBinding ?: return emptyList()
-        val selecteur = try { String(binding.selector) } catch (_: Exception) { null } ?: return emptyList()
-        val arite = try { binding.parameters?.size ?: 0 } catch (_: Exception) { 0 }
+    private fun targetMethod(
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
+        symbol: SymbolAuCaret,
+    ): List<TargetNavigation> {
+        val binding = symbol.bindingEcj as? MethodBinding ?: return emptyList()
+        val selector = try { String(binding.selector) } catch (_: Exception) { null } ?: return emptyList()
+        val arity = try { binding.parameters?.size ?: 0 } catch (_: Exception) { 0 }
 
         // 1. Intra-unité : la déclaration vit dans l'arbre courant.
-        if (arbre != null) {
-            val registre = RegistreUnite()
-            LectureAst.traverserResilient(arbre, registre)
-            val declaration = registre.methodes[binding]
-                ?: binding.original()?.let { registre.methodes[it] }
+        if (tree != null) {
+            val registry = RegistryUnit()
+            ReadAst.traverseResilient(tree, registry)
+            val declaration = registry.methods[binding]
+                ?: binding.original()?.let { registry.methods[it] }
             if (declaration != null) {
-                val plage = plageNomMethode(declaration, sourceArbre) ?: return emptyList()
+                val range = rangeNameMethod(declaration, sourceTree) ?: return emptyList()
                 return listOf(
-                    CibleNavigation(GenreCible.SOURCE_COURANTE, Path.of(chemin), "file://$chemin", plage, selecteur),
+                    TargetNavigation(KindTarget.SOURCE_CURRENT, Path.of(path), "file://$path", range, selector),
                 )
             }
         }
 
         // 2. Projet / 3. binaire : par le type déclarant TOP-NIVEAU.
-        val cle = symbole.cleUsages as? CleUsages.Methode ?: return emptyList()
-        return cibleDepuisFqnProprietaire(chemin, cle.fqnProprietaire, selecteur) { fichier, texte, arbreFichier ->
-            val declaration = trouverMethode(arbreFichier, selecteur, arite) ?: return@cibleDepuisFqnProprietaire null
-            plageNomMethode(declaration, texte)
+        val key = symbol.keyUsages as? KeyUsages.Method ?: return emptyList()
+        return targetSinceFqnOwner(path, key.fqnOwner, selector) { file, text, treeFile ->
+            val declaration = findMethod(treeFile, selector, arity) ?: return@targetSinceFqnOwner null
+            rangeNameMethod(declaration, text)
         }
     }
 
     /** Cible d'un CHAMP : registre intra-unité, puis projet, puis binaire. */
-    private fun cibleChamp(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
-        symbole: SymboleAuCaret,
-    ): List<CibleNavigation> {
-        val binding = symbole.bindingEcj as? FieldBinding ?: return emptyList()
-        val nom = try { String(binding.name) } catch (_: Exception) { null } ?: return emptyList()
+    private fun targetField(
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
+        symbol: SymbolAuCaret,
+    ): List<TargetNavigation> {
+        val binding = symbol.bindingEcj as? FieldBinding ?: return emptyList()
+        val name = try { String(binding.name) } catch (_: Exception) { null } ?: return emptyList()
 
         // 1. Intra-unité.
-        if (arbre != null) {
-            val registre = RegistreUnite()
-            LectureAst.traverserResilient(arbre, registre)
-            val declaration = registre.champs[binding]
+        if (tree != null) {
+            val registry = RegistryUnit()
+            ReadAst.traverseResilient(tree, registry)
+            val declaration = registry.fields[binding]
             if (declaration != null) {
                 return listOf(
-                    CibleNavigation(
-                        GenreCible.SOURCE_COURANTE, Path.of(chemin), "file://$chemin",
-                        Plage(declaration.sourceStart, declaration.sourceStart + nom.length), nom,
+                    TargetNavigation(
+                        KindTarget.SOURCE_CURRENT, Path.of(path), "file://$path",
+                        TextRange(declaration.sourceStart, declaration.sourceStart + name.length), name,
                     ),
                 )
             }
@@ -313,21 +313,21 @@ public class ServiceNavigation(
         // Le FQCN déclarant est pris en forme BINAIRE (constantPoolName —
         // `ns.R$layout`) : la clé d'usages remonte au type TOP (l'imbriquée
         // y serait perdue).
-        val cle = symbole.cleUsages as? CleUsages.Champ
-        cibleChampSynthetique?.let { resoudre ->
-            val fqnDeclarant = runCatching {
-                binding.declaringClass?.constantPoolName()?.let { nom -> String(nom).replace('/', '.') }
-            }.getOrNull() ?: cle?.fqnProprietaire
-            if (fqnDeclarant != null) {
-                val cible = runCatching { resoudre(fqnDeclarant, nom) }.getOrNull()
-                if (cible != null) {
+        val key = symbol.keyUsages as? KeyUsages.Field
+        targetFieldSynthetic?.let { resolve ->
+            val fqnDeclaring = runCatching {
+                binding.declaringClass?.constantPoolName()?.let { name -> String(name).replace('/', '.') }
+            }.getOrNull() ?: key?.fqnOwner
+            if (fqnDeclaring != null) {
+                val target = runCatching { resolve(fqnDeclaring, name) }.getOrNull()
+                if (target != null) {
                     return listOf(
-                        CibleNavigation(
-                            genre = GenreCible.SOURCE_PROJET,
-                            chemin = cible.fichier,
-                            uri = "file://${cible.fichier}",
-                            plage = Plage(cible.offset, cible.offset + cible.longueur),
-                            nomSimple = nom,
+                        TargetNavigation(
+                            kind = KindTarget.SOURCE_PROJECT,
+                            path = target.file,
+                            uri = "file://${target.file}",
+                            range = TextRange(target.offset, target.offset + target.length),
+                            nameSimple = name,
                         ),
                     )
                 }
@@ -335,34 +335,34 @@ public class ServiceNavigation(
         }
 
         // 2. Projet / 3. binaire.
-        if (cle == null) return emptyList()
-        return cibleDepuisFqnProprietaire(chemin, cle.fqnProprietaire, nom) { fichier, texte, arbreFichier ->
-            val declaration = trouverChamp(arbreFichier, nom) ?: return@cibleDepuisFqnProprietaire null
-            Plage(declaration.sourceStart, declaration.sourceStart + nom.length)
+        if (key == null) return emptyList()
+        return targetSinceFqnOwner(path, key.fqnOwner, name) { file, text, treeFile ->
+            val declaration = findField(treeFile, name) ?: return@targetSinceFqnOwner null
+            TextRange(declaration.sourceStart, declaration.sourceStart + name.length)
         }
     }
 
     /** Cible d'un TYPE (definition sur référence, typeDefinition) : registre, projet, binaire. */
-    private fun cibleType(
-        chemin: String,
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+    private fun targetType(
+        path: String,
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         fqnType: String,
-    ): List<CibleNavigation> {
+    ): List<TargetNavigation> {
         // Le nom composé d'un type membre porte un « $ » (forme binaire
         // ecj) : le nom SIMPLE est le dernier segment APRÈS le « $ ».
-        val nomSimple = fqnType.substringAfterLast('.').substringAfterLast('$')
-        val fqnTop = fqnTypeAvantImbriquee(fqnType)
+        val nameSimple = fqnType.substringAfterLast('.').substringAfterLast('$')
+        val fqnTop = fqnTypeBeforeNested(fqnType)
 
         // 1. Intra-unité : le type (même IMBRIQUÉ) est déclaré dans l'arbre.
-        if (arbre != null) {
-            val registre = RegistreUnite()
-            LectureAst.traverserResilient(arbre, registre)
-            for ((binding, declaration) in registre.types) {
-                if (fqnCompletDe(binding) == fqnType) {
-                    val plage = plageNomType(declaration, sourceArbre) ?: return emptyList()
+        if (tree != null) {
+            val registry = RegistryUnit()
+            ReadAst.traverseResilient(tree, registry)
+            for ((binding, declaration) in registry.types) {
+                if (fqnCompletOf(binding) == fqnType) {
+                    val range = rangeNameType(declaration, sourceTree) ?: return emptyList()
                     return listOf(
-                        CibleNavigation(GenreCible.SOURCE_COURANTE, Path.of(chemin), "file://$chemin", plage, nomSimple),
+                        TargetNavigation(KindTarget.SOURCE_CURRENT, Path.of(path), "file://$path", range, nameSimple),
                     )
                 }
             }
@@ -370,9 +370,9 @@ public class ServiceNavigation(
 
         // 2. Projet : fichier du type TOP-NIVEAU, déclaration cherchée au
         //    nom simple (la traversée couvre les types imbriqués).
-        return cibleDepuisFqnProprietaire(chemin, fqnTop, nomSimple) { fichier, texte, arbreFichier ->
-            val declaration = trouverType(arbreFichier, nomSimple) ?: return@cibleDepuisFqnProprietaire null
-            plageNomType(declaration, texte)
+        return targetSinceFqnOwner(path, fqnTop, nameSimple) { file, text, treeFile ->
+            val declaration = findType(treeFile, nameSimple) ?: return@targetSinceFqnOwner null
+            rangeNameType(declaration, text)
         }
     }
 
@@ -381,37 +381,37 @@ public class ServiceNavigation(
      * SOURCE rend la cible projet (plage fournie par le chercheur), un
      * BINAIRE rend l'URI `jdt://decompiled/` à plage VIDE.
      */
-    private inline fun cibleDepuisFqnProprietaire(
-        chemin: String,
-        fqnProprietaire: String,
-        nomSimple: String,
-        chercherPlage: (fichier: Path, texte: String, arbre: CompilationUnitDeclaration?) -> Plage?,
-    ): List<CibleNavigation> {
-        val localisation = runCatching { localiser(fqnProprietaire) }.getOrNull()
-        return when (localisation) {
-            is EnvironnementNoms.Localisation.Source -> {
-                val fichier = localisation.fichier
-                val texte = try {
-                    fichier.readText()
+    private inline fun targetSinceFqnOwner(
+        path: String,
+        fqnOwner: String,
+        nameSimple: String,
+        findRange: (file: Path, text: String, tree: CompilationUnitDeclaration?) -> TextRange?,
+    ): List<TargetNavigation> {
+        val location = runCatching { locate(fqnOwner) }.getOrNull()
+        return when (location) {
+            is EnvironmentNames.Location.Source -> {
+                val file = location.file
+                val text = try {
+                    file.readText()
                 } catch (_: Exception) {
                     return emptyList()
                 }
-                val arbre = runCatching { resoudre(fichier.toString(), texte) }.getOrNull()
-                val plage = chercherPlage(fichier, texte, arbre) ?: return emptyList()
+                val tree = runCatching { resolve(file.toString(), text) }.getOrNull()
+                val range = findRange(file, text, tree) ?: return emptyList()
                 listOf(
-                    CibleNavigation(GenreCible.SOURCE_PROJET, fichier, "file://$fichier", plage, nomSimple),
+                    TargetNavigation(KindTarget.SOURCE_PROJECT, file, "file://$file", range, nameSimple),
                 )
             }
-            EnvironnementNoms.Localisation.Jar,
-            EnvironnementNoms.Localisation.Jrt,
-            EnvironnementNoms.Localisation.Stub,
+            EnvironmentNames.Location.Jar,
+            EnvironmentNames.Location.Jrt,
+            EnvironmentNames.Location.Stub,
             -> listOf(
-                CibleNavigation(
-                    genre = GenreCible.BINAIRE_DECOMPILE,
-                    chemin = null,
-                    uri = uriDecompilee(fqnProprietaire),
-                    plage = Plage(0, 0),
-                    nomSimple = nomSimple,
+                TargetNavigation(
+                    kind = KindTarget.BINARY_DECOMPILE,
+                    path = null,
+                    uri = uriDecompilee(fqnOwner),
+                    range = TextRange(0, 0),
+                    nameSimple = nameSimple,
                 ),
             )
             else -> emptyList()
@@ -426,36 +426,36 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** La méthode au caret : l'envoi le plus profond, ou la déclaration englobante (bornes COMPLÈTES). */
-    private fun methodeAuCaret(arbre: CompilationUnitDeclaration, position: Int): MethodBinding? {
-        val collecteur = object : LectureAst.VisiteurResilient() {
-            var envoi: MethodBinding? = null
-            private var tailleEnvoi = Int.MAX_VALUE
+    private fun methodAuCaret(tree: CompilationUnitDeclaration, position: Int): MethodBinding? {
+        val collector = object : ReadAst.VisitorResilient() {
+            var sending: MethodBinding? = null
+            private var tailleSending = Int.MAX_VALUE
             var declaration: MethodBinding? = null
             private var tailleDeclaration = Int.MAX_VALUE
 
-            override fun visiteEnvoi(node: org.eclipse.jdt.internal.compiler.ast.MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
-                if (position in node.sourceStart..node.sourceEnd && node.sourceEnd - node.sourceStart < tailleEnvoi) {
-                    envoi = try { node.binding } catch (_: Exception) { null }
-                    tailleEnvoi = node.sourceEnd - node.sourceStart
+            override fun visitSending(node: org.eclipse.jdt.internal.compiler.ast.MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
+                if (position in node.sourceStart..node.sourceEnd && node.sourceEnd - node.sourceStart < tailleSending) {
+                    sending = try { node.binding } catch (_: Exception) { null }
+                    tailleSending = node.sourceEnd - node.sourceStart
                 }
                 return true
             }
 
-            override fun visiteMethode(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+            override fun visitMethod(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
                 // Bornes COMPLÈTES : les « sourceStart/End » d'une déclaration
                 // ne couvrent que la tête sans modificateurs (convention ecj) —
                 // le caret « dans la méthode » (fiche 049) doit la trouver.
-                val debut = try { node.declarationSourceStart } catch (_: Exception) { node.sourceStart }
-                val fin = try { node.declarationSourceEnd } catch (_: Exception) { node.sourceEnd }
-                if (position in debut..fin && fin - debut < tailleDeclaration) {
+                val start = try { node.declarationSourceStart } catch (_: Exception) { node.sourceStart }
+                val end = try { node.declarationSourceEnd } catch (_: Exception) { node.sourceEnd }
+                if (position in start..end && end - start < tailleDeclaration) {
                     declaration = try { node.binding } catch (_: Exception) { null }
-                    tailleDeclaration = fin - debut
+                    tailleDeclaration = end - start
                 }
                 return true
             }
         }
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.envoi ?: collecteur.declaration
+        ReadAst.traverseResilient(tree, collector)
+        return collector.sending ?: collector.declaration
     }
 
     /**
@@ -464,65 +464,65 @@ public class ServiceNavigation(
      * la première DÉCLARATION SOURCE du même sélecteur et de la même arité
      * gagne — un maillon BINAIRE est franchi sans cible (règle D3).
      */
-    private fun superMethodeDe(methode: MethodBinding): CibleSuper? {
-        val selecteur = try { String(methode.selector) } catch (_: Exception) { null } ?: return null
-        val arite = try { methode.parameters?.size ?: 0 } catch (_: Exception) { 0 }
-        val declarant = try { methode.declaringClass } catch (_: Exception) { null } ?: return null
-        var courant: ReferenceBinding? = declarant
+    private fun superMethodOf(method: MethodBinding): TargetSuper? {
+        val selector = try { String(method.selector) } catch (_: Exception) { null } ?: return null
+        val arity = try { method.parameters?.size ?: 0 } catch (_: Exception) { 0 }
+        val declaring = try { method.declaringClass } catch (_: Exception) { null } ?: return null
+        var current: ReferenceBinding? = declaring
         val dejaVus = HashSet<String>()
-        while (courant != null) {
-            val fqnCourant = fqnCompletDe(courant) ?: break
-            if (!dejaVus.add(fqnCourant)) break
+        while (current != null) {
+            val fqnCurrent = fqnCompletOf(current) ?: break
+            if (!dejaVus.add(fqnCurrent)) break
             val supertypes = ArrayList<ReferenceBinding>()
             runCatching {
-                courant.superclass()?.let { supertypes.add(it) }
-                (courant.superInterfaces() ?: emptyArray()).forEach { supertypes.add(it) }
+                current.superclass()?.let { supertypes.add(it) }
+                (current.superInterfaces() ?: emptyArray()).forEach { supertypes.add(it) }
             }
             for (superType in supertypes) {
-                val fqnSuper = fqnCompletDe(superType) ?: continue
-                val localisation = runCatching { localiser(fqnTypeAvantImbriquee(fqnSuper)) }.getOrNull()
-                val fichier = (localisation as? EnvironnementNoms.Localisation.Source)?.fichier ?: continue
-                val texte = try {
-                    fichier.readText()
+                val fqnSuper = fqnCompletOf(superType) ?: continue
+                val location = runCatching { locate(fqnTypeBeforeNested(fqnSuper)) }.getOrNull()
+                val file = (location as? EnvironmentNames.Location.Source)?.file ?: continue
+                val text = try {
+                    file.readText()
                 } catch (_: Exception) {
                     continue
                 }
-                val arbre = runCatching { resoudre(fichier.toString(), texte) }.getOrNull() ?: continue
-                val declaration = trouverMethode(arbre, selecteur, arite) ?: continue
-                val plage = plageNomMethode(declaration, texte) ?: continue
+                val tree = runCatching { resolve(file.toString(), text) }.getOrNull() ?: continue
+                val declaration = findMethod(tree, selector, arity) ?: continue
+                val range = rangeNameMethod(declaration, text) ?: continue
                 val conteneur = fqnSuper.substringAfterLast('.').substringAfterLast('$')
-                return CibleSuper(selecteur, conteneur, fichier, plage)
+                return TargetSuper(selector, conteneur, file, range)
             }
-            courant = supertypes.firstOrNull()
+            current = supertypes.firstOrNull()
         }
         return null
     }
 
     /** Les supertypes DIRECTS SOURCE du type en contexte (binaire écarté). */
-    private fun supertypesDirectsDe(type: ReferenceBinding): List<CibleSuper> {
-        val resultat = ArrayList<CibleSuper>()
+    private fun supertypesDirectsOf(type: ReferenceBinding): List<TargetSuper> {
+        val result = ArrayList<TargetSuper>()
         val supertypes = ArrayList<ReferenceBinding>()
         runCatching {
             type.superclass()?.let { supertypes.add(it) }
             (type.superInterfaces() ?: emptyArray()).forEach { supertypes.add(it) }
         }
         for (superType in supertypes) {
-            val fqnSuper = fqnCompletDe(superType) ?: continue
-            val localisation = runCatching { localiser(fqnTypeAvantImbriquee(fqnSuper)) }.getOrNull()
-            val fichier = (localisation as? EnvironnementNoms.Localisation.Source)?.fichier ?: continue
-            val texte = try {
-                fichier.readText()
+            val fqnSuper = fqnCompletOf(superType) ?: continue
+            val location = runCatching { locate(fqnTypeBeforeNested(fqnSuper)) }.getOrNull()
+            val file = (location as? EnvironmentNames.Location.Source)?.file ?: continue
+            val text = try {
+                file.readText()
             } catch (_: Exception) {
                 continue
             }
-            val arbre = runCatching { resoudre(fichier.toString(), texte) }.getOrNull() ?: continue
-            val nomSimple = fqnSuper.substringAfterLast('.').substringAfterLast('$')
-            val declaration = trouverType(arbre, nomSimple) ?: continue
-            val plage = plageNomType(declaration, texte) ?: continue
-            val paquet = fqnSuper.replace('$', '.').substringBeforeLast('.', "")
-            resultat.add(CibleSuper(nomSimple, paquet, fichier, plage))
+            val tree = runCatching { resolve(file.toString(), text) }.getOrNull() ?: continue
+            val nameSimple = fqnSuper.substringAfterLast('.').substringAfterLast('$')
+            val declaration = findType(tree, nameSimple) ?: continue
+            val range = rangeNameType(declaration, text) ?: continue
+            val pkg = fqnSuper.replace('$', '.').substringBeforeLast('.', "")
+            result.add(TargetSuper(nameSimple, pkg, file, range))
         }
-        return resultat
+        return result
     }
 
     // ------------------------------------------------------------------ //
@@ -530,35 +530,35 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** Le type au caret : la référence visée, sinon la classe ENGLOBANTE. */
-    private fun typeAuCaretOuEnglobant(
-        arbre: CompilationUnitDeclaration,
-        sourceArbre: String,
+    private fun typeAuCaretOrEnglobant(
+        tree: CompilationUnitDeclaration,
+        sourceTree: String,
         position: Int,
     ): ReferenceBinding? {
-        val symbole = symboleEn(arbre, sourceArbre, position)
-        if (symbole?.nature == NatureSymbole.TYPE) {
-            (symbole.bindingEcj as? ReferenceBinding)?.let { return it }
+        val symbol = symbolEn(tree, sourceTree, position)
+        if (symbol?.nature == NatureSymbol.TYPE) {
+            (symbol.bindingEcj as? ReferenceBinding)?.let { return it }
         }
         // Retombée : la déclaration de type la plus PROFONDE contenant le
         // caret — sur ses bornes COMPLÈTES (les « sourceStart/End » d'une
         // déclaration de type ne couvrent que le NOM, convention ecj).
-        val collecteur = object : LectureAst.VisiteurResilient() {
+        val collector = object : ReadAst.VisitorResilient() {
             var englobante: TypeDeclaration? = null
             private var taille = Int.MAX_VALUE
 
-            override fun visiteType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
-                val debut = try { node.declarationSourceStart } catch (_: Exception) { node.sourceStart }
-                val fin = try { node.declarationSourceEnd } catch (_: Exception) { node.sourceEnd }
-                if (position in debut..fin && fin - debut < taille) {
+            override fun visitType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+                val start = try { node.declarationSourceStart } catch (_: Exception) { node.sourceStart }
+                val end = try { node.declarationSourceEnd } catch (_: Exception) { node.sourceEnd }
+                if (position in start..end && end - start < taille) {
                     englobante = node
-                    taille = fin - debut
+                    taille = end - start
                 }
                 return true
             }
         }
-        LectureAst.traverserResilient(arbre, collecteur)
+        ReadAst.traverseResilient(tree, collector)
         return try {
-            collecteur.englobante?.binding as? ReferenceBinding
+            collector.englobante?.binding as? ReferenceBinding
         } catch (_: Exception) {
             null
         }
@@ -569,65 +569,65 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** Le symbole au caret (collecteur segment-précis). */
-    private fun symboleEn(
-        arbre: CompilationUnitDeclaration?,
-        sourceArbre: String,
+    private fun symbolEn(
+        tree: CompilationUnitDeclaration?,
+        sourceTree: String,
         position: Int,
-    ): SymboleAuCaret? {
-        if (arbre == null) return null
-        val collecteur = CollecteurSymbole(sourceArbre, position)
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.symbole()
+    ): SymbolAuCaret? {
+        if (tree == null) return null
+        val collector = CollectorSymbol(sourceTree, position)
+        ReadAst.traverseResilient(tree, collector)
+        return collector.symbol()
     }
 
     /** Déclaration de méthode par sélecteur + arité (traversée imbriqués comprise). */
-    private fun trouverMethode(
-        arbre: CompilationUnitDeclaration?,
-        selecteur: String,
-        arite: Int,
+    private fun findMethod(
+        tree: CompilationUnitDeclaration?,
+        selector: String,
+        arity: Int,
     ): MethodDeclaration? {
-        if (arbre == null) return null
-        val collecteur = object : LectureAst.VisiteurResilient() {
-            var trouvee: MethodDeclaration? = null
-            override fun visiteMethode(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+        if (tree == null) return null
+        val collector = object : ReadAst.VisitorResilient() {
+            var found: MethodDeclaration? = null
+            override fun visitMethod(node: MethodDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
                 // NB : ecj rend « arguments » NULL pour une méthode sans
                 // paramètre (jamais un tableau vide) — l'arité 0 doit passer.
-                if (trouvee == null && String(node.selector) == selecteur && (node.arguments?.size ?: 0) == arite) {
-                    trouvee = node
+                if (found == null && String(node.selector) == selector && (node.arguments?.size ?: 0) == arity) {
+                    found = node
                 }
                 return true
             }
         }
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.trouvee
+        ReadAst.traverseResilient(tree, collector)
+        return collector.found
     }
 
     /** Déclaration de champ par nom (traversée imbriqués comprise). */
-    private fun trouverChamp(arbre: CompilationUnitDeclaration?, nom: String): FieldDeclaration? {
-        if (arbre == null) return null
-        val collecteur = object : LectureAst.VisiteurResilient() {
-            var trouve: FieldDeclaration? = null
-            override fun visiteChamp(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean {
-                if (trouve == null && String(node.name) == nom) trouve = node
+    private fun findField(tree: CompilationUnitDeclaration?, name: String): FieldDeclaration? {
+        if (tree == null) return null
+        val collector = object : ReadAst.VisitorResilient() {
+            var found: FieldDeclaration? = null
+            override fun visitField(node: FieldDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.MethodScope?): Boolean {
+                if (found == null && String(node.name) == name) found = node
                 return true
             }
         }
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.trouve
+        ReadAst.traverseResilient(tree, collector)
+        return collector.found
     }
 
     /** Déclaration de type par nom simple (traversée imbriqués comprise). */
-    private fun trouverType(arbre: CompilationUnitDeclaration?, nomSimple: String): TypeDeclaration? {
-        if (arbre == null) return null
-        val collecteur = object : LectureAst.VisiteurResilient() {
-            var trouve: TypeDeclaration? = null
-            override fun visiteType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
-                if (trouve == null && String(node.name) == nomSimple) trouve = node
+    private fun findType(tree: CompilationUnitDeclaration?, nameSimple: String): TypeDeclaration? {
+        if (tree == null) return null
+        val collector = object : ReadAst.VisitorResilient() {
+            var found: TypeDeclaration? = null
+            override fun visitType(node: TypeDeclaration, scope: org.eclipse.jdt.internal.compiler.lookup.ClassScope?): Boolean {
+                if (found == null && String(node.name) == nameSimple) found = node
                 return true
             }
         }
-        LectureAst.traverserResilient(arbre, collecteur)
-        return collecteur.trouve
+        ReadAst.traverseResilient(tree, collector)
+        return collector.found
     }
 
     // ------------------------------------------------------------------ //
@@ -635,29 +635,29 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** Plage du sélecteur d'une déclaration de méthode. */
-    private fun plageNomMethode(declaration: MethodDeclaration, texte: String): Plage? {
-        val selecteur = String(declaration.selector)
-        return plageJeton(declaration.sourceStart, declaration.sourceStart + 120, texte, selecteur)
+    private fun rangeNameMethod(declaration: MethodDeclaration, text: String): TextRange? {
+        val selector = String(declaration.selector)
+        return rangeToken(declaration.sourceStart, declaration.sourceStart + 120, text, selector)
     }
 
     /** Plage du nom déclaré d'un type (les modificateurs précèdent le nom). */
-    private fun plageNomType(declaration: TypeDeclaration, texte: String): Plage? {
-        val nom = String(declaration.name)
-        return plageJeton(declaration.sourceStart, declaration.sourceStart + 200, texte, nom)
+    private fun rangeNameType(declaration: TypeDeclaration, text: String): TextRange? {
+        val name = String(declaration.name)
+        return rangeToken(declaration.sourceStart, declaration.sourceStart + 200, text, name)
     }
 
     /** Cherche [mot] aux bornes de mots dans la tête [debut, limite) du texte. */
-    private fun plageJeton(debut: Int, limite: Int, texte: String, mot: String): Plage? {
-        val borne = limite.coerceAtMost(texte.length)
-        if (debut >= borne) return null
-        val tete = texte.substring(debut, borne)
+    private fun rangeToken(start: Int, limit: Int, text: String, word: String): TextRange? {
+        val bound = limit.coerceAtMost(text.length)
+        if (start >= bound) return null
+        val head = text.substring(start, bound)
         var i = 0
-        while (i < tete.length) {
-            if (tete[i].isJavaIdentifierStart() && tete.regionMatches(i, mot, 0, mot.length)) {
-                val apres = i + mot.length
-                val borneAvant = i == 0 || !tete[i - 1].isJavaIdentifierPart()
-                val borneApres = apres >= tete.length || !tete[apres].isJavaIdentifierPart()
-                if (borneAvant && borneApres) return Plage(debut + i, debut + apres)
+        while (i < head.length) {
+            if (head[i].isJavaIdentifierStart() && head.regionMatches(i, word, 0, word.length)) {
+                val after = i + word.length
+                val boundBefore = i == 0 || !head[i - 1].isJavaIdentifierPart()
+                val boundAfter = after >= head.length || !head[after].isJavaIdentifierPart()
+                if (boundBefore && boundAfter) return TextRange(start + i, start + after)
             }
             i++
         }
@@ -669,22 +669,22 @@ public class ServiceNavigation(
     // ------------------------------------------------------------------ //
 
     /** FQN complet d'un binding de type (imbriqués compris). */
-    private fun fqnCompletDe(type: ReferenceBinding?): String? = try {
+    private fun fqnCompletOf(type: ReferenceBinding?): String? = try {
         type?.compoundName?.joinToString(".") { String(it) }
     } catch (_: Exception) {
         null
     }
 
     /** Le FQN tronqué au type TOP-NIVEAU (`demo.Outer$Inner` → `demo.Outer`). */
-    private fun fqnTypeAvantImbriquee(fqn: String): String {
+    private fun fqnTypeBeforeNested(fqn: String): String {
         // Un segment n'est imbriqué que si le fichier du FQN tronqué existe
         // — on essaie depuis la droite (le paquet seul n'est jamais un type).
         // Le « $ » des types membres est normalisé en point au préalable.
         val segments = fqn.replace('$', '.').split('.')
-        for (coupe in segments.size - 1 downTo 2) {
-            val candidat = segments.subList(0, coupe).joinToString(".")
-            val localisation = runCatching { localiser(candidat) }.getOrNull()
-            if (localisation is EnvironnementNoms.Localisation.Source) return candidat
+        for (cut in segments.size - 1 downTo 2) {
+            val candidate = segments.subList(0, cut).joinToString(".")
+            val location = runCatching { locate(candidate) }.getOrNull()
+            if (location is EnvironmentNames.Location.Source) return candidate
         }
         return fqn
     }

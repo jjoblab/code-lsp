@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import kotlin.io.path.writeText
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -27,9 +27,9 @@ class Fiche062FacadeTypeDefinitionTest {
 
     private companion object {
 
-        lateinit var MOTEUR: MoteurJava
-        lateinit var PROJET: Path
-        lateinit var DOSSIER: Path
+        lateinit var ENGINE: JavaEngine
+        lateinit var PROJECT: Path
+        lateinit var DIRECTORY: Path
 
         val SOURCE_HOLDER = """
             package demo;
@@ -79,10 +79,10 @@ class Fiche062FacadeTypeDefinitionTest {
         """.trimIndent()
 
         /** La source RÉDUISIBLE : remplissage de 120 lignes dans big() (> seuil 2 000). */
-        val SOURCE_BIG_FILE = construireBigFile()
+        val SOURCE_BIG_FILE = buildBigFile()
 
-        fun construireBigFile(): String {
-            val remplissage = (1..120).joinToString("\n") { "        int filler$it = $it;" }
+        fun buildBigFile(): String {
+            val filling = (1..120).joinToString("\n") { "        int filler$it = $it;" }
             return """
                 package demo;
 
@@ -92,116 +92,116 @@ class Fiche062FacadeTypeDefinitionTest {
                     }
 
                     public void big() {
-                $remplissage
+                $filling
                     }
                 }
             """.trimIndent()
         }
 
-        fun texte(nom: String): String = DOSSIER.resolve(nom).toFile().readText()
+        fun text(name: String): String = DIRECTORY.resolve(name).toFile().readText()
 
-        fun offsetDe(source: String, mot: String, occurrence: Int = 0): Int {
+        fun offsetOf(source: String, word: String, occurrence: Int = 0): Int {
             var position = -1
-            repeat(occurrence + 1) { position = source.indexOf(mot, position + 1) }
+            repeat(occurrence + 1) { position = source.indexOf(word, position + 1) }
             return position
         }
 
         /** La position ligne/caractère (0-indexées) d'un offset — le miroir LSP du test. */
-        fun ligneCaractere(source: String, offset: Int): Pair<Int, Int> {
-            var ligne = 0
-            var debutLigne = 0
+        fun lineCaractere(source: String, offset: Int): Pair<Int, Int> {
+            var line = 0
+            var startLine = 0
             for (i in 0 until offset) {
                 if (source[i] == '\n') {
-                    ligne++
-                    debutLigne = i + 1
+                    line++
+                    startLine = i + 1
                 }
             }
-            return ligne to (offset - debutLigne)
+            return line to (offset - startLine)
         }
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            PROJET = Files.createTempDirectory("fiche062")
-            DOSSIER = Files.createDirectories(PROJET.resolve("demo"))
-            DOSSIER.resolve("Holder.java").writeText(SOURCE_HOLDER)
-            DOSSIER.resolve("Box.java").writeText(SOURCE_BOX)
-            DOSSIER.resolve("UsesString.java").writeText(SOURCE_USES_STRING)
-            DOSSIER.resolve("Counts.java").writeText(SOURCE_COUNTS)
-            DOSSIER.resolve("BigFile.java").writeText(SOURCE_BIG_FILE)
-            MOTEUR = MoteurJava(racines = listOf(PROJET), jars = emptyList(), compliance = "17")
-            assumeTrue(MOTEUR.isLikelyUsable(), "image jrt indisponible — fiche ignorée")
+        fun beforeAll() {
+            PROJECT = Files.createTempDirectory("fiche062")
+            DIRECTORY = Files.createDirectories(PROJECT.resolve("demo"))
+            DIRECTORY.resolve("Holder.java").writeText(SOURCE_HOLDER)
+            DIRECTORY.resolve("Box.java").writeText(SOURCE_BOX)
+            DIRECTORY.resolve("UsesString.java").writeText(SOURCE_USES_STRING)
+            DIRECTORY.resolve("Counts.java").writeText(SOURCE_COUNTS)
+            DIRECTORY.resolve("BigFile.java").writeText(SOURCE_BIG_FILE)
+            ENGINE = JavaEngine(roots = listOf(PROJECT), jars = emptyList(), compliance = "17")
+            assumeTrue(ENGINE.isLikelyUsable(), "image jrt indisponible — fiche ignorée")
         }
 
         @AfterAll
         @JvmStatic
-        fun apresTout() {
-            MOTEUR.dispose()
+        fun afterAll() {
+            ENGINE.dispose()
         }
     }
 
     /** typeDefinition_localVariableResolvesItsDeclaredType — locale → déclaration de son type. */
     @Test
     fun typeDefinitionLocalVariableResolvesItsDeclaredType() {
-        val source = texte("Holder.java")
-        val caret = offsetDe(source, "it.name")
-        val cibles = MOTEUR.typeDefinition("demo/Holder.java", source, caret)
-        assertEquals(1, cibles.size, "1 cible exactement")
-        val cible = cibles.first()
-        assertEquals(GenreCible.SOURCE_COURANTE, cible.genre, "Item vit dans le fichier courant")
-        assertEquals("Item", source.substring(cible.plage.debutOffset, cible.plage.finOffset), "la plage vise le nom Item")
+        val source = text("Holder.java")
+        val caret = offsetOf(source, "it.name")
+        val targets = ENGINE.typeDefinition("demo/Holder.java", source, caret)
+        assertEquals(1, targets.size, "1 cible exactement")
+        val target = targets.first()
+        assertEquals(KindTarget.SOURCE_CURRENT, target.kind, "Item vit dans le fichier courant")
+        assertEquals("Item", source.substring(target.range.startOffset, target.range.endOffset), "la plage vise le nom Item")
         // Ligne et colonne EXACTES du nom « Item » de la classe interne.
-        val attendu = ligneCaractere(source, offsetDe(source, "class Item") + "class ".length)
-        assertEquals(attendu, ligneCaractere(source, cible.plage.debutOffset), "position ligne + colonne exacte du nom")
+        val attendu = lineCaractere(source, offsetOf(source, "class Item") + "class ".length)
+        assertEquals(attendu, lineCaractere(source, target.range.startOffset), "position ligne + colonne exacte du nom")
     }
 
     /** typeDeclaration_onTypeReferenceResolvesItself — référence de type → sa propre déclaration. */
     @Test
     fun typeDefinitionOnTypeReferenceResolvesItself() {
-        val source = texte("Box.java")
-        val caret = offsetDe(source, "Box b")
-        val cibles = MOTEUR.typeDefinition("demo/Box.java", source, caret)
-        assertEquals(1, cibles.size, "1 cible exactement")
-        val cible = cibles.first()
-        assertEquals("Box", source.substring(cible.plage.debutOffset, cible.plage.finOffset), "la plage vise le nom Box")
-        val attendu = ligneCaractere(source, offsetDe(source, "class Box") + "class ".length)
-        assertEquals(attendu, ligneCaractere(source, cible.plage.debutOffset), "position exacte du nom")
+        val source = text("Box.java")
+        val caret = offsetOf(source, "Box b")
+        val targets = ENGINE.typeDefinition("demo/Box.java", source, caret)
+        assertEquals(1, targets.size, "1 cible exactement")
+        val target = targets.first()
+        assertEquals("Box", source.substring(target.range.startOffset, target.range.endOffset), "la plage vise le nom Box")
+        val attendu = lineCaractere(source, offsetOf(source, "class Box") + "class ".length)
+        assertEquals(attendu, lineCaractere(source, target.range.startOffset), "position exacte du nom")
     }
 
     /** typeDeclaration_binaryTypeYieldsNoTarget — type binaire → URI synthétique décompilée, plage vide. */
     @Test
     fun typeDefinitionBinaryTypeYieldsSyntheticUri() {
-        val source = texte("UsesString.java")
-        val caret = offsetDe(source, "String s = \"x\"")
-        val cibles = MOTEUR.typeDefinition("demo/UsesString.java", source, caret)
-        assertEquals(1, cibles.size, "1 cible exactement")
-        val cible = cibles.first()
-        assertEquals("jdt://decompiled/java/lang/String.java", cible.uri, "URI synthétique EXACTE")
-        assertEquals(0, cible.plage.debutOffset, "plage VIDE 0:0")
-        assertEquals(0, cible.plage.finOffset, "plage VIDE 0:0")
+        val source = text("UsesString.java")
+        val caret = offsetOf(source, "String s = \"x\"")
+        val targets = ENGINE.typeDefinition("demo/UsesString.java", source, caret)
+        assertEquals(1, targets.size, "1 cible exactement")
+        val target = targets.first()
+        assertEquals("jdt://decompiled/java/lang/String.java", target.uri, "URI synthétique EXACTE")
+        assertEquals(0, target.range.startOffset, "plage VIDE 0:0")
+        assertEquals(0, target.range.endOffset, "plage VIDE 0:0")
     }
 
     /** typeDeclaration_intLiteralYieldsNoTarget — type de base → aucune cible. */
     @Test
     fun typeDefinitionIntYieldsNoTarget() {
-        val source = texte("Counts.java")
-        val caret = offsetDe(source, "int n = 3")
-        assertTrue(MOTEUR.typeDefinition("demo/Counts.java", source, caret).isEmpty(), "un type de base n'a pas de déclaration")
+        val source = text("Counts.java")
+        val caret = offsetOf(source, "int n = 3")
+        assertTrue(ENGINE.typeDefinition("demo/Counts.java", source, caret).isEmpty(), "un type de base n'a pas de déclaration")
     }
 
     /** definition_afterFocusedMethod_landsOnExactOriginalOffset — offsets sur source réduite. */
     @Test
     fun definitionAfterFocusedMethodLandsOnExactOriginalOffset() {
-        val source = texte("BigFile.java")
+        val source = text("BigFile.java")
         assertTrue(source.length > 2000, "fixture au-delà du seuil de réduction (${source.length} caractères)")
-        val caret = offsetDe(source, "big();")
-        val cibles = MOTEUR.definition("demo/BigFile.java", source, caret)
-        assertTrue(cibles.isNotEmpty(), "au moins 1 cible")
-        val cible = cibles.first()
-        assertEquals("big", source.substring(cible.plage.debutOffset, cible.plage.finOffset), "la première cible désigne le NOM « big »")
+        val caret = offsetOf(source, "big();")
+        val targets = ENGINE.definition("demo/BigFile.java", source, caret)
+        assertTrue(targets.isNotEmpty(), "au moins 1 cible")
+        val target = targets.first()
+        assertEquals("big", source.substring(target.range.startOffset, target.range.endOffset), "la première cible désigne le NOM « big »")
         // Position EXACTE dans la source ORIGINALE — pas en coordonnées réduites.
-        val attendu = ligneCaractere(source, offsetDe(source, "public void big()") + "public void ".length)
-        assertEquals(attendu, ligneCaractere(source, cible.plage.debutOffset), "ligne et colonne exactes de la source ORIGINALE")
-        assertNotNull(cible.plage)
+        val attendu = lineCaractere(source, offsetOf(source, "public void big()") + "public void ".length)
+        assertEquals(attendu, lineCaractere(source, target.range.startOffset), "ligne et colonne exactes de la source ORIGINALE")
+        assertNotNull(target.range)
     }
 }

@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java.navigation
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -23,25 +23,25 @@ class Fiche009SourceDecompileeTest {
 
     private companion object {
 
-        lateinit var MOTEUR: MoteurJava
+        lateinit var ENGINE: JavaEngine
         var A_JDK: Boolean = false
         var ATTACHEE: Boolean = false
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val jdk: Path? = JdkDeTest.home()
+        fun beforeAll() {
+            val jdk: Path? = JdkOfTest.home()
             A_JDK = jdk != null
             assumeTrue(A_JDK, "JDK de test absent (lib/src.zip ou lib/modules) — fiche ignorée")
-            ATTACHEE = jdk?.let { JdkDeTest.aSrcZip(it) } == true
-            MOTEUR = MoteurJava(racines = emptyList(), jars = emptyList(), jdkHome = jdk, compliance = "17")
+            ATTACHEE = jdk?.let { JdkOfTest.aSrcZip(it) } == true
+            ENGINE = JavaEngine(roots = emptyList(), jars = emptyList(), jdkHome = jdk, compliance = "17")
         }
     }
 
     /** decompiledSource_returnsAttachedSourceForJdkClass — String (attachée ou stub). */
     @Test
     fun decompiledSourceReturnsAttachedSourceForJdkClass() {
-        val source = MOTEUR.decompiledSource("java.lang.String")
+        val source = ENGINE.decompiledSource("java.lang.String")
         assertNotNull(source, "source de String servie (attachée ou stub)")
         assertTrue(
             source.contains("package java.lang") || source.contains("public final class String") || source.contains("class String"),
@@ -52,10 +52,10 @@ class Fiche009SourceDecompileeTest {
     /** decompiledSource_returnsSourceForHashMapWithMethods — HashMap : attachée OU stub avec méthodes. */
     @Test
     fun decompiledSourceReturnsSourceForHashMapWithMethods() {
-        val source = MOTEUR.decompiledSource("java.util.HashMap")
+        val source = ENGINE.decompiledSource("java.util.HashMap")
         assertNotNull(source, "source de HashMap servie")
-        val estStub = source.contains("Decompiled from java.util.HashMap")
-        if (estStub) {
+        val isStub = source.contains("Decompiled from java.util.HashMap")
+        if (isStub) {
             assertTrue(
                 source.contains("put(") || source.contains("get(") || source.contains("size("),
                 "le stub mentionne au moins une méthode publique (put/get/size)",
@@ -71,35 +71,35 @@ class Fiche009SourceDecompileeTest {
     /** decompiledSource_returnsNullForNonexistentFqcn — FQCN inexistant. */
     @Test
     fun decompiledSourceReturnsNullForNonexistentFqcn() {
-        assertNull(MOTEUR.decompiledSource("does.not.Exist"), "FQCN inconnu → null")
+        assertNull(ENGINE.decompiledSource("does.not.Exist"), "FQCN inconnu → null")
     }
 
     /** isBinaryType_trueForJdkClass — classes du JDK sont binaires. */
     @Test
     fun isBinaryTypeTrueForJdkClass() {
-        assertTrue(MOTEUR.isBinaryType("java.lang.String"), "String est binaire")
-        assertTrue(MOTEUR.isBinaryType("java.util.HashMap"), "HashMap est binaire")
+        assertTrue(ENGINE.isBinaryType("java.lang.String"), "String est binaire")
+        assertTrue(ENGINE.isBinaryType("java.util.HashMap"), "HashMap est binaire")
     }
 
     /** isBinaryType_falseForNonexistentFqcn — FQCN inexistant non binaire. */
     @Test
     fun isBinaryTypeFalseForNonexistentFqcn() {
-        assertFalse(MOTEUR.isBinaryType("does.not.Exist"), "FQCN inconnu → non binaire")
+        assertFalse(ENGINE.isBinaryType("does.not.Exist"), "FQCN inconnu → non binaire")
     }
 
     /** isBinaryType_nullOrEmptyFqcn_returnsFalse — null / vide. */
     @Test
     fun isBinaryTypeNullOrEmptyFqcnReturnsFalse() {
-        assertFalse(MOTEUR.isBinaryType(null), "null → faux")
-        assertFalse(MOTEUR.isBinaryType(""), "vide → faux")
+        assertFalse(ENGINE.isBinaryType(null), "null → faux")
+        assertFalse(ENGINE.isBinaryType(""), "vide → faux")
     }
 
     /** decompiledSource_nullOrEmptyFqcn_returnsNull — bail early sans JDK. */
     @Test
     fun decompiledSourceNullOrEmptyFqcnReturnsNull() {
-        val moteur = MoteurJava()
-        assertNull(moteur.decompiledSource(null), "null → null (sortie anticipée, sans JDK)")
-        assertNull(moteur.decompiledSource(""), "vide → null (sortie anticipée, sans JDK)")
-        moteur.dispose()
+        val engine = JavaEngine()
+        assertNull(engine.decompiledSource(null), "null → null (sortie anticipée, sans JDK)")
+        assertNull(engine.decompiledSource(""), "vide → null (sortie anticipée, sans JDK)")
+        engine.dispose()
     }
 }

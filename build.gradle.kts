@@ -470,10 +470,13 @@ plugins {
 // pousse via le protocole tooling v8, étudié sur le clone de l'app) ;
 // les paquets lanceur (étape 1) deviennent launcher (identifiants
 // anglais). publish.yml joint les TROIS zips à la release du tag.
-// Validation locale : :java:test :kotlin:test :xml:test verts (fumées
-// incluses) + suites :index/:model/:ecj-art/:testing vertes.
+// Lot L1 du plan de renommage (04/12/2026) : lsp-java intégralement en
+// ANGLAIS (identifiants ; commentaires/KDoc français — règle propriétaire).
+// CHANGEMENT CASSANT : montée en 2.0.0 (pivots API renommés, préfixe de
+// paquet jo.codeide.lsp.java STABLE). Validation locale : :java:test
+// 862/862 verts + :kotlin:test vert (digeste re-signée) + fumées 2.0.0.
 allprojects {
-    version = "1.16.0"
+    version = "2.0.0"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES

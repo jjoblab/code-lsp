@@ -2,7 +2,7 @@ package jo.codeide.lsp.java.launcher
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import jo.codeide.lsp.java.protocole.CapacitesServeur
+import jo.codeide.lsp.java.protocol.ServerCapabilityCatalog
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
@@ -60,7 +60,7 @@ class LauncherSmokeTest {
         val code = process.waitFor()
         assertEquals(0, code, "code de sortie de --version")
         assertTrue(
-            output.trim() == "lspjava ${CapacitesServeur.versionDuDepot()}",
+            output.trim() == "lspjava ${ServerCapabilityCatalog.versionOfDepot()}",
             "sortie exacte « lspjava <version> », lue : « ${output.trim()} »",
         )
     }

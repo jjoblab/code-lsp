@@ -7,9 +7,9 @@
 // fardeau d'intégration que cette étape supprime).
 package jo.codeide.lsp.java.launcher
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.protocole.CapacitesServeur
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.protocol.ServerCapabilityCatalog
+import jo.codeide.lsp.java.protocol.JavaLanguageServer
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.services.LanguageClient
@@ -100,7 +100,7 @@ public fun main(args: Array<String>) {
             exitProcess(0)
         }
         CliOutcome.VersionRequested -> {
-            println("$NAME ${CapacitesServeur.versionDuDepot()}")
+            println("$NAME ${ServerCapabilityCatalog.versionOfDepot()}")
             exitProcess(0)
         }
         is CliOutcome.UsageError -> {
@@ -126,7 +126,7 @@ private fun start(options: LauncherOptions) {
     }
     wireLogging(options.logFile)
 
-    val engineFactory: (Path?) -> MoteurJava? = { announcedRoot ->
+    val engineFactory: (Path?) -> JavaEngine? = { announcedRoot ->
         // --racine PRIME sur le rootUri de initialize (l'argument est la
         // volonté explicite de l'appelant) ; le NOURRISSAGE complet de la
         // ligne de commande rejoint le moteur : racine + sources
@@ -139,15 +139,15 @@ private fun start(options: LauncherOptions) {
             // Protocole pur (fiche 055) : rien à nourrir, rien à analyser.
             null
         } else {
-            MoteurJava(
-                racines = roots,
+            JavaEngine(
+                roots = roots,
                 jars = jars,
                 jdkHome = options.jdkHome,
                 compliance = options.compliance ?: "17",
             )
         }
     }
-    val server = ServeurLangageJava(fabriqueMoteur = engineFactory)
+    val server = JavaLanguageServer(fabriqueEngine = engineFactory)
     server.setStandaloneMode(true)
 
     if (options.port == null) {
@@ -218,12 +218,12 @@ private fun wireLogging(file: Path?) {
  * @param transport le nom du transport, pour la bannière stderr.
  */
 private fun serveStreams(
-    server: ServeurLangageJava,
+    server: JavaLanguageServer,
     input: InputStream,
     output: OutputStream,
     transport: String,
 ) {
-    System.err.println("$NAME ${CapacitesServeur.versionDuDepot()} — transport $transport, attente du client")
+    System.err.println("$NAME ${ServerCapabilityCatalog.versionOfDepot()} — transport $transport, attente du client")
     val launcher = Launcher.Builder<LanguageClient>()
         .setLocalService(server)
         .setRemoteInterface(LanguageClient::class.java)
@@ -235,7 +235,7 @@ private fun serveStreams(
             // pas sur le fil.
             gson.registerTypeAdapter(
                 ServerCapabilities::class.java,
-                CapacitesServeur.serialisateurCapacites(),
+                ServerCapabilityCatalog.serializerCapabilities(),
             )
         }
         .create()

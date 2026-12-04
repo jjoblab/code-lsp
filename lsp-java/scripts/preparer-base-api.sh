@@ -28,7 +28,7 @@ elif [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}/platforms" ]]; then
 fi
 
 if [[ -z "${SOURCE}" || ! -f "${SOURCE}" ]]; then
-  echo "ERREUR : aucun api-versions.xml trouvé (ANDROID_HOME ou BASE_API_SOURCE)." >&2
+  echo "ERROR : aucun api-versions.xml trouvé (ANDROID_HOME ou BASE_API_SOURCE)." >&2
   echo "  Sans base, les contrôles de niveau d'API restent muets (repli honnête, ADR 0024 R1)." >&2
   exit 1
 fi
@@ -50,10 +50,10 @@ if [[ -n "${JAR_MOTEUR}" && -f "${JAR_MOTEUR}" ]]; then
       "${DESTINATION}" "${DESTINATION}.seg" 2>/dev/null); then
     echo "${SEGMENT}"
   else
-    echo "AVERTISSEMENT : compilation du segment impossible — le moteur lira le xml (plus lent)." >&2
+    echo "WARNING : compilation du segment impossible — le moteur lira le xml (plus lent)." >&2
   fi
 else
-  echo "AVERTISSEMENT : jar du moteur introuvable (JAR_BASE_API ou lsp-java/moteur/build/libs/) —" >&2
+  echo "WARNING : jar du moteur introuvable (JAR_BASE_API ou lsp-java/moteur/build/libs/) —" >&2
   echo "  segment compact non compilé ; construire :./gradlew :java:jar puis relancer." >&2
 fi
 

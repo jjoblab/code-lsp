@@ -40,20 +40,20 @@ public object SondesIndexPack {
      */
     @JvmStatic
     public fun attendreClasspath(
-        serveur: LanguageServer,
-        delaiMs: Long = 240_000,
+        server: LanguageServer,
+        delayMs: Long = 240_000,
         texteSonde: String = "fun sonde() { printl }\n",
         colonneSonde: Int = 20,
         libelleAttendu: String = "println",
     ) {
-        val documents = serveur.textDocumentService
+        val documents = server.textDocumentService
         documents.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(URI_SONDE, "kotlin", 1, texteSonde)),
         )
-        val fin = System.currentTimeMillis() + delaiMs
+        val end = System.currentTimeMillis() + delayMs
         try {
-            while (System.currentTimeMillis() < fin) {
-                val reponse =
+            while (System.currentTimeMillis() < end) {
+                val response =
                     documents
                         .completion(
                             CompletionParams(
@@ -63,7 +63,7 @@ public object SondesIndexPack {
                         ).get(10, TimeUnit.SECONDS)
                 // Le serveur du pack répond en forme CompletionList (bras
                 // droit) — le bras gauche (liste nue) reste admis.
-                val propositions = reponse?.right?.items ?: reponse?.left ?: emptyList()
+                val propositions = response?.right?.items ?: response?.left ?: emptyList()
                 if (propositions.any { it.label.startsWith(libelleAttendu) }) {
                     return
                 }
@@ -73,7 +73,7 @@ public object SondesIndexPack {
             documents.didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(URI_SONDE)))
         }
         throw AssertionError(
-            "index du pack Kotlin non couvert après $delaiMs ms (sonde « $libelleAttendu » muette) — " +
+            "index du pack Kotlin non couvert après $delayMs ms (sonde « $libelleAttendu » muette) — " +
                 "la passe du moteur n'a pas abouti",
         )
     }

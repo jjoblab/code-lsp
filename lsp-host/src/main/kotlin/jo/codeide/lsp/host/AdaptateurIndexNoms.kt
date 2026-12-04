@@ -3,7 +3,7 @@ package jo.codeide.lsp.host
 import jo.codeide.lsp.index.Conteneur
 import jo.codeide.lsp.index.PhaseIndex
 import jo.codeide.lsp.index.VueIndex
-import jo.codeide.lsp.java.IndexNoms
+import jo.codeide.lsp.java.IndexNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.logging.Level
@@ -41,9 +41,9 @@ import java.util.logging.Logger
  *        s'arrête avec).
  */
 internal class AdaptateurIndexNoms(
-    private val vue: VueIndex,
+    private val view: VueIndex,
     scope: CoroutineScope,
-) : IndexNoms {
+) : IndexNames {
     init {
         // La collecte vit dans le scope de la session : annulée AVEC
         // lui (close) — pas de référence à retenir au-delà.
@@ -57,29 +57,29 @@ internal class AdaptateurIndexNoms(
     @Volatile
     private var pret: Boolean = false
 
-    override fun estPret(): Boolean = pret || vue.etat.value.phase == PhaseIndex.PRET
+    override fun isPret(): Boolean = pret || view.state.value.phase == PhaseIndex.PRET
 
-    override fun ajouterObservateurPret(observateur: () -> Unit) {
-        if (estPret()) {
+    override fun addObserverPret(observer: () -> Unit) {
+        if (isPret()) {
             // Déjà prêt : notification immédiate, une fois (contrat SPI).
-            observateur()
+            observer()
             return
         }
-        observateurs.add(observateur)
+        observateurs.add(observer)
     }
 
     // ReturnCount justifié (règle 8) : chaque clause de garde (vide,
     // introuvable, conteneur non-jar, levée) est une ISSUE distincte.
     @Suppress("ReturnCount")
-    override fun jarDe(fqcn: String): String? {
+    override fun jarOf(fqcn: String): String? {
         if (fqcn.isEmpty()) return null
         return try {
-            val localisation = vue.localiser(fqcn) ?: return null
-            val conteneur = localisation.conteneur
+            val location = view.locate(fqcn) ?: return null
+            val conteneur = location.conteneur
             if (conteneur is Conteneur.Jar) {
                 // Le moteur neuf consomme le CHEMIN du jar (String) — la
                 // lecture brute (LecteurZipBrut) est la sienne.
-                conteneur.chemin
+                conteneur.path
             } else {
                 // Dossier (sortie d'un module) : hors index de jars —
                 // retour honnête, le repli disque du moteur tranche.
@@ -91,55 +91,55 @@ internal class AdaptateurIndexNoms(
         }
     }
 
-    override fun nomsParPrefixe(
-        prefixe: String,
-        limite: Int,
+    override fun namesPerPrefix(
+        prefix: String,
+        limit: Int,
     ): List<String> =
         try {
-            vue.nomsParPrefixe(prefixe, limite.coerceAtLeast(1)).map { it.nomSimple }
+            view.namesPerPrefix(prefix, limit.coerceAtLeast(1)).map { it.nameSimple }
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "nomsParPrefixe a levé — $prefixe", t)
+            LOGGER.log(Level.FINE, "nomsParPrefixe a levé — $prefix", t)
             emptyList()
         }
 
-    override fun fqnsForSimpleName(nom: String): List<String> =
+    override fun fqnsForSimpleName(name: String): List<String> =
         try {
-            vue
-                .nomsParPrefixe(nom, LIMITE_RECHERCHE_EXACTE)
-                .filter { it.nomSimple == nom }
+            view
+                .namesPerPrefix(name, LIMITE_RECHERCHE_EXACTE)
+                .filter { it.nameSimple == name }
                 .flatMap { it.fqcns }
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "fqnsForSimpleName a levé — $nom", t)
+            LOGGER.log(Level.FINE, "fqnsForSimpleName a levé — $name", t)
             emptyList()
         }
 
-    override fun estPaquet(paquet: String): Boolean =
+    override fun isPkg(pkg: String): Boolean =
         try {
-            vue.estPaquet(paquet)
+            view.isPkg(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "estPaquet a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "estPaquet a levé — $pkg", t)
             false
         }
 
-    override fun sousPaquetsDirects(paquet: String): List<String> =
+    override fun subPkgsDirects(pkg: String): List<String> =
         try {
-            vue.sousPaquetsDirects(paquet)
+            view.subPkgsDirects(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "sousPaquetsDirects a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "sousPaquetsDirects a levé — $pkg", t)
             emptyList()
         }
 
-    override fun typesDansPaquet(paquet: String): List<String> =
+    override fun typesInPkg(pkg: String): List<String> =
         try {
-            vue.typesDansPaquet(paquet)
+            view.typesInPkg(pkg)
         } catch (t: Throwable) {
-            LOGGER.log(Level.FINE, "typesDansPaquet a levé — $paquet", t)
+            LOGGER.log(Level.FINE, "typesDansPaquet a levé — $pkg", t)
             emptyList()
         }
 
-    override fun membresStatiques(fqcn: String): List<String> =
+    override fun membersStatic(fqcn: String): List<String> =
         try {
-            vue.membresStatiques(fqcn).map { it.nom }
+            view.membersStatic(fqcn).map { it.name }
         } catch (t: Throwable) {
             LOGGER.log(Level.FINE, "membresStatiques a levé — $fqcn", t)
             emptyList()
@@ -147,14 +147,14 @@ internal class AdaptateurIndexNoms(
 
     /** Attend la transition PRÊT et notifie les observateurs (une fois). */
     private suspend fun observerTransitionPret() {
-        vue.etat.collect { etat ->
-            if (etat.phase == PhaseIndex.PRET) {
+        view.state.collect { state ->
+            if (state.phase == PhaseIndex.PRET) {
                 pret = true
                 val aNotifier = observateurs.toList()
                 observateurs.clear()
-                for (observateur in aNotifier) {
+                for (observer in aNotifier) {
                     try {
-                        observateur()
+                        observer()
                     } catch (t: Throwable) {
                         // Un observateur fautif ne bloque pas les autres —
                         // journalisé, jamais avalé.

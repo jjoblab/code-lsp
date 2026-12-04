@@ -21,31 +21,31 @@ import org.eclipse.lsp4j.Position
  * (sérialisé par LSP4J). Pas de concurrence.
  */
 internal class ConvertisseurPositions private constructor(
-    private val texte: CharSequence,
+    private val text: CharSequence,
     private val lignesDebut: IntArray,
 ) {
     /** Longueur du texte couvert (bornage des décalages). */
-    public val longueur: Int get() = texte.length
+    public val length: Int get() = text.length
 
     /**
      * Convertit un décalage en position LSP (ligne, colonne).
      *
      * Recherche binaire dans `lignesDebut` → O(log n) au lieu de O(n).
      */
-    fun positionDe(decalage: Int): Position {
-        val borne = decalage.coerceIn(0, texte.length)
+    fun positionOf(offset: Int): Position {
+        val bound = offset.coerceIn(0, text.length)
         // Recherche binaire : trouver la dernière ligne dont le début <= borne.
-        var bas = 0
-        var haut = lignesDebut.size - 1
-        while (bas < haut) {
-            val milieu = (bas + haut + 1) ushr 1
-            if (lignesDebut[milieu] <= borne) {
-                bas = milieu
+        var low = 0
+        var high = lignesDebut.size - 1
+        while (low < high) {
+            val milieu = (low + high + 1) ushr 1
+            if (lignesDebut[milieu] <= bound) {
+                low = milieu
             } else {
-                haut = milieu - 1
+                high = milieu - 1
             }
         }
-        return Position(bas, borne - lignesDebut[bas])
+        return Position(low, bound - lignesDebut[low])
     }
 
     /**
@@ -54,9 +54,9 @@ internal class ConvertisseurPositions private constructor(
      * Accès direct `lignesDebut[ligne]` → O(1) au lieu de O(n).
      */
     fun decalageDe(position: Position): Int {
-        val ligne = position.line.coerceIn(0, lignesDebut.size - 1)
-        val debutLigne = lignesDebut[ligne]
-        return (debutLigne + position.character).coerceIn(0, texte.length)
+        val line = position.line.coerceIn(0, lignesDebut.size - 1)
+        val startLine = lignesDebut[line]
+        return (startLine + position.character).coerceIn(0, text.length)
     }
 
     public companion object {
@@ -64,14 +64,14 @@ internal class ConvertisseurPositions private constructor(
          * Crée un convertisseur pour [texte]. Le scan des lignes se fait
          * UNE FOIS (O(n)) — les conversions suivantes sont O(log n) / O(1).
          */
-        public fun pour(texte: CharSequence): ConvertisseurPositions {
-            val debuts = mutableListOf(0)
-            for (index in 0 until texte.length) {
-                if (texte[index] == '\n') {
-                    debuts.add(index + 1)
+        public fun pour(text: CharSequence): ConvertisseurPositions {
+            val starts = mutableListOf(0)
+            for (index in 0 until text.length) {
+                if (text[index] == '\n') {
+                    starts.add(index + 1)
                 }
             }
-            return ConvertisseurPositions(texte, debuts.toIntArray())
+            return ConvertisseurPositions(text, starts.toIntArray())
         }
     }
 }

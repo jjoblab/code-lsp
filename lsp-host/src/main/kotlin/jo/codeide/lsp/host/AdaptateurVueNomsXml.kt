@@ -27,14 +27,14 @@ import jo.lspxml.api.VueNomsXml
  */
 @Suppress("SwallowedException")
 internal class AdaptateurVueNomsXml(
-    private val vue: VueIndex,
+    private val view: VueIndex,
 ) : VueNomsXml {
     override fun nomsCommencantPar(
-        prefixe: String,
-        limite: Int,
+        prefix: String,
+        limit: Int,
     ): List<String> =
         try {
-            vue.nomsParPrefixe(prefixe, limite).flatMap { nom -> nom.fqcns }
+            view.namesPerPrefix(prefix, limit).flatMap { name -> name.fqcns }
         } catch (t: Throwable) {
             emptyList()
         }

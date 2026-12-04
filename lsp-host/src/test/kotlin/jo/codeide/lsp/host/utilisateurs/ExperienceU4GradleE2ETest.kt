@@ -4,7 +4,7 @@ import jo.codeide.lsp.host.PhaseIndexation
 import jo.codeide.lsp.host.SessionLsp
 import jo.codeide.lsp.host.SessionLspKotlin
 import jo.codeide.lsp.host.SondesIndexPack
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -56,7 +56,7 @@ import java.util.concurrent.TimeUnit
  */
 class ExperienceU4GradleE2ETest {
     /** Racine du build usine-build (réel, volontairement NON construit). */
-    private val projet: File? =
+    private val project: File? =
         System.getenv("U4_PROJET")?.let(::File)
             ?: File("/home/z/my-project/utilisateurs/u4/projet")
 
@@ -139,8 +139,8 @@ class ExperienceU4GradleE2ETest {
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     @Test
     public fun `usinebuild - scripts gradle kts, completions dsl et silence des typos`() {
-        val projet =
-            this.projet?.takeIf { it.isDirectory } ?: run {
+        val project =
+            this.project?.takeIf { it.isDirectory } ?: run {
                 System.out.println("U4_PROJET introuvable — test ignoré")
                 return
             }
@@ -150,43 +150,43 @@ class ExperienceU4GradleE2ETest {
                 return
             }
         // Ordre de mon éditeur : ce que Gradle lit en premier d'abord.
-        val fichiers =
+        val files =
             listOf(
-                File(projet, "settings.gradle.kts"),
-                File(projet, "build.gradle.kts"),
-                File(projet, "core/build.gradle.kts"),
-                File(projet, "core/domain/build.gradle.kts"),
-                File(projet, "app/build.gradle.kts"),
+                File(project, "settings.gradle.kts"),
+                File(project, "build.gradle.kts"),
+                File(project, "core/build.gradle.kts"),
+                File(project, "core/domain/build.gradle.kts"),
+                File(project, "app/build.gradle.kts"),
             )
-        fichiers.forEach { fichier -> check(fichier.isFile) { "script introuvable : $fichier" } }
+        files.forEach { file -> check(file.isFile) { "script introuvable : $file" } }
         // Le seul script porteur des 2 typos volontaires — exclu du
         // décompte des faux positifs, ses diagnostics sont documentés.
-        val scriptAvecTypos = fichiers.last()
-        System.out.println("=== U4 : ${fichiers.size} scripts .gradle.kts ouverts (build ${projet.name}) ===")
+        val scriptAvecTypos = files.last()
+        System.out.println("=== U4 : ${files.size} scripts .gradle.kts ouverts (build ${project.name}) ===")
         System.out.println("[u4] lib=${jars.first().parentFile?.absolutePath}")
         jars.forEach { System.out.println("[u4] jar=${it.name} (${it.length()} o)") }
 
         // ClasspathResult à UN module : ":app" porte TOUT le dossier du
         // build comme racine de sources (les scripts y sont racines) et
         // les 3 jars de la distribution comme entrées de compilation.
-        val resultat =
+        val result =
             ClasspathResult(
                 id = "u4-usinebuild",
                 protocolVersion = 1,
-                projectDir = projet.absolutePath,
+                projectDir = project.absolutePath,
                 modules =
                     listOf(
                         ClasspathModule(
                             name = ":app",
-                            sourceDirs = listOf(projet.absolutePath),
+                            sourceDirs = listOf(project.absolutePath),
                             entries = jars.map { ClasspathEntry(it.absolutePath, ClasspathKind.JAR, "compile") },
                         ),
                     ),
             )
 
         // ── Chaîne Java : index disque réel + attente PRET ─────────────
-        val sessionJava = SessionLsp(racineProjet = projet, stockageIndex = File(projet, "index-lsp"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = project, stockageIndex = File(project, "index-lsp"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
@@ -194,25 +194,25 @@ class ExperienceU4GradleE2ETest {
         }
 
         // ── Façade Kotlin nourrie + attente du PRET moteur ─────────────
-        val facade = SessionLspKotlin(racineProjet = projet, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = project, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         // ── didOpen de CHAQUE script, comme un éditeur au démarrage ──
         val contenus = mutableMapOf<File, String>()
-        for (fichier in fichiers) {
-            val contenu = fichier.readText()
-            contenus[fichier] = contenu
-            serveur.textDocumentService.didOpen(
-                DidOpenTextDocumentParams(TextDocumentItem(fichier.toURI().toString(), "kotlin", 1, contenu)),
+        for (file in files) {
+            val contenu = file.readText()
+            contenus[file] = contenu
+            server.textDocumentService.didOpen(
+                DidOpenTextDocumentParams(TextDocumentItem(file.toURI().toString(), "kotlin", 1, contenu)),
             )
             TimeUnit.MILLISECONDS.sleep(2000)
         }
@@ -220,11 +220,11 @@ class ExperienceU4GradleE2ETest {
         // ── Le tableau : diagnostics publiés par script ────────────────
         System.out.println("=== U4 DIAGNOSTICS PAR SCRIPT ===")
         val diagnosticsParScript = linkedMapOf<File, List<org.eclipse.lsp4j.Diagnostic>>()
-        for (fichier in fichiers) {
-            val uri = fichier.toURI().toString()
+        for (file in files) {
+            val uri = file.toURI().toString()
             val derniers = espion.recus.lastOrNull { it.uri == uri }?.diagnostics ?: emptyList()
-            diagnosticsParScript[fichier] = derniers
-            System.out.println("--- ${fichier.relativeTo(projet).path} : ${derniers.size} diagnostic(s)")
+            diagnosticsParScript[file] = derniers
+            System.out.println("--- ${file.relativeTo(project).path} : ${derniers.size} diagnostic(s)")
             derniers.forEach {
                 val code = it.code?.left ?: it.code?.right ?: "?"
                 System.out.println(
@@ -239,26 +239,26 @@ class ExperienceU4GradleE2ETest {
         val app = scriptAvecTypos
         val contenuApp = contenus.getValue(app)
         val apresJavaVersion =
-            sonderCompletion(serveur, app, positionApres(contenuApp, "JavaVersion."), "app après « JavaVersion. »")
+            sonderCompletion(server, app, positionAfter(contenuApp, "JavaVersion."), "app après « JavaVersion. »")
         val apresPlugins =
             sonderCompletion(
-                serveur,
+                server,
                 app,
                 debutLigneSuivante(contenuApp, "plugins {"),
                 "app nouvelle ligne dans « plugins { »",
             )
         val apresDependencies =
             sonderCompletion(
-                serveur,
+                server,
                 app,
                 debutLigneSuivante(contenuApp, "dependencies {"),
                 "app nouvelle ligne dans « dependencies { »",
             )
-        val apresLibs = sonderCompletion(serveur, app, positionApres(contenuApp, "libs."), "app après « libs. »")
+        val apresLibs = sonderCompletion(server, app, positionAfter(contenuApp, "libs."), "app après « libs. »")
 
         // ── Sonde survol : le statique VERSION_21 du classpath Gradle ─
-        val survol =
-            serveur
+        val hover =
+            server
                 .textDocumentService
                 .hover(
                     HoverParams(
@@ -267,9 +267,9 @@ class ExperienceU4GradleE2ETest {
                     ),
                 ).join()
         val renduSurvol =
-            survol?.contents?.right?.value
-                ?: survol?.contents?.right?.toString()
-                ?: survol?.toString()
+            hover?.contents?.right?.value
+                ?: hover?.contents?.right?.toString()
+                ?: hover?.toString()
                 ?: ""
         System.out.println("U4 SURVOL [JavaVersion.VERSION_21] => ${renduSurvol.replace("\n", " ").take(200)}")
 
@@ -294,11 +294,11 @@ class ExperienceU4GradleE2ETest {
         // script CORRECT. Les NUS racines (plugins, tasks, android,
         // dependencies, libs...) sont muets par contrat : ils ne comptent
         // pas, même s'ils apparaissaient un jour.
-        val fauxPositifs =
+        val falsePositifs =
             diagnosticsParScript
                 .filterKeys { it != scriptAvecTypos }
-                .flatMap { (fichier, diags) ->
-                    val contenu = contenus.getValue(fichier)
+                .flatMap { (file, diags) ->
+                    val contenu = contenus.getValue(file)
                     diags
                         .filter { estNonResolue(it) && estSegmentQualifie(contenu, it) }
                         // Limitations CONNUES (25/10/2026 — backlog) : NUS des
@@ -319,13 +319,13 @@ class ExperienceU4GradleE2ETest {
                                 "« padEnd »",
                                 "« of »",
                             ).none { diag.message.contains(it) }
-                        }.map { "${fichier.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
+                        }.map { "${file.name} : ${it.message.take(90)} @${it.range.start.line + 1}" }
                 }
         org.junit.jupiter.api.Assertions.assertAll(
             {
                 assertTrue(
-                    fauxPositifs.isEmpty(),
-                    "FAUX POSITIFS qualifiés sur scripts corrects — obtenu :\n" + fauxPositifs.joinToString("\n"),
+                    falsePositifs.isEmpty(),
+                    "FAUX POSITIFS qualifiés sur scripts corrects — obtenu :\n" + falsePositifs.joinToString("\n"),
                 )
             },
             {
@@ -368,35 +368,35 @@ class ExperienceU4GradleE2ETest {
         contenu: String,
         diagnostic: org.eclipse.lsp4j.Diagnostic,
     ): Boolean {
-        val debut = diagnostic.range.start
-        val ligne = contenu.split('\n').getOrElse(debut.line) { return false }
-        if (debut.character <= 0 || debut.character > ligne.length) return false
-        return ligne[debut.character - 1] == '.'
+        val start = diagnostic.range.start
+        val line = contenu.split('\n').getOrElse(start.line) { return false }
+        if (start.character <= 0 || start.character > line.length) return false
+        return line[start.character - 1] == '.'
     }
 
     /** Position (0-based) juste APRÈS la fin du [motif] dans [contenu]. */
-    private fun positionApres(
+    private fun positionAfter(
         contenu: String,
-        motif: String,
+        pattern: String,
     ): Position {
-        val index = contenu.indexOf(motif)
-        check(index >= 0) { "motif introuvable : $motif" }
-        val fin = index + motif.length
-        val lignes = contenu.substring(0, fin).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        val index = contenu.indexOf(pattern)
+        check(index >= 0) { "motif introuvable : $pattern" }
+        val end = index + pattern.length
+        val lines = contenu.substring(0, end).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /** Position (0-based) sur le mot-cible : début du [motif] + [decalage]. */
     private fun positionSur(
         contenu: String,
-        motif: String,
-        decalage: Int,
+        pattern: String,
+        offset: Int,
     ): Position {
-        val index = contenu.indexOf(motif)
-        check(index >= 0) { "motif introuvable : $motif" }
-        val cible = index + decalage
-        val lignes = contenu.substring(0, cible).split('\n')
-        return Position(lignes.size - 1, lignes.last().length)
+        val index = contenu.indexOf(pattern)
+        check(index >= 0) { "motif introuvable : $pattern" }
+        val target = index + offset
+        val lines = contenu.substring(0, target).split('\n')
+        return Position(lines.size - 1, lines.last().length)
     }
 
     /**
@@ -406,28 +406,28 @@ class ExperienceU4GradleE2ETest {
      */
     private fun debutLigneSuivante(
         contenu: String,
-        motif: String,
+        pattern: String,
     ): Position {
-        val index = contenu.indexOf(motif)
-        check(index >= 0) { "motif introuvable : $motif" }
-        val finLigne = contenu.indexOf('\n', index)
-        check(finLigne >= 0) { "pas de ligne après : $motif" }
-        val lignes = contenu.substring(0, finLigne).split('\n')
-        return Position(lignes.size, 0)
+        val index = contenu.indexOf(pattern)
+        check(index >= 0) { "motif introuvable : $pattern" }
+        val endLine = contenu.indexOf('\n', index)
+        check(endLine >= 0) { "pas de ligne après : $pattern" }
+        val lines = contenu.substring(0, endLine).split('\n')
+        return Position(lines.size, 0)
     }
 
     /** Sonde de complétion à [position] — rend la liste d'items offerts. */
     private fun sonderCompletion(
-        serveur: ServeurLangageKotlin,
-        fichier: File,
+        server: ServeurLangageKotlin,
+        file: File,
         position: Position,
-        libelle: String,
+        label: String,
     ): List<CompletionItem> {
         val completion =
-            serveur
+            server
                 .textDocumentService
                 .completion(
-                    CompletionParams(TextDocumentIdentifier(fichier.toURI().toString()), position),
+                    CompletionParams(TextDocumentIdentifier(file.toURI().toString()), position),
                 ).join()
         val items: List<CompletionItem> =
             if (completion?.isLeft == true) {
@@ -436,7 +436,7 @@ class ExperienceU4GradleE2ETest {
                 completion?.right?.items ?: emptyList()
             }
         System.out.println(
-            "U4 COMPLETION [$libelle] => ${items.size} items — " +
+            "U4 COMPLETION [$label] => ${items.size} items — " +
                 items.take(12).joinToString { it.label },
         )
         return items

@@ -8,15 +8,15 @@ package jo.codeide.lsp.java.diagnostics
  * reste de la chaîne LSP. L'ordre des valeurs reflète la gravité croissante :
  * il sert au tri stable des listes de diagnostics à offset égal.
  */
-public enum class Severite {
+public enum class Severity {
     /** Message purement informatif (task tags, remarques ecj de niveau info). */
     INFO,
 
     /** Avertissement de compilation (le code compile malgré tout). */
-    AVERTISSEMENT,
+    WARNING,
 
     /** Erreur de compilation — le contrat de parité du cahier porte sur ce niveau. */
-    ERREUR,
+    ERROR,
 }
 
 /**
@@ -34,9 +34,9 @@ public enum class Severite {
  * @property debutOffset offset de début (inclusif), `>= 0`.
  * @property finOffset offset de fin (exclusif), `>= debutOffset`.
  */
-public data class Plage(
-    public val debutOffset: Int,
-    public val finOffset: Int,
+public data class TextRange(
+    public val startOffset: Int,
+    public val endOffset: Int,
 )
 
 /**
@@ -50,9 +50,9 @@ public data class Plage(
  * @property plage la localisation dans le document porteur (offsets
  *   absolus — même convention que [Plage]).
  */
-public data class LienDiagnostic(
+public data class LinkDiagnostic(
     public val message: String,
-    public val plage: Plage,
+    public val range: TextRange,
 )
 
 /**
@@ -94,11 +94,11 @@ public data class LienDiagnostic(
  *   préservée (contrat fiche 014).
  */
 public data class Diagnostic(
-    public val severite: Severite,
+    public val severity: Severity,
     public val message: String,
-    public val plage: Plage,
+    public val range: TextRange,
     public val code: String? = null,
     public val arguments: List<String> = emptyList(),
     public val source: String? = null,
-    public val liens: List<LienDiagnostic> = emptyList(),
+    public val links: List<LinkDiagnostic> = emptyList(),
 )

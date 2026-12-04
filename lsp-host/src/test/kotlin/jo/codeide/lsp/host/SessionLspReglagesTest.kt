@@ -44,7 +44,7 @@ class SessionLspReglagesTest {
     fun `surveillance desactivee a la construction`() {
         val session =
             SessionLsp(
-                racineProjet = racineDe("surveillance-off"),
+                rootProject = racineDe("surveillance-off"),
                 stockageIndex = tmp.resolve("index-surveillance-off").toFile(),
                 config = ConfigurationLsp(surveillanceFichiersMs = ConfigurationLsp.SURVEILLANCE_DESACTIVEE_MS),
             )
@@ -57,11 +57,11 @@ class SessionLspReglagesTest {
         val session = sessionNeuve("surveillance-dynamique")
         assertTrue(session.surveillanceVivante)
 
-        session.appliquer(ConfigurationLsp(surveillanceFichiersMs = 0))
+        session.apply(ConfigurationLsp(surveillanceFichiersMs = 0))
         assertFalse(session.surveillanceVivante, "appliquer(0) annule la boucle")
         assertEquals(0, session.configuration().surveillanceFichiersMs)
 
-        session.appliquer(ConfigurationLsp(surveillanceFichiersMs = 2_000))
+        session.apply(ConfigurationLsp(surveillanceFichiersMs = 2_000))
         assertTrue(session.surveillanceVivante, "appliquer(2000) relance la boucle")
         assertEquals(2_000, session.configuration().surveillanceFichiersMs)
         session.close()
@@ -84,25 +84,25 @@ class SessionLspReglagesTest {
         val (_, fixture, jar) = fixtureDe("budget")
         val session = sessionNeuve("budget")
 
-        val premiere = session.appliquerClasspath(fixture.resultatClasspath(jar))
+        val first = session.appliquerClasspath(fixture.resultatClasspath(jar))
         attendrePret(session)
         assertEquals(
             MIO,
-            premiere.budgetCacheMo,
+            first.budgetCacheMo,
             "Auto : plancher ADR 0111 (30 Mo) pour un petit corpus",
         )
 
         // Plafond explicite 1 Mo : l'alignement est REJOUÉ, le service
         // recréé au NOUVEAU budget — la sync suivante (redondante) le
         // CONFIRME dans son résultat public.
-        session.appliquer(ConfigurationLsp(budgetCacheOctets = 1L * OCTETS_PAR_MIO))
+        session.apply(ConfigurationLsp(budgetCacheOctets = 1L * OCTETS_PAR_MIO))
         val bornee = session.appliquerClasspath(fixture.resultatClasspath(jar))
         assertEquals(1L, bornee.budgetCacheMo, "le budget demandé s'applique (décroissant)")
 
         // Retour à Auto : re-dérivation (plancher 30 Mo — croissant).
-        session.appliquer(ConfigurationLsp.parDefaut())
-        val retour = session.appliquerClasspath(fixture.resultatClasspath(jar))
-        assertEquals(MIO, retour.budgetCacheMo, "retour Auto : re-dérivation du corpus")
+        session.apply(ConfigurationLsp.parDefaut())
+        val result = session.appliquerClasspath(fixture.resultatClasspath(jar))
+        assertEquals(MIO, result.budgetCacheMo, "retour Auto : re-dérivation du corpus")
         session.close()
     }
 
@@ -110,21 +110,21 @@ class SessionLspReglagesTest {
 
     @Test
     fun `taille avant sync - stockage herite compte`() {
-        val (racine, fixture, jar) = fixtureDe("heritage")
+        val (root, fixture, jar) = fixtureDe("heritage")
         val stockage = tmp.resolve("index-heritage").toFile()
 
-        val premiere =
-            SessionLsp(racineProjet = racine.toFile(), stockageIndex = stockage)
-        premiere.appliquerClasspath(fixture.resultatClasspath(jar))
-        attendrePret(premiere)
-        premiere.close()
+        val first =
+            SessionLsp(rootProject = root.toFile(), stockageIndex = stockage)
+        first.appliquerClasspath(fixture.resultatClasspath(jar))
+        attendrePret(first)
+        first.close()
 
         // Seconde session sur le MÊME stockage, SANS sync : l'occupation
         // se mesure AVANT tout alignement (entrepôt hérité).
-        val seconde =
-            SessionLsp(racineProjet = racine.toFile(), stockageIndex = stockage)
-        assertTrue(seconde.tailleCacheOctets() > 0, "le stockage hérité compte avant le premier sync")
-        seconde.close()
+        val second =
+            SessionLsp(rootProject = root.toFile(), stockageIndex = stockage)
+        assertTrue(second.tailleCacheOctets() > 0, "le stockage hérité compte avant le premier sync")
+        second.close()
     }
 
     @Test
@@ -149,33 +149,33 @@ class SessionLspReglagesTest {
 
     @Test
     fun `viderCache refuse pendant une indexation - dispatcher gele`() {
-        val (racine, fixture, jar) = fixtureDe("refus")
+        val (root, fixture, jar) = fixtureDe("refus")
         val executeur =
             java.util.concurrent.Executors
                 .newSingleThreadExecutor()
-        val verrou = java.util.concurrent.CountDownLatch(1)
+        val lock = java.util.concurrent.CountDownLatch(1)
         // Le SEUL fil du dispatcher est OCCUPÉ à attendre le verrou : la
         // coroutine de construction lancée ensuite reste EN FILE — active,
         // jamais exécutée. Aucune course avec la vitesse de la machine.
-        executeur.submit { verrou.await() }
+        executeur.submit { lock.await() }
         val gele = executeur.asCoroutineDispatcher()
         val session =
             SessionLsp(
-                racineProjet = racine.toFile(),
+                rootProject = root.toFile(),
                 stockageIndex = tmp.resolve("index-refus").toFile(),
                 dispatcheurIo = gele,
                 config = ConfigurationLsp(surveillanceFichiersMs = 0),
             )
 
         session.appliquerClasspath(fixture.resultatClasspath(jar))
-        val refus = session.viderCache()
+        val refusal = session.viderCache()
         assertTrue(
-            refus is ResultatVidageCache.Refusee &&
-                refus.raison == RaisonRefusVidage.INDEXATION_EN_COURS,
-            "vidage refusé pendant une indexation en vol : $refus",
+            refusal is ResultatVidageCache.Refusee &&
+                refusal.reason == RaisonRefusVidage.INDEXATION_EN_COURS,
+            "vidage refusé pendant une indexation en vol : $refusal",
         )
 
-        verrou.countDown()
+        lock.countDown()
         session.close()
         executeur.shutdownNow()
     }
@@ -198,7 +198,7 @@ class SessionLspReglagesTest {
                 CapaciteLsp.FORMATAGE,
                 CapaciteLsp.INDICES_EN_LIGNE,
             ),
-            session.capacites(LangageLsp.JAVA),
+            session.capabilities(LangageLsp.JAVA),
         )
         assertEquals(
             setOf(
@@ -214,7 +214,7 @@ class SessionLspReglagesTest {
                 CapaciteLsp.FORMATAGE,
                 CapaciteLsp.INDICES_EN_LIGNE,
             ),
-            session.capacites(LangageLsp.KOTLIN),
+            session.capabilities(LangageLsp.KOTLIN),
         )
         assertEquals(
             setOf(
@@ -228,25 +228,25 @@ class SessionLspReglagesTest {
                 CapaciteLsp.ACTIONS_RAPIDES,
                 CapaciteLsp.FORMATAGE,
             ),
-            session.capacites(LangageLsp.XML),
+            session.capabilities(LangageLsp.XML),
         )
         session.close()
     }
 
     // ── Aides ───────────────────────────────────────────────────────────
 
-    private fun racineDe(nom: String): File = Files.createDirectories(tmp.resolve("projet-$nom")).toFile()
+    private fun racineDe(name: String): File = Files.createDirectories(tmp.resolve("projet-$name")).toFile()
 
-    private fun sessionNeuve(nom: String): SessionLsp =
+    private fun sessionNeuve(name: String): SessionLsp =
         SessionLsp(
-            racineProjet = racineDe(nom),
-            stockageIndex = tmp.resolve("index-$nom").toFile(),
+            rootProject = racineDe(name),
+            stockageIndex = tmp.resolve("index-$name").toFile(),
         )
 
-    private fun fixtureDe(nom: String): Triple<Path, ProjetFixture, Path> {
-        val racine = Files.createDirectories(tmp.resolve("projet-$nom"))
-        val fixture = ProjetFixture(racine)
-        return Triple(racine, fixture, fixture.construireJarFixture(tmp.resolve("fixture-$nom")))
+    private fun fixtureDe(name: String): Triple<Path, ProjetFixture, Path> {
+        val root = Files.createDirectories(tmp.resolve("projet-$name"))
+        val fixture = ProjetFixture(root)
+        return Triple(root, fixture, fixture.construireJarFixture(tmp.resolve("fixture-$name")))
     }
 
     /** Attend PRÊT sur le flux public (index fusion construit). */

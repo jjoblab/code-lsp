@@ -1,9 +1,9 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.OutilsFixture
-import jo.codeide.lsp.java.completion.CorrespondanceKindsLsp
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.ToolsFixture
+import jo.codeide.lsp.java.completion.MappingKindsLsp
+import jo.codeide.lsp.java.internal.NatureItem
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -33,10 +33,10 @@ class Fiche043SubpackageDiagnosticTest {
 
     private companion object {
 
-        lateinit var MOTEUR: MoteurJava
+        lateinit var ENGINE: JavaEngine
 
         /** Le squelette minimal du cahier : paquet + import + classe vide. */
-        fun squelette(importTape: String): String = """
+        fun skeleton(importTape: String): String = """
             package com.example.e;
 
             $importTape
@@ -46,84 +46,84 @@ class Fiche043SubpackageDiagnosticTest {
         """.trimIndent()
 
         /** Dump d'une réponse (≤ 120 lignes) + trace du plafond honnête. */
-        fun dumper(nom: String, reponse: ReponseCompletion) {
-            println("fiche043 $nom : ${reponse.items.size} items affichés / ${reponse.totalDisponible} disponibles (genre ${reponse.genre})")
-            for (item in reponse.items.take(ArrangementListe.LIMITE_AFFICHAGE)) {
-                val kind = CorrespondanceKindsLsp.kindDe(item.nature)
+        fun dumper(name: String, response: ResponseCompletion) {
+            println("fiche043 $name : ${response.items.size} items affichés / ${response.totalAvailable} disponibles (genre ${response.kind})")
+            for (item in response.items.take(ArrangementList.LIMIT_DISPLAY)) {
+                val kind = MappingKindsLsp.kindOf(item.nature)
                 println(
-                    "  kind=${kind.name} label=${item.libelle} insert=${item.texteInsertion ?: item.libelle}" +
+                    "  kind=${kind.name} label=${item.label} insert=${item.textInsertion ?: item.label}" +
                         " detail=${item.detail} autoImport=${item.autoImportFqn}",
                 )
             }
         }
 
         /** Complétion au caret marqué « ¦ » (remplacé par rien). */
-        fun completer(importTape: String): ReponseCompletion {
-            val source = squelette(importTape)
-            val marque = source.indexOf('¦')
-            val texte = source.replace("¦", "")
-            return MOTEUR.completer("/com/example/e/Main.java", texte, if (marque >= 0) marque else texte.length)
+        fun completer(importTape: String): ResponseCompletion {
+            val source = skeleton(importTape)
+            val marked = source.indexOf('¦')
+            val text = source.replace("¦", "")
+            return ENGINE.completer("/com/example/e/Main.java", text, if (marked >= 0) marked else text.length)
         }
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val jar = OutilsFixture.androidJar()
+        fun beforeAll() {
+            val jar = ToolsFixture.androidJar()
             assumeTrue(jar != null, "android.jar absent (plateformes 34/35 ou ANDROID_JAR) — diagnostic ignoré")
-            val dossier = Files.createTempDirectory("fiche043")
-            val racine = Files.createDirectories(dossier.resolve("src/com/example/e"))
-            racine.resolve("Main.java").writeText(squelette("import android.os.Bundle;"))
-            MOTEUR = MoteurJava(racines = listOf(racine), jars = listOf(jar!!))
+            val directory = Files.createTempDirectory("fiche043")
+            val root = Files.createDirectories(directory.resolve("src/com/example/e"))
+            root.resolve("Main.java").writeText(skeleton("import android.os.Bundle;"))
+            ENGINE = JavaEngine(roots = listOf(root), jars = listOf(jar!!))
         }
     }
 
     @Test
     fun dumpImportAndroid() {
-        val reponse = completer("import android.¦")
-        dumper("import android.", reponse)
+        val response = completer("import android.¦")
+        dumper("import android.", response)
         assertTrue(
-            reponse.items.size <= ArrangementListe.LIMITE_AFFICHAGE,
-            "l'affichage est plafonné à ${ArrangementListe.LIMITE_AFFICHAGE} items",
+            response.items.size <= ArrangementList.LIMIT_DISPLAY,
+            "l'affichage est plafonné à ${ArrangementList.LIMIT_DISPLAY} items",
         )
     }
 
     @Test
     fun dumpImportAndroidC() {
-        val reponse = completer("import android.c¦")
-        dumper("import android.c", reponse)
-        assertTrue(reponse.items.isNotEmpty(), "des items sont rendus pour le préfixe « c »")
+        val response = completer("import android.c¦")
+        dumper("import android.c", response)
+        assertTrue(response.items.isNotEmpty(), "des items sont rendus pour le préfixe « c »")
     }
 
     @Test
     fun dumpImportJ() {
-        val reponse = completer("import j¦")
-        dumper("import j", reponse)
+        val response = completer("import j¦")
+        dumper("import j", response)
         assertTrue(
-            reponse.items.any { it.libelle == "java" },
+            response.items.any { it.label == "java" },
             "les racines du classpath commençant par « j » — java/javax — remontent",
         )
     }
 
     @Test
     fun dumpImportJavaUtilF() {
-        val reponse = completer("import java.util.f¦")
-        dumper("import java.util.f", reponse)
+        val response = completer("import java.util.f¦")
+        dumper("import java.util.f", response)
         assertTrue(
-            reponse.items.any { it.libelle == "function" },
+            response.items.any { it.label == "function" },
             "les enfants de java.util filtrés par « f » — p. ex. function — remontent",
         )
     }
 
     @Test
     fun dumpImportJavaUtilDot() {
-        val reponse = completer("import java.util.¦")
-        dumper("import java.util.", reponse)
+        val response = completer("import java.util.¦")
+        dumper("import java.util.", response)
         assertTrue(
-            reponse.items.size <= ArrangementListe.LIMITE_AFFICHAGE,
+            response.items.size <= ArrangementList.LIMIT_DISPLAY,
             "l'avalanche du paquet profond reste plafonnée à l'affichage",
         )
         assertTrue(
-            reponse.items.any { it.nature == NatureItem.PAQUET },
+            response.items.any { it.nature == NatureItem.PKG },
             "les enfants directs de java.util sont des sous-paquets",
         )
     }

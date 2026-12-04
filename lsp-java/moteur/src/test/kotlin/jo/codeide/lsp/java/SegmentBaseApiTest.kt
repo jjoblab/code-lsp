@@ -24,11 +24,11 @@ class SegmentBaseApiTest {
 
     @AfterEach
     fun nettoyer() {
-        BaseApiAndroid.reinitialiser()
+        BaseApiAndroid.reset()
     }
 
     /** Une base synthétique couvrant classes, méthodes, champs, inlined. */
-    private fun poserBaseSynthetique(): Path {
+    private fun placeBaseSynthetic(): Path {
         val base = Files.createTempDirectory("vc2-segment")
         val xml = base.resolve("api-versions.xml")
         xml.writeText(
@@ -48,25 +48,25 @@ class SegmentBaseApiTest {
     }
 
     @Test
-    fun `le segment fait l'aller-retour des niveaux de la base`() {
-        val xml = poserBaseSynthetique()
+    fun `the segment fait l'aller-result some levels of the base`() {
+        val xml = placeBaseSynthetic()
         val segment = xml.resolveSibling("api-versions.xml.seg")
-        val octets = BaseApiAndroid.compilerSegment(xml, segment)
-        assertTrue(octets > 0 && Files.size(segment) == octets, "la taille rendue est la taille réelle")
+        val bytes = BaseApiAndroid.compilerSegment(xml, segment)
+        assertTrue(bytes > 0 && Files.size(segment) == bytes, "la taille rendue est la taille réelle")
 
         // Chargement par le segment DIRECTEMENT (propriété → .seg).
-        BaseApiAndroid.reinitialiser()
+        BaseApiAndroid.reset()
         System.setProperty("jo.codeide.lsp.java.lint.baseapi", segment.toString())
-        assertEquals(17, BaseApiAndroid.sinceMethode("android/widget/TextView", "setTextAlignment", listOf("int")))
-        assertEquals(1, BaseApiAndroid.sinceMethode("android/widget/TextView", "setText", listOf("CharSequence")))
-        assertEquals(1, BaseApiAndroid.sinceClasse("android/widget/TextView"))
-        assertEquals(26, BaseApiAndroid.niveauChamp("android/view/View", "TEXT_ALIGNMENT_CENTER")?.inlined)
-        assertEquals(null, BaseApiAndroid.sinceMethode("android/widget/TextView", "setText", listOf("Inconnu")))
+        assertEquals(17, BaseApiAndroid.sinceMethod("android/widget/TextView", "setTextAlignment", listOf("int")))
+        assertEquals(1, BaseApiAndroid.sinceMethod("android/widget/TextView", "setText", listOf("CharSequence")))
+        assertEquals(1, BaseApiAndroid.sinceClass("android/widget/TextView"))
+        assertEquals(26, BaseApiAndroid.levelField("android/view/View", "TEXT_ALIGNMENT_CENTER")?.inlined)
+        assertEquals(null, BaseApiAndroid.sinceMethod("android/widget/TextView", "setText", listOf("Inconnu")))
     }
 
     @Test
-    fun `le segment voisin du xml prend le chemin rapide du chargeur`() {
-        val xml = poserBaseSynthetique()
+    fun `the segment neighbor of xml prend the path fast of loader`() {
+        val xml = placeBaseSynthetic()
         BaseApiAndroid.compilerSegment(xml, xml.resolveSibling("api-versions.xml.seg"))
 
         // Propriété pointant le XML : le .seg VOISIN doit être préféré —
@@ -82,51 +82,51 @@ class SegmentBaseApiTest {
             </api>
             """.trimIndent(),
         )
-        BaseApiAndroid.reinitialiser()
+        BaseApiAndroid.reset()
         System.setProperty("jo.codeide.lsp.java.lint.baseapi", xml.toString())
         assertEquals(
             17,
-            BaseApiAndroid.sinceMethode("android/widget/TextView", "setTextAlignment", listOf("int")),
+            BaseApiAndroid.sinceMethod("android/widget/TextView", "setTextAlignment", listOf("int")),
             "le segment voisin prime sur le xml (pot de miel à 24 non servi)",
         )
     }
 
     @Test
-    fun `la recompilation est bit a bit (meme xml, memes octets)`() {
-        val xml = poserBaseSynthetique()
-        val premiere = xml.resolveSibling("a.seg")
-        val seconde = xml.resolveSibling("b.seg")
-        BaseApiAndroid.compilerSegment(xml, premiere)
-        BaseApiAndroid.compilerSegment(xml, seconde)
-        val octetsA = Files.readAllBytes(premiere)
-        val octetsB = Files.readAllBytes(seconde)
-        assertTrue(octetsA.contentEquals(octetsB), "deux compilations du même xml → octets identiques")
-        assertEquals(BaseApiAndroid.empreinte(premiere), BaseApiAndroid.empreinte(seconde), "empreintes SHA-256 égales")
+    fun `the recompilation is bit a bit (same xml, memes bytes)`() {
+        val xml = placeBaseSynthetic()
+        val first = xml.resolveSibling("a.seg")
+        val second = xml.resolveSibling("b.seg")
+        BaseApiAndroid.compilerSegment(xml, first)
+        BaseApiAndroid.compilerSegment(xml, second)
+        val bytesA = Files.readAllBytes(first)
+        val bytesB = Files.readAllBytes(second)
+        assertTrue(bytesA.contentEquals(bytesB), "deux compilations du même xml → octets identiques")
+        assertEquals(BaseApiAndroid.fingerprint(first), BaseApiAndroid.fingerprint(second), "empreintes SHA-256 égales")
 
         // Et une source DIFFÉRENTE change l'empreinte (la signature vit).
-        val autre = xml.resolveSibling("autre.xml")
-        autre.writeText(
+        val other = xml.resolveSibling("autre.xml")
+        other.writeText(
             """
             <api version="3">
               <class name="android/widget/TextView" since="2"/>
             </api>
             """.trimIndent(),
         )
-        val troisieme = xml.resolveSibling("c.seg")
-        BaseApiAndroid.compilerSegment(autre, troisieme)
-        assertNotEquals(BaseApiAndroid.empreinte(premiere), BaseApiAndroid.empreinte(troisieme))
+        val third = xml.resolveSibling("c.seg")
+        BaseApiAndroid.compilerSegment(other, third)
+        assertNotEquals(BaseApiAndroid.fingerprint(first), BaseApiAndroid.fingerprint(third))
     }
 
     @Test
-    fun `un segment corrompu retombe honnetement sur le xml`() {
-        val xml = poserBaseSynthetique()
+    fun `un segment corrompu retombe honestly on the xml`() {
+        val xml = placeBaseSynthetic()
         val corrompu = xml.resolveSibling("api-versions.xml.seg")
         corrompu.writeText("ceci n'est pas un segment")
-        BaseApiAndroid.reinitialiser()
+        BaseApiAndroid.reset()
         System.setProperty("jo.codeide.lsp.java.lint.baseapi", xml.toString())
         assertEquals(
             17,
-            BaseApiAndroid.sinceMethode("android/widget/TextView", "setTextAlignment", listOf("int")),
+            BaseApiAndroid.sinceMethod("android/widget/TextView", "setTextAlignment", listOf("int")),
             "segment illisible → repli sur le xml (jamais un silence fabriqué)",
         )
     }

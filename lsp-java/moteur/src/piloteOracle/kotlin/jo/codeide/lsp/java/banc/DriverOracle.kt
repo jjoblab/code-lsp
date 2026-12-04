@@ -17,7 +17,7 @@
 //   java -cp <jar-vendored:lsp4j:gson:classes-pilote:kotlin-stdlib> \
 //       jo.codeide.lsp.java.banc.DriverOracleKt \
 //       <corpus.json> <resultats.json> <racine-sources>
-package jo.codeide.lsp.java.banc
+package jo.codeide.lsp.java.bench
 
 import jo.lspjava.ecj.EcjCompletionEngine
 import jo.lspjava.ecj.EcjCompilerEngine
@@ -28,47 +28,47 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /** Marqueur de caret du corpus (convention du cahier). */
-private const val MARQUEUR = '¦'
+private const val MARKER = '¦'
 
 fun main(args: Array<String>) {
     if (args.size != 3) {
         System.err.println("Usage : DriverOracleKt <corpus.json> <resultats.json> <racine-sources>")
         kotlin.system.exitProcess(2)
     }
-    val cheminCorpus = Path.of(args[0])
-    val cheminResultats = Path.of(args[1])
-    val racineSources = Path.of(args[2])
+    val pathCorpus = Path.of(args[0])
+    val pathResults = Path.of(args[1])
+    val rootSources = Path.of(args[2])
 
     try {
-        verifierOracleReel()
+        verifyOracleReal()
 
         // Bootstrap documenté du vendored : racines sources, classpath vide
         // (jrt du runtime seul — même plateforme que le corpus N2),
         // conformité 17 (défaut du moteur neuf).
-        val moteur = EcjCompilerEngine(
-            listOf(racineSources.toFile()),
+        val engine = EcjCompilerEngine(
+            listOf(rootSources.toFile()),
             emptyList(),
             "17",
         )
-        val completion = EcjCompletionEngine(moteur)
+        val completion = EcjCompletionEngine(engine)
 
-        val corpus = FormatEchange.lireCorpus(cheminCorpus.readText(StandardCharsets.UTF_8))
+        val corpus = FormatExchange.lireCorpus(pathCorpus.readText(StandardCharsets.UTF_8))
 
-        fun rejouer(position: PositionBrute): ResultatPosition {
-            val marque = position.source.indexOf(MARQUEUR)
-            if (marque < 0) {
-                error("position « ${position.nom} » sans marqueur de caret")
+        fun rejouer(position: PositionBrute): ResultPosition {
+            val marked = position.source.indexOf(MARKER)
+            if (marked < 0) {
+                error("position « ${position.name} » sans marqueur de caret")
             }
-            val texte = position.source.replace(MARQUEUR.toString(), "")
+            val text = position.source.replace(MARKER.toString(), "")
             // Contrat du vendored : null quand le contexte n'est pas
             // résolible — sérialisé comme liste VIDE (l'orchestrateur
             // compare les libellés, l'absence de réponse EST l'information).
-            val items = completion.complete("/demo/Main.java", texte, marque) ?: emptyList()
-            return ResultatPosition(position.nom, items.map { it.label() })
+            val items = completion.complete("/demo/Main.java", text, marked) ?: emptyList()
+            return ResultPosition(position.name, items.map { it.label() })
         }
 
-        val resultats = corpus.positions.map(::rejouer) + corpus.succession.map(::rejouer)
-        cheminResultats.writeText(FormatEchange.ecrireResultats(resultats), StandardCharsets.UTF_8)
+        val results = corpus.positions.map(::rejouer) + corpus.succession.map(::rejouer)
+        pathResults.writeText(FormatExchange.writeResults(results), StandardCharsets.UTF_8)
         println(
             "pilote oracle : ${corpus.positions.size} positions + ${corpus.succession.size} frappes " +
                 "rejouées contre codeide-lsp (jar ${nommerJarCharge()})",
@@ -86,12 +86,12 @@ fun main(args: Array<String>) {
  * bancStubs). Un échec ici signifie un classpath mal assemblé, jamais une
  * régression du moteur.
  */
-private fun verifierOracleReel() {
+private fun verifyOracleReal() {
     val source = EcjCompilerEngine::class.java.protectionDomain.codeSource
         ?: error("codeSource illisible pour EcjCompilerEngine (classe système ?)")
-    val emplacement = source.location.toString()
-    check(emplacement.endsWith(".jar")) {
-        "EcjCompilerEngine chargé depuis « $emplacement » (répertoire de classes — STUB, pas le jar vendored) : " +
+    val location = source.location.toString()
+    check(location.endsWith(".jar")) {
+        "EcjCompilerEngine chargé depuis « $location » (répertoire de classes — STUB, pas le jar vendored) : " +
             "le classpath du pilote doit porter .oracle/java-1.16.0.jar en tête (lsp-java/scripts/preparer-oracle.sh)"
     }
 }

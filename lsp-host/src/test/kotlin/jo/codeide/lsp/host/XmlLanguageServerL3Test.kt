@@ -42,10 +42,10 @@ class XmlLanguageServerL3Test {
     /** Façade + serveur RÉEL branché à l'espion (moteur réel). */
     private class Espace(
         public val facade: SessionLspXml,
-        public val serveur: XmlLanguageServer,
+        public val server: XmlLanguageServer,
         public val espion: EspionClient,
     ) {
-        public fun fermer() = facade.close()
+        public fun close() = facade.close()
     }
 
     /** Client espion minimal (même contrat que l'espion des autres suites). */
@@ -80,9 +80,9 @@ class XmlLanguageServerL3Test {
     private fun espaceAvecEspion(): Espace {
         val facade = SessionLspXml(dossierTemp.resolve("projet-${System.nanoTime()}"))
         val espion = EspionClient()
-        val serveur = facade.serveur() as XmlLanguageServer
-        serveur.connect(espion)
-        return Espace(facade, serveur, espion)
+        val server = facade.server() as XmlLanguageServer
+        server.connect(espion)
+        return Espace(facade, server, espion)
     }
 
     /**
@@ -90,14 +90,14 @@ class XmlLanguageServerL3Test {
      * XmlLanguageServerTest) ; la racine source est INJECTÉE (l'index
      * des ressources y lit ses déclarants `values`).
      */
-    private fun projetMiniPlateforme(racineSources: File): jo.codeide.lsp.model.ProjetLsp {
+    private fun projetMiniPlateforme(rootSources: File): jo.codeide.lsp.model.ProjetLsp {
         val plateforme = dossierTemp.resolve("platforms/android-${System.nanoTime()}")
         val data = plateforme.resolve("data").apply { mkdirs() }
         data.resolve("widgets.txt").writeText(
             "Wandroid.widget.Button android.widget.TextView android.view.View java.lang.Object\n",
         )
-        val valeurs = data.resolve("res/values").apply { mkdirs() }
-        valeurs.resolve("attrs.xml").writeText(
+        val values = data.resolve("res/values").apply { mkdirs() }
+        values.resolve("attrs.xml").writeText(
             "<resources>" +
                 "<declare-styleable name=\"TextView\"><attr name=\"text\" format=\"string\"/></declare-styleable>" +
                 "</resources>",
@@ -107,12 +107,12 @@ class XmlLanguageServerL3Test {
             dossierTemp.path,
             listOf(
                 jo.codeide.lsp.model.ModuleLsp(
-                    nom = ":app",
+                    name = ":app",
                     type = jo.codeide.lsp.model.TypeModuleLsp.JVM,
-                    variante = null,
+                    variant = null,
                     sources =
                         jo.codeide.lsp.model.EnsemblesSources(
-                            principal = listOf(racineSources.path),
+                            principal = listOf(rootSources.path),
                             test = emptyList(),
                             generes = emptyList(),
                         ),
@@ -124,7 +124,7 @@ class XmlLanguageServerL3Test {
                     ignore = false,
                     raisonIgnore = null,
                     avertissements = emptyList(),
-                    empreinte = "module-app",
+                    fingerprint = "module-app",
                 ),
             ),
             "projet",
@@ -132,67 +132,67 @@ class XmlLanguageServerL3Test {
     }
 
     /** Position (ligne, colonne) du PREMIER caractère de [marqueur]. */
-    private fun positionDe(
-        texte: String,
-        marqueur: String,
+    private fun positionOf(
+        text: String,
+        marker: String,
     ): Position {
-        val decalage = texte.indexOf(marqueur)
-        var ligne = 0
-        var colonne = 0
-        for (indice in 0 until decalage) {
-            if (texte[indice] == '\n') {
-                ligne += 1
-                colonne = 0
+        val offset = text.indexOf(marker)
+        var line = 0
+        var column = 0
+        for (index in 0 until offset) {
+            if (text[index] == '\n') {
+                line += 1
+                column = 0
             } else {
-                colonne += 1
+                column += 1
             }
         }
-        return Position(ligne, colonne)
+        return Position(line, column)
     }
 
     @Test
     fun `initialize - les six capacites L3 declarees`() {
-        val espace = espaceAvecEspion()
-        val capacites =
-            espace.serveur
+        val space = espaceAvecEspion()
+        val capabilities =
+            space.server
                 .initialize(InitializeParams())
                 .join()
                 .capabilities
-        assertTrue(capacites.referencesProvider.left, "références déclarées (L3)")
-        assertTrue(capacites.documentHighlightProvider.left, "surlignage déclaré (L3)")
-        assertTrue(capacites.documentRangeFormattingProvider.left, "formatage de plage déclaré (L3)")
-        assertTrue(capacites.linkedEditingRangeProvider.left, "édition liée déclarée (L3)")
-        assertTrue(capacites.selectionRangeProvider.left, "plage de sélection déclarée (L3)")
-        assertTrue(capacites.colorProvider.left, "couleurs de document déclarées (L3)")
-        espace.fermer()
+        assertTrue(capabilities.referencesProvider.left, "références déclarées (L3)")
+        assertTrue(capabilities.documentHighlightProvider.left, "surlignage déclaré (L3)")
+        assertTrue(capabilities.documentRangeFormattingProvider.left, "formatage de plage déclaré (L3)")
+        assertTrue(capabilities.linkedEditingRangeProvider.left, "édition liée déclarée (L3)")
+        assertTrue(capabilities.selectionRangeProvider.left, "plage de sélection déclarée (L3)")
+        assertTrue(capabilities.colorProvider.left, "couleurs de document déclarées (L3)")
+        space.close()
     }
 
     @Test
     fun `references et documentHighlight - par le transport reel, declarant du disque`() {
         // Projet : le déclarant values vit sur disque (l'index le prouve).
-        val racine = dossierTemp.resolve("src-${System.nanoTime()}")
-        File(racine, "res/values/strings.xml").apply {
+        val root = dossierTemp.resolve("src-${System.nanoTime()}")
+        File(root, "res/values/strings.xml").apply {
             parentFile?.mkdirs()
             writeText("<resources><string name=\"app_nom\">CodeIDE</string></resources>")
         }
-        val espace = espaceAvecEspion()
+        val space = espaceAvecEspion()
         // Ordre du test « hover et definition » (qui marche) : le
         // modèle AVANT initialize, la façade pousse le classpath.
-        espace.facade.appliquerModele(projetMiniPlateforme(racine), null)
-        espace.serveur.initialize(InitializeParams()).join()
+        space.facade.appliquerModele(projetMiniPlateforme(root), null)
+        space.server.initialize(InitializeParams()).join()
         val uri = "file:///res/layout/main.xml"
-        val texte = "<linear><bouton texte=\"@string/app_nom\"/></linear>"
-        espace.serveur.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, texte)),
+        val text = "<linear><bouton texte=\"@string/app_nom\"/></linear>"
+        space.server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
         // Références : la déclaration (disque) + l'usage du document ouvert.
         val params = ReferenceParams()
         params.textDocument = TextDocumentIdentifier(uri)
         params.position =
-            positionDe(texte, "app_nom").let { position -> Position(position.line, position.character + 2) }
+            positionOf(text, "app_nom").let { position -> Position(position.line, position.character + 2) }
         params.context = ReferenceContext(true)
         val references =
-            espace.serveur.textDocumentService
+            space.server.textDocumentService
                 .references(params)
                 .join()
         val surlignageSonde = DocumentHighlightParams()
@@ -203,29 +203,29 @@ class XmlLanguageServerL3Test {
         assertTrue(references.any { it.uri.endsWith("strings.xml") })
         assertEquals(1, references.count { it.uri == uri })
         // Surlignage du document courant : l'usage (lecture).
-        val surlignage = DocumentHighlightParams()
-        surlignage.textDocument = TextDocumentIdentifier(uri)
-        surlignage.position = positionDe(texte, "app_nom")
+        val highlighting = DocumentHighlightParams()
+        highlighting.textDocument = TextDocumentIdentifier(uri)
+        highlighting.position = positionOf(text, "app_nom")
         val surlignages =
-            espace.serveur.textDocumentService
-                .documentHighlight(surlignage)
+            space.server.textDocumentService
+                .documentHighlight(highlighting)
                 .join()
         assertEquals(1, surlignages.size)
-        assertEquals(positionDe(texte, "app_nom"), surlignages.single().range.start)
-        espace.serveur.textDocumentService.didClose(
+        assertEquals(positionOf(text, "app_nom"), surlignages.single().range.start)
+        space.server.textDocumentService.didClose(
             DidCloseTextDocumentParams(TextDocumentIdentifier(uri)),
         )
-        espace.fermer()
+        space.close()
     }
 
     @Test
     fun `rangeFormatting - editions dans la plage uniquement`() {
         val uri = "fixture://x.xml"
-        val texte = "<a>\n<b/>\n<c/>\n</a>\n"
-        val espace = espaceAvecEspion()
-        espace.serveur.initialize(InitializeParams()).join()
-        espace.serveur.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, texte)),
+        val text = "<a>\n<b/>\n<c/>\n</a>\n"
+        val space = espaceAvecEspion()
+        space.server.initialize(InitializeParams()).join()
+        space.server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
         val options = FormattingOptions()
         options.tabSize = 4
@@ -236,99 +236,99 @@ class XmlLanguageServerL3Test {
                 // La plage couvre les lignes 1 et 2 (<b/> et <c/>).
                 Range(Position(1, 0), Position(2, 3)),
             )
-        val editions =
-            espace.serveur.textDocumentService
+        val edits =
+            space.server.textDocumentService
                 .rangeFormatting(params)
                 .join()
         // Les DEUX lignes de la plage s'indentent ; </a> (ligne 3, hors
         // plage) JAMAIS.
-        assertEquals(listOf(Position(1, 0), Position(2, 0)), editions.map { it.range.start })
-        assertTrue(editions.all { it.newText == "    " })
-        espace.fermer()
+        assertEquals(listOf(Position(1, 0), Position(2, 0)), edits.map { it.range.start })
+        assertTrue(edits.all { it.newText == "    " })
+        space.close()
     }
 
     @Test
     fun `linkedEditingRange - ouvrante et fermante, hors balise null`() {
         val uri = "fixture://x.xml"
-        val texte = "<linear><bouton/></linear>"
-        val espace = espaceAvecEspion()
-        espace.serveur.initialize(InitializeParams()).join()
-        espace.serveur.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, texte)),
+        val text = "<linear><bouton/></linear>"
+        val space = espaceAvecEspion()
+        space.server.initialize(InitializeParams()).join()
+        space.server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
-        val params = LinkedEditingRangeParams(TextDocumentIdentifier(uri), positionDe(texte, "linear"))
-        val plages =
-            espace.serveur.textDocumentService
+        val params = LinkedEditingRangeParams(TextDocumentIdentifier(uri), positionOf(text, "linear"))
+        val ranges =
+            space.server.textDocumentService
                 .linkedEditingRange(params)
                 .join()
-        assertNotNull(plages)
-        assertEquals(2, plages.ranges.size)
-        assertEquals(positionDe(texte, "linear"), plages.ranges[0].start)
-        val attendueFermante = positionDe(texte, "</linear>")
+        assertNotNull(ranges)
+        assertEquals(2, ranges.ranges.size)
+        assertEquals(positionOf(text, "linear"), ranges.ranges[0].start)
+        val attendueFermante = positionOf(text, "</linear>")
         attendueFermante.character = attendueFermante.character + 2
-        assertEquals(attendueFermante, plages.ranges[1].start)
+        assertEquals(attendueFermante, ranges.ranges[1].start)
         // L'auto-fermante : aucune liaison.
         val sansLiaison =
-            LinkedEditingRangeParams(TextDocumentIdentifier(uri), positionDe(texte, "bouton"))
+            LinkedEditingRangeParams(TextDocumentIdentifier(uri), positionOf(text, "bouton"))
         assertEquals(
             null,
-            espace.serveur.textDocumentService
+            space.server.textDocumentService
                 .linkedEditingRange(sansLiaison)
                 .join(),
         )
-        espace.fermer()
+        space.close()
     }
 
     @Test
     fun `selectionRange - chaine profonde jusqu au fichier`() {
         val uri = "fixture://x.xml"
-        val texte = "<linear><bouton texte=\"Ok\"/></linear>"
-        val espace = espaceAvecEspion()
-        espace.serveur.initialize(InitializeParams()).join()
-        espace.serveur.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, texte)),
+        val text = "<linear><bouton texte=\"Ok\"/></linear>"
+        val space = espaceAvecEspion()
+        space.server.initialize(InitializeParams()).join()
+        space.server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
         val params = SelectionRangeParams()
         params.textDocument = TextDocumentIdentifier(uri)
-        params.positions = listOf(positionDe(texte, "texte"))
-        val chaines =
-            espace.serveur.textDocumentService
+        params.positions = listOf(positionOf(text, "texte"))
+        val chains =
+            space.server.textDocumentService
                 .selectionRange(params)
                 .join()
-        assertEquals(1, chaines.size)
-        var maillon = chaines.single()
+        assertEquals(1, chains.size)
+        var maillon = chains.single()
         while (maillon.parent != null) maillon = maillon.parent
         assertEquals(Position(0, 0), maillon.range.start)
-        assertEquals(Position(0, texte.length), maillon.range.end)
-        assertEquals(positionDe(texte, "texte"), chaines.single().range.start)
-        espace.fermer()
+        assertEquals(Position(0, text.length), maillon.range.end)
+        assertEquals(positionOf(text, "texte"), chains.single().range.start)
+        space.close()
     }
 
     @Test
     fun `documentColor - litteral et reference resolue par le transport`() {
-        val racine = dossierTemp.resolve("src-${System.nanoTime()}")
-        File(racine, "res/values/colors.xml").apply {
+        val root = dossierTemp.resolve("src-${System.nanoTime()}")
+        File(root, "res/values/colors.xml").apply {
             parentFile?.mkdirs()
             writeText("<resources><color name=\"principal\">#00FF00</color></resources>")
         }
-        val espace = espaceAvecEspion()
-        espace.serveur.initialize(InitializeParams()).join()
-        espace.facade.appliquerModele(projetMiniPlateforme(racine), null)
+        val space = espaceAvecEspion()
+        space.server.initialize(InitializeParams()).join()
+        space.facade.appliquerModele(projetMiniPlateforme(root), null)
         val uri = "fixture://x.xml"
-        val texte = "<a fond=\"#FF0000\" autre=\"@color/principal\" />"
-        espace.serveur.textDocumentService.didOpen(
-            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, texte)),
+        val text = "<a fond=\"#FF0000\" autre=\"@color/principal\" />"
+        space.server.textDocumentService.didOpen(
+            DidOpenTextDocumentParams(TextDocumentItem(uri, "xml", 1, text)),
         )
         val params = DocumentColorParams()
         params.textDocument = TextDocumentIdentifier(uri)
         val couleurs =
-            espace.serveur.textDocumentService
+            space.server.textDocumentService
                 .documentColor(params)
                 .join()
         // Le littéral + la référence RÉSOLUE (le déclarant du disque).
         assertEquals(2, couleurs.size)
         assertTrue(couleurs.any { it.color.red == 1.0 && it.color.green == 0.0 })
         assertTrue(couleurs.any { it.color.green == 1.0 && it.color.red == 0.0 })
-        espace.fermer()
+        space.close()
     }
 }

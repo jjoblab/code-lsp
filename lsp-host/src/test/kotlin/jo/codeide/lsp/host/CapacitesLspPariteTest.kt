@@ -1,8 +1,8 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.java.EnvironnementCompilation
-import jo.codeide.lsp.java.protocole.ServeurLangageJava
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.java.CompilationEnvironment
+import jo.codeide.lsp.java.protocol.JavaLanguageServer
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.lspxml.api.SessionLangageXml
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.ServerCapabilities
@@ -53,88 +53,88 @@ import java.util.concurrent.TimeUnit
 class CapacitesLspPariteTest {
     @Test
     fun `java - table = capacites reelles du serveur`() {
-        val serveur = ServeurLangageJava(EnvironnementCompilation()) {}
-        val capacites = capaciteReelles(serveur)
+        val server = JavaLanguageServer(CompilationEnvironment()) {}
+        val capabilities = capaciteReelles(server)
         assertEquals(
-            CapacitesAnnoncees.capacites(LangageLsp.JAVA) - CapaciteLsp.DIAGNOSTICS,
-            capacites,
+            CapacitesAnnoncees.capabilities(LangageLsp.JAVA) - CapaciteLsp.DIAGNOSTICS,
+            capabilities,
         )
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     @Test
     fun `kotlin - table = capacites reelles du serveur`() {
-        val serveur = ServeurLangageKotlin()
-        val capacites = capaciteReelles(serveur)
+        val server = ServeurLangageKotlin()
+        val capabilities = capaciteReelles(server)
         assertEquals(
-            CapacitesAnnoncees.capacites(LangageLsp.KOTLIN) - CapaciteLsp.DIAGNOSTICS,
-            capacites,
+            CapacitesAnnoncees.capabilities(LangageLsp.KOTLIN) - CapaciteLsp.DIAGNOSTICS,
+            capabilities,
         )
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     @Test
     fun `xml - table = capacites reelles du serveur`() {
-        val serveur = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
-        val capacites = capaciteReelles(serveur)
+        val server = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
+        val capabilities = capaciteReelles(server)
         assertEquals(
-            CapacitesAnnoncees.capacites(LangageLsp.XML) - CapaciteLsp.DIAGNOSTICS,
-            capacites,
+            CapacitesAnnoncees.capabilities(LangageLsp.XML) - CapaciteLsp.DIAGNOSTICS,
+            capabilities,
         )
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     // ── L0 : table COMPLÈTE (toute capacité, réglable ou non) ─────────
 
     @Test
     fun `java - table COMPLETE des capacites annoncees (L0)`() {
-        val serveur = ServeurLangageJava(EnvironnementCompilation()) {}
-        val resultat = serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        val server = JavaLanguageServer(CompilationEnvironment()) {}
+        val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_JAVA,
-            tableComplete(resultat.capabilities),
+            tableComplete(result.capabilities),
             "ajout ou retrait d'une capacité Java sans mettre TABLE_JAVA à jour",
         )
-        assertGestionnairesSurcharges("Java", serveur, TABLE_JAVA)
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        assertGestionnairesSurcharges("Java", server, TABLE_JAVA)
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     @Test
     fun `kotlin - table COMPLETE des capacites annoncees (L0)`() {
-        val serveur = ServeurLangageKotlin()
-        val resultat = serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        val server = ServeurLangageKotlin()
+        val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_KOTLIN,
-            tableComplete(resultat.capabilities),
+            tableComplete(result.capabilities),
             "ajout ou retrait d'une capacité Kotlin sans mettre TABLE_KOTLIN à jour",
         )
-        assertGestionnairesSurcharges("Kotlin", serveur, TABLE_KOTLIN)
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        assertGestionnairesSurcharges("Kotlin", server, TABLE_KOTLIN)
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     @Test
     fun `xml - table COMPLETE des capacites annoncees (L0)`() {
-        val serveur = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
-        val resultat = serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        val server = XmlLanguageServer(proxyPassif(SessionLangageXml::class.java), "version-test")
+        val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
         assertEquals(
             TABLE_XML,
-            tableComplete(resultat.capabilities),
+            tableComplete(result.capabilities),
             "ajout ou retrait d'une capacité XML sans mettre TABLE_XML à jour",
         )
-        assertGestionnairesSurcharges("XML", serveur, TABLE_XML)
-        serveur.shutdown().get(10, TimeUnit.SECONDS)
-        serveur.exit()
+        assertGestionnairesSurcharges("XML", server, TABLE_XML)
+        server.shutdown().get(10, TimeUnit.SECONDS)
+        server.exit()
     }
 
     /** Initialize RÉEL d'un serveur → traduction publique de ses capacités. */
-    private fun capaciteReelles(serveur: LanguageServer): Set<CapaciteLsp> {
-        val resultat = serveur.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
-        return CapacitesAnnoncees.depuisServeur(resultat.capabilities)
+    private fun capaciteReelles(server: LanguageServer): Set<CapaciteLsp> {
+        val result = server.initialize(InitializeParams()).get(10, TimeUnit.SECONDS)
+        return CapacitesAnnoncees.depuisServeur(result.capabilities)
     }
 
     /**
@@ -150,10 +150,10 @@ class CapacitesLspPariteTest {
      * commit 02aee32 : 27 branches d'if en cascade = 37 de complexité
      * cyclomatique, detekt a raison de refuser).
      */
-    private fun tableComplete(capacites: ServerCapabilities): Map<String, String> =
+    private fun tableComplete(capabilities: ServerCapabilities): Map<String, String> =
         LinkedHashMap<String, String>().apply {
             for (extraction in EXTRACTEURS) {
-                extraction(capacites)?.let { (cle, valeur) -> put(cle, valeur) }
+                extraction(capabilities)?.let { (key, value) -> put(key, value) }
             }
         }
 
@@ -166,23 +166,23 @@ class CapacitesLspPariteTest {
      */
     private fun assertGestionnairesSurcharges(
         nomServeur: String,
-        serveur: LanguageServer,
+        server: LanguageServer,
         table: Map<String, String>,
     ) {
-        val classeDocuments = serveur.textDocumentService.javaClass
-        val classeEspace = serveur.workspaceService.javaClass
-        for ((capacite, methodes) in METHODES_PAR_CAPACITE) {
+        val classeDocuments = server.textDocumentService.javaClass
+        val classeEspace = server.workspaceService.javaClass
+        for ((capacite, methods) in METHODES_PAR_CAPACITE) {
             if (capacite !in table) continue
-            for ((zone, methode) in methodes) {
+            for ((zone, method) in methods) {
                 val classe =
                     when (zone) {
                         Zone.DOCUMENTS -> classeDocuments
-                        Zone.ESPACE -> classeEspace
+                        Zone.SPACE -> classeEspace
                     }
                 assertTrue(
-                    classe.declaredMethods.any { it.name == methode },
+                    classe.declaredMethods.any { it.name == method },
                     "$nomServeur annonce « $capacite » mais ${classe.simpleName} ne surcharge pas " +
-                        "$methode() — annonce mensongère (stub)",
+                        "$method() — annonce mensongère (stub)",
                 )
             }
         }
@@ -203,7 +203,7 @@ class CapacitesLspPariteTest {
     /** Zone du service LSP4J qui porte la méthode. */
     private enum class Zone {
         DOCUMENTS,
-        ESPACE,
+        SPACE,
     }
 
     /**
@@ -547,7 +547,7 @@ class CapacitesLspPariteTest {
                 "formatage" to listOf(Zone.DOCUMENTS to "formatting"),
                 "formatage de plage" to listOf(Zone.DOCUMENTS to "rangeFormatting"),
                 "formatage à la frappe" to listOf(Zone.DOCUMENTS to "onTypeFormatting"),
-                "symboles d'espace" to listOf(Zone.ESPACE to "symbol"),
+                "symboles d'espace" to listOf(Zone.SPACE to "symbol"),
                 "plage de sélection" to listOf(Zone.DOCUMENTS to "selectionRange"),
                 "lentilles de code" to
                     listOf(
@@ -576,7 +576,7 @@ class CapacitesLspPariteTest {
                         Zone.DOCUMENTS to "documentColor",
                         Zone.DOCUMENTS to "colorPresentation",
                     ),
-                "commandes" to listOf(Zone.ESPACE to "executeCommand"),
+                "commandes" to listOf(Zone.SPACE to "executeCommand"),
                 "super-définition (expérimental)" to listOf(Zone.DOCUMENTS to "superDefinition"),
                 "source décompilée (expérimental)" to listOf(Zone.DOCUMENTS to "decompiledSource"),
             )
@@ -599,8 +599,8 @@ class CapacitesLspPariteTest {
         Proxy.newProxyInstance(
             interfaceDuLangage.classLoader,
             arrayOf(interfaceDuLangage),
-        ) { _, methode, _ ->
-            when (methode.returnType) {
+        ) { _, method, _ ->
+            when (method.returnType) {
                 java.lang.Boolean.TYPE -> false
                 java.lang.Integer.TYPE -> 0
                 java.lang.Long.TYPE -> 0L

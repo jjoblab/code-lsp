@@ -1,6 +1,6 @@
-package jo.codeide.lsp.java.coherence
+package jo.codeide.lsp.java.consistency
 
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.JavaEngine
 import org.junit.jupiter.api.Test
 import kotlin.test.assertTrue
 
@@ -43,7 +43,7 @@ class P5CycleQuickFixTest {
     """.trimIndent()
 
     /** Fixture 2 : point-virgule manquant (fiche 063 — insertion). */
-    private val semiManquant = """
+    private val semiMissing = """
         package app;
 
         public class Compteur {
@@ -57,7 +57,7 @@ class P5CycleQuickFixTest {
 
     /** Fixture 3 : méthode inexistante en APPEL-INSTRUCTION (fiche 064 —
      *  stub `private void` inséré, compilable par construction). */
-    private val methodeInexistante = """
+    private val methodInexistante = """
         package app;
 
         public class Rapport {
@@ -71,8 +71,8 @@ class P5CycleQuickFixTest {
      * La signature d'une erreur SANS plage — une erreur qui se DÉPLACE (édition
      * en amont) n'est pas une « nouvelle » erreur (propriété (b)).
      */
-    private fun signatureErreur(d: jo.codeide.lsp.java.diagnostics.Diagnostic): String =
-        "${d.severite}|${d.code}|${d.message}"
+    private fun signatureError(d: jo.codeide.lsp.java.diagnostics.Diagnostic): String =
+        "${d.severity}|${d.code}|${d.message}"
 
     /**
      * Applique le cycle complet sur une fixture : diagnostiquer → collecter les
@@ -80,95 +80,95 @@ class P5CycleQuickFixTest {
      *
      * @return la liste de violations rencontrées (vide = propriété tenue).
      */
-    private fun cycle(chemin: String, source: String, causeRacine: String): SocleCoherence.Rapport {
-        val rapport = SocleCoherence.Rapport("P5", "cycle quick-fix (cible disparue, zéro nouvelle erreur, compilable)")
-        val moteur = MoteurJava()
-        val avant = moteur.diagnose(chemin, source)
-        val actions = moteur.actionsCode(chemin, source, avant)
-        val erreursAvant = SocleCoherence.erreurs(avant)
-        val signaturesAvant = erreursAvant.groupingBy(::signatureErreur).eachCount()
+    private fun cycle(path: String, source: String, causeRoot: String): SocleConsistency.Report {
+        val report = SocleConsistency.Report("P5", "cycle quick-fix (cible disparue, zéro nouvelle erreur, compilable)")
+        val engine = JavaEngine()
+        val before = engine.diagnose(path, source)
+        val actions = engine.actionsCode(path, source, before)
+        val errorsBefore = SocleConsistency.errors(before)
+        val signaturesBefore = errorsBefore.groupingBy(::signatureError).eachCount()
         // « Fixture par ailleurs valide » : la SEULE erreur avant est la cible —
         // c'est le périmètre où la propriété exige un résultat COMPILABLE (c).
-        val parAilleursValide = erreursAvant.size <= 1
+        val perAilleursValid = errorsBefore.size <= 1
         for (action in actions) {
-            val cible = action.diagnostic
-            val apresSource = jo.codeide.lsp.java.outils.appliquerEditions(source, action.editions)
-            val apres = SocleCoherence.temoinNeuf().diagnose(chemin, apresSource)
-            val erreursApres = SocleCoherence.erreurs(apres)
+            val target = action.diagnostic
+            val afterSource = jo.codeide.lsp.java.tools.applyEdits(source, action.edits)
+            val after = SocleConsistency.witnessNeuf().diagnose(path, afterSource)
+            val errorsAfter = SocleConsistency.errors(after)
 
             // (c) compilable : zéro erreur — fixtures PAR AILLEURS VALIDES
             //     uniquement (propriété ci-dessus, précision vague V-A).
-            if (parAilleursValide && erreursApres.isNotEmpty()) {
-                rapport.violer(
-                    "action « ${action.titre} » : ${erreursApres.size} erreur(s) après application " +
-                        "(${erreursApres.joinToString { it.message }})",
-                    causeRacine,
+            if (perAilleursValid && errorsAfter.isNotEmpty()) {
+                report.violate(
+                    "action « ${action.title} » : ${errorsAfter.size} erreur(s) après application " +
+                        "(${errorsAfter.joinToString { it.message }})",
+                    causeRoot,
                 )
                 continue
             }
 
             // (b) AUCUNE erreur NOUVELLE : compte par signature, plage ignorée.
-            val signaturesApres = erreursApres.groupingBy(::signatureErreur).eachCount()
-            val nouvelles = signaturesApres.filter { (signature, nombre) ->
-                (signaturesAvant[signature] ?: 0) < nombre
+            val signaturesAfter = errorsAfter.groupingBy(::signatureError).eachCount()
+            val new = signaturesAfter.filter { (signature, nombre) ->
+                (signaturesBefore[signature] ?: 0) < nombre
             }
-            if (nouvelles.isNotEmpty()) {
-                rapport.violer(
-                    "action « ${action.titre} » : ${nouvelles.size} nouvelle(s) erreur(s) après application " +
-                        "(${nouvelles.keys.joinToString()})",
-                    causeRacine,
+            if (new.isNotEmpty()) {
+                report.violate(
+                    "action « ${action.title} » : ${new.size} nouvelle(s) erreur(s) après application " +
+                        "(${new.keys.joinToString()})",
+                    causeRoot,
                 )
                 continue
             }
 
             // (a) la cible disparaît (même code d'ID, plus aucune occurrence).
-            if (cible != null) {
-                val residu = apres.filter {
-                    it.code == cible.code && it.severite == cible.severite && it.message == cible.message
+            if (target != null) {
+                val residu = after.filter {
+                    it.code == target.code && it.severity == target.severity && it.message == target.message
                 }
                 if (residu.isNotEmpty()) {
-                    rapport.violer(
-                        "action « ${action.titre} » : le diagnostic cible survit " +
+                    report.violate(
+                        "action « ${action.title} » : le diagnostic cible survit " +
                             "(${residu.joinToString { it.message }})",
-                        causeRacine,
+                        causeRoot,
                     )
                     continue
                 }
             }
-            rapport.mesure()
+            report.measure()
         }
         if (actions.isEmpty()) {
-            rapport.violer("aucune action proposée pour ${chemin.substringAfterLast('/')}", causeRacine)
+            report.violate("aucune action proposée pour ${path.substringAfterLast('/')}", causeRoot)
         }
-        return rapport
+        return report
     }
 
     @Test
-    fun `cycle sur import inutilise`() {
-        val rapport = cycle("/app/Entrepot.java", importInutilise, "quick-fix import (fiche 063 — G-014)")
+    fun `cycle on import inutilise`() {
+        val report = cycle("/app/Entrepot.java", importInutilise, "quick-fix import (fiche 063 — G-014)")
         // Dur (précédent fiche 063) : au moins une action, cycle propre — le
         // clore() AVANT l'assert imprime les violations si elles existent.
-        rapport.clore("import inutilisé")
-        assertTrue(rapport.nbViolations == 0, "le cycle quick-fix de l'import inutilisé doit être propre")
+        report.close("import inutilisé")
+        assertTrue(report.nbViolations == 0, "le cycle quick-fix de l'import inutilisé doit être propre")
     }
 
     @Test
-    fun `cycle sur point-virgule manquant`() {
-        val rapport = cycle("/app/Compteur.java", semiManquant, "quick-fix point-virgule (fiche 063 — G-014)")
-        rapport.clore("point-virgule manquant")
-        assertTrue(rapport.nbViolations == 0, "le cycle quick-fix du point-virgule doit être propre")
+    fun `cycle on point-virgule missing`() {
+        val report = cycle("/app/Compteur.java", semiMissing, "quick-fix point-virgule (fiche 063 — G-014)")
+        report.close("point-virgule manquant")
+        assertTrue(report.nbViolations == 0, "le cycle quick-fix du point-virgule doit être propre")
     }
 
     @Test
-    fun `cycle sur creation de methode`() {
-        val rapport = cycle("/app/Rapport.java", methodeInexistante, "quick-fix création de méthode (fiche 064 — G-014)")
-        rapport.clore("méthode inexistante (appel-instruction)")
-        assertTrue(rapport.nbViolations == 0, "le cycle quick-fix de création de méthode doit être propre")
+    fun `cycle on creation of method`() {
+        val report = cycle("/app/Rapport.java", methodInexistante, "quick-fix création de méthode (fiche 064 — G-014)")
+        report.close("méthode inexistante (appel-instruction)")
+        assertTrue(report.nbViolations == 0, "le cycle quick-fix de création de méthode doit être propre")
     }
 
     @Test
-    fun `balayage des actions sur corpus elargi (mesure)`() {
-        val rapport = SocleCoherence.Rapport("P5", "balayage élargi des cycles quick-fix")
+    fun `scan some actions on corpus elargi (measure)`() {
+        val report = SocleConsistency.Report("P5", "balayage élargi des cycles quick-fix")
         val corpus = listOf(
             "/app/Mutations.java" to """
                 package app;
@@ -243,12 +243,12 @@ class P5CycleQuickFixTest {
                 }
             """.trimIndent(),
         )
-        for ((chemin, source) in corpus) {
-            val sousRapport = cycle(chemin, source, "action hors cas dorés (G-014 — catalogue étendu V-D, fix non contextuel)")
-            for (i in 0 until sousRapport.nbViolations) {
-                rapport.violer("$chemin : violation #$i", "balayage élargi (G-014)")
+        for ((path, source) in corpus) {
+            val subReport = cycle(path, source, "action hors cas dorés (G-014 — catalogue étendu V-D, fix non contextuel)")
+            for (i in 0 until subReport.nbViolations) {
+                report.violate("$path : violation #$i", "balayage élargi (G-014)")
             }
         }
-        rapport.clore("${corpus.size} fixtures additionnelles")
+        report.close("${corpus.size} fixtures additionnelles")
     }
 }

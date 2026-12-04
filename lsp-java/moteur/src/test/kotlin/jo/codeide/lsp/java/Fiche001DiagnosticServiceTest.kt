@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java
 
-import jo.codeide.lsp.java.diagnostics.Severite
+import jo.codeide.lsp.java.diagnostics.Severity
 import jo.codeide.lsp.java.diagnostics.ServiceDiagnostics
 import org.junit.jupiter.api.Test
 import kotlin.test.assertNotNull
@@ -12,9 +12,9 @@ import kotlin.test.assertTrue
  */
 class Fiche001DiagnosticServiceTest {
 
-    private val service = ServiceDiagnostics(EnvironnementCompilation())
+    private val service = ServiceDiagnostics(CompilationEnvironment())
 
-    private val codeValide = """
+    private val codeValid = """
         public class Test {
             public void m() {
                 int x = 42;
@@ -31,7 +31,7 @@ class Fiche001DiagnosticServiceTest {
         }
     """.trimIndent()
 
-    private val syntaxeCassée = """
+    private val syntaxCassée = """
         public class Test {
             public void method( {
         }
@@ -47,7 +47,7 @@ class Fiche001DiagnosticServiceTest {
 
     @Test
     fun testParseableCode() {
-        val diagnostics = service.diagnose("Test.java", codeValide)
+        val diagnostics = service.diagnose("Test.java", codeValid)
         assertNotNull(diagnostics, "la liste rendue est non nulle sur code valide")
     }
 
@@ -56,7 +56,7 @@ class Fiche001DiagnosticServiceTest {
         val diagnostics = service.diagnose("Test.java", variableNonDefinie)
         assertTrue(diagnostics.isNotEmpty())
         for (diagnostic in diagnostics) {
-            assertNotNull(diagnostic.severite, "sévérité renseignée")
+            assertNotNull(diagnostic.severity, "sévérité renseignée")
             assertNotNull(diagnostic.message, "message renseigné")
         }
     }
@@ -66,9 +66,9 @@ class Fiche001DiagnosticServiceTest {
         val diagnostics = service.diagnose("Test.java", variableNonDefinie)
         assertTrue(diagnostics.isNotEmpty())
         for (diagnostic in diagnostics) {
-            assertNotNull(diagnostic.plage, "plage renseignée")
-            assertTrue(diagnostic.plage.debutOffset >= 0, "startOffset >= 0")
-            assertTrue(diagnostic.plage.finOffset >= diagnostic.plage.debutOffset, "endOffset >= startOffset")
+            assertNotNull(diagnostic.range, "plage renseignée")
+            assertTrue(diagnostic.range.startOffset >= 0, "startOffset >= 0")
+            assertTrue(diagnostic.range.endOffset >= diagnostic.range.startOffset, "endOffset >= startOffset")
         }
     }
 
@@ -85,7 +85,7 @@ class Fiche001DiagnosticServiceTest {
     fun testSyntaxError() {
         // Les deux issues sont acceptées (comportement tolérant du parseur) ;
         // la réécriture choisit de toujours rendre des diagnostics.
-        val diagnostics = service.diagnose("Test.java", syntaxeCassée)
+        val diagnostics = service.diagnose("Test.java", syntaxCassée)
         assertNotNull(diagnostics)
     }
 
@@ -95,7 +95,7 @@ class Fiche001DiagnosticServiceTest {
         assertNotNull(diagnostics)
         // Bonus de cohérence : l'erreur « void » est bien portée (fiche 013).
         assertTrue(
-            diagnostics.any { it.severite == Severite.ERREUR && it.message.contains("void", ignoreCase = true) },
+            diagnostics.any { it.severity == Severity.ERROR && it.message.contains("void", ignoreCase = true) },
             "return en méthode void signalé",
         )
     }

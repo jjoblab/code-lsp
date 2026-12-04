@@ -1,6 +1,6 @@
-package jo.codeide.lsp.java.banc
+package jo.codeide.lsp.java.bench
 
-import jo.codeide.lsp.java.completion.GenreContexte
+import jo.codeide.lsp.java.completion.KindContext
 
 /**
  * Corpus FIXE VERSIONNÉ du banc de qualité de complétion (étage N2 —
@@ -53,9 +53,9 @@ object CorpusQualiteCompletion {
      *   (V-C3, fiche C-08 : 2 = le SECOND appel est mesuré).
      */
     class Position(
-        val nom: String,
+        val name: String,
         val source: String,
-        val genreAttendu: GenreContexte,
+        val kindAttendu: KindContext,
         val attendus: List<String>,
         val gagnant: String,
         val subset: Subset = Subset.TRAIN,
@@ -127,7 +127,7 @@ object CorpusQualiteCompletion {
     """.trimIndent()
 
     /** Le squelette Main : champs, méthodes, locale `abd` dans getCounter. */
-    private fun mainAvec(bloc: String): String = """
+    private fun mainWith(bloc: String): String = """
         package demo;
 
         import java.util.List;
@@ -153,17 +153,17 @@ object CorpusQualiteCompletion {
     """.trimIndent()
 
     /** Le squelette import : paquet + tête d'import + classe vide. */
-    private fun squeletteImport(tete: String): String = """
+    private fun skeletonImport(head: String): String = """
         package demo;
 
-        $tete
+        $head
 
         public class Main {
         }
     """.trimIndent()
 
     /** Le squelette membre de classe : la position vit en CORPS DE CLASSE. */
-    private fun classeAvec(membre: String): String = """
+    private fun classWith(member: String): String = """
         package demo;
 
         import java.util.List;
@@ -172,7 +172,7 @@ object CorpusQualiteCompletion {
             private int counter = 0;
             private String name = "x";
 
-            $membre
+            $member
 
             public String greet(String who) {
                 return "hello " + who;
@@ -199,34 +199,34 @@ object CorpusQualiteCompletion {
      */
     val positions: List<Position> = listOf(
         // --- MEMBRE (instance, java.lang.String via jrt — fiches 020) ---
-        Position("membre-longueur", mainAvec("String s = \"a\";\n                return s.le¦"), GenreContexte.MEMBRE, listOf("length"), "length"),
-        Position("membre-isEmpty", mainAvec("String s = \"a\";\n                return s.isEmp¦"), GenreContexte.MEMBRE, listOf("isEmpty"), "isEmpty"),
-        Position("membre-toString", mainAvec("String s = \"a\";\n                return s.toStr¦"), GenreContexte.MEMBRE, listOf("toString"), "toString"),
-        Position("membre-champ-propre", mainAvec("return name.le¦"), GenreContexte.MEMBRE, listOf("length"), "length"),
-        Position("membre-hierarchie", mainAvec("String s = \"a\";\n                return s.eq¦"), GenreContexte.MEMBRE, listOf("equals"), "equals"),
+        Position("membre-longueur", mainWith("String s = \"a\";\n                return s.le¦"), KindContext.MEMBER, listOf("length"), "length"),
+        Position("membre-isEmpty", mainWith("String s = \"a\";\n                return s.isEmp¦"), KindContext.MEMBER, listOf("isEmpty"), "isEmpty"),
+        Position("membre-toString", mainWith("String s = \"a\";\n                return s.toStr¦"), KindContext.MEMBER, listOf("toString"), "toString"),
+        Position("membre-champ-propre", mainWith("return name.le¦"), KindContext.MEMBER, listOf("length"), "length"),
+        Position("membre-hierarchie", mainWith("String s = \"a\";\n                return s.eq¦"), KindContext.MEMBER, listOf("equals"), "equals"),
         // --- MEMBRE_STATIQUE (fiche 020) ---
-        Position("statique-valueOf", mainAvec("return String.va¦"), GenreContexte.MEMBRE_STATIQUE, listOf("valueOf"), "valueOf"),
+        Position("statique-valueOf", mainWith("return String.va¦"), KindContext.MEMBER_STATIC, listOf("valueOf"), "valueOf"),
         // --- MEMBRE sur Widget (divergence d3) ---
-        Position("membre-z-champ", mainAvec("Widget w = new Widget();\n                return w.z¦"), GenreContexte.MEMBRE, listOf("zCount", "zAdd"), "zCount"),
+        Position("membre-z-champ", mainWith("Widget w = new Widget();\n                return w.z¦"), KindContext.MEMBER, listOf("zCount", "zAdd"), "zCount"),
         // --- TYPE (recovery et préfixe — fiches 008/035/050 ; position de CORPS DE CLASSE) ---
-        Position("type-String", classeAvec("private Stri¦"), GenreContexte.TYPE, listOf("String"), "String"),
-        Position("type-ArrayList", classeAvec("private ArrayLis¦"), GenreContexte.TYPE, listOf("ArrayList"), "ArrayList"),
-        Position("type-Integer", classeAvec("private Inte¦"), GenreContexte.TYPE, listOf("Integer"), "Integer"),
-        Position("type-Override", classeAvec("@Overrid¦"), GenreContexte.TYPE, listOf("Override"), "Override"),
+        Position("type-String", classWith("private Stri¦"), KindContext.TYPE, listOf("String"), "String"),
+        Position("type-ArrayList", classWith("private ArrayLis¦"), KindContext.TYPE, listOf("ArrayList"), "ArrayList"),
+        Position("type-Integer", classWith("private Inte¦"), KindContext.TYPE, listOf("Integer"), "Integer"),
+        Position("type-Override", classWith("@Overrid¦"), KindContext.TYPE, listOf("Override"), "Override"),
         // --- NOM (locale + méthode + types Abstract* ; divergence d2) ---
-        Position("nom-locale-domine", mainAvec("return ab¦"), GenreContexte.NOM, listOf("abd", "abc"), "abd"),
-        Position("nom-champ", mainAvec("return cou¦"), GenreContexte.NOM, listOf("counter"), "counter"),
+        Position("nom-locale-domine", mainWith("return ab¦"), KindContext.NAME, listOf("abd", "abc"), "abd"),
+        Position("nom-champ", mainWith("return cou¦"), KindContext.NAME, listOf("counter"), "counter"),
         // --- IMPORT (règles d'or — fiche 044). Verdict attendu :
         // REFERENCE_PAQUET — la SONDE capture l'import non terminé comme
         // référence de paquet AVANT la classification marquée (routage
         // IDENTIQUE : les deux genres servent sousPaquetages).
-        Position("import-java-u", squeletteImport("import java.u¦"), GenreContexte.REFERENCE_PAQUET, listOf("util"), "util"),
+        Position("import-java-u", skeletonImport("import java.u¦"), KindContext.REFERENCE_PKG, listOf("util"), "util"),
         // --- IMPORT (divergence d1 : paquet function vs type Formatter) — sonde : REFERENCE_PAQUET. ---
-        Position("import-paquet-domine", squeletteImport("import java.util.f¦"), GenreContexte.REFERENCE_PAQUET, listOf("function", "Formatter"), "function"),
+        Position("import-paquet-domine", skeletonImport("import java.util.f¦"), KindContext.REFERENCE_PKG, listOf("function", "Formatter"), "function"),
         // --- REFERENCE_PAQUET (hors import — fiche 044 rule 9) ---
-        Position("refpaquet-List", mainAvec("Object o = java.util.Li¦"), GenreContexte.REFERENCE_PAQUET, listOf("List"), "List"),
+        Position("refpaquet-List", mainWith("Object o = java.util.Li¦"), KindContext.REFERENCE_PKG, listOf("List"), "List"),
         // --- CORPS_CLASSE (stubs d'override — fiche 007 ; libellé AVEC parenthèses ; position de CORPS DE CLASSE) ---
-        Position("corps-toString", classeAvec("toStr¦"), GenreContexte.CORPS_CLASSE, listOf("toString()"), "toString()"),
+        Position("corps-toString", classWith("toStr¦"), KindContext.BODY_CLASS, listOf("toString()"), "toString()"),
         // --- CASE_LABEL (constantes d'enum — fiche 007) ---
         Position(
             "case-ROUGE",
@@ -243,15 +243,15 @@ object CorpusQualiteCompletion {
                 }
             }
             """.trimIndent(),
-            GenreContexte.CASE_LABEL,
+            KindContext.CASE_LABEL,
             listOf("ROUGE"),
             "ROUGE",
         ),
         // --- V-C3 SMART (ADR 0026 (a), fiche C-03 — S1 affectation, préfixe VIDE) ---
         Position(
             "smart-affectation",
-            mainAvec("String nom = \"x\";\n                int age = 1;\n                Object o = null;\n                String cible = ¦"),
-            GenreContexte.NOM,
+            mainWith("String nom = \"x\";\n                int age = 1;\n                Object o = null;\n                String cible = ¦"),
+            KindContext.NAME,
             listOf("nom"),
             "nom",
             Subset.EVAL,
@@ -259,8 +259,8 @@ object CorpusQualiteCompletion {
         // --- V-C3 SMART (S1 borne : membres de Object retournant String) ---
         Position(
             "smart-membre",
-            mainAvec("Object o = null;\n                String r = o.¦;\n                return 0;"),
-            GenreContexte.MEMBRE,
+            mainWith("Object o = null;\n                String r = o.¦;\n                return 0;"),
+            KindContext.MEMBER,
             listOf("toString", "hashCode"),
             "toString",
             Subset.EVAL,
@@ -268,8 +268,8 @@ object CorpusQualiteCompletion {
         // --- V-C3 SMART (S2 argument : la locale du type du paramètre domine) ---
         Position(
             "smart-argument",
-            mainAvec("java.util.List<String> l = new java.util.ArrayList<>();\n                String zoo = \"x\";\n                int age = 1;\n                l.add(¦);\n                return 0;"),
-            GenreContexte.NOM,
+            mainWith("java.util.List<String> l = new java.util.ArrayList<>();\n                String zoo = \"x\";\n                int age = 1;\n                l.add(¦);\n                return 0;"),
+            KindContext.NAME,
             listOf("zoo"),
             "zoo",
             Subset.TRAIN,
@@ -277,8 +277,8 @@ object CorpusQualiteCompletion {
         // --- V-C3 TYPEDEF (fiche C-04 T1 : constantes autorisées en tête) ---
         Position(
             "typedef-argument",
-            mainAvec("new Widget().setMode(MODE_O¦);\n                return 0;"),
-            GenreContexte.NOM,
+            mainWith("new Widget().setMode(MODE_O¦);\n                return 0;"),
+            KindContext.NAME,
             listOf("MODE_ON", "MODE_OFF"),
             "MODE_ON",
             Subset.EVAL,
@@ -286,8 +286,8 @@ object CorpusQualiteCompletion {
         // --- V-C3 CHAÎNE (ADR 0026 (b) : deux sauts retournant le type attendu) ---
         Position(
             "chaine-builder-text",
-            mainAvec("Widget w = new Widget();\n                String r = w.b¦;\n                return 0;"),
-            GenreContexte.MEMBRE,
+            mainWith("Widget w = new Widget();\n                String r = w.b¦;\n                return 0;"),
+            KindContext.MEMBER,
             listOf("builder().text()", "builder"),
             "builder().text()",
             Subset.EVAL,
@@ -295,8 +295,8 @@ object CorpusQualiteCompletion {
         // --- V-C3 SECOND APPEL (fiche C-08 D1 : l'inaccessible s'ajoute, marqué, derrière) ---
         Position(
             "second-appel-z",
-            mainAvec("Widget w = new Widget();\n                return w.z¦;"),
-            GenreContexte.MEMBRE,
+            mainWith("Widget w = new Widget();\n                return w.z¦;"),
+            KindContext.MEMBER,
             listOf("zCount", "zAdd", "zSecret"),
             "zCount",
             Subset.EVAL,
@@ -310,9 +310,9 @@ object CorpusQualiteCompletion {
      * s'affine, les têtes gelées ne sautent JAMIS.
      */
     val successionFrappe: List<String> = listOf(
-        mainAvec("String s = \"a\";\n                return s.¦"),
-        mainAvec("String s = \"a\";\n                return s.is¦"),
-        mainAvec("String s = \"a\";\n                return s.isE¦"),
-        mainAvec("String s = \"a\";\n                return s.isEm¦"),
+        mainWith("String s = \"a\";\n                return s.¦"),
+        mainWith("String s = \"a\";\n                return s.is¦"),
+        mainWith("String s = \"a\";\n                return s.isE¦"),
+        mainWith("String s = \"a\";\n                return s.isEm¦"),
     )
 }

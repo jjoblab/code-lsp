@@ -1,6 +1,6 @@
 package jo.codeide.lsp.java
 
-import jo.codeide.lsp.java.interne.LectureAst
+import jo.codeide.lsp.java.internal.ReadAst
 import org.junit.jupiter.api.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -40,18 +40,18 @@ class Fiche040FormesAstTest {
 
     @Test
     fun dump() {
-        val moteur = MoteurJava(compliance = "17")
-        val unite = moteur.resolveUnit("/demo/Main.java", source, false)
-        assertNotNull(unite, "resolveUnit rend une unité compilée (avec scope)")
-        val lignes = LectureAst.dumpFormes(unite.arbre)
+        val engine = JavaEngine(compliance = "17")
+        val unit = engine.resolveUnit("/demo/Main.java", source, false)
+        assertNotNull(unit, "resolveUnit rend une unité compilée (avec scope)")
+        val lines = ReadAst.dumpFormes(unit.tree)
         // Impressions empiriques (aucune assertion) — journal du banc.
-        for (ligne in lignes) {
-            println(ligne)
+        for (line in lines) {
+            println(line)
         }
         // Propriété conservée : la traversée résiliente ne lève JAMAIS, même
         // avec l'allocation volontairement invalide « new Object(1, "x") ».
-        assertTrue(lignes.any { it.startsWith("[LAMBDA]") }, "des lambdas sont observées")
-        assertTrue(lignes.any { it.startsWith("[SEND]") }, "des envois sont observés")
-        assertTrue(lignes.any { it.startsWith("[ALLOC]") }, "des allocations sont observées")
+        assertTrue(lines.any { it.startsWith("[LAMBDA]") }, "des lambdas sont observées")
+        assertTrue(lines.any { it.startsWith("[SEND]") }, "des envois sont observés")
+        assertTrue(lines.any { it.startsWith("[ALLOC]") }, "des allocations sont observées")
     }
 }

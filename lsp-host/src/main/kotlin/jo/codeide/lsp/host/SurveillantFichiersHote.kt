@@ -38,7 +38,7 @@ import java.io.File
  *          jamais lancé, les tests pilotent [unTour] à la main).
  */
 internal class SurveillantFichiersHote(
-    private val racine: File,
+    private val root: File,
     private val periodeMs: Long,
 ) {
     /** Destination des événements (miroir de la notification LSP). */
@@ -52,22 +52,22 @@ internal class SurveillantFichiersHote(
      * scope de la façade (annulé à close) ; le périodique est
      * STABLE aux dérive d'horloge (mtime seul, jamais l'heure murale).
      */
-    internal fun boucle(
+    internal fun loop(
         scope: CoroutineScope,
         dispatcheur: CoroutineDispatcher,
         destination: Destination,
     ): Job {
         if (periodeMs <= 0) return Job()
         return scope.launch(dispatcheur) {
-            var precedent = instantane()
+            var previous = snapshot()
             while (isActive) {
                 delay(periodeMs)
-                val courant = instantane()
-                val evenements = evenementsEntre(precedent, courant)
-                precedent = courant
-                if (evenements.isNotEmpty()) {
+                val current = snapshot()
+                val events = evenementsEntre(previous, current)
+                previous = current
+                if (events.isNotEmpty()) {
                     try {
-                        destination.recevoir(DidChangeWatchedFilesParams(evenements))
+                        destination.recevoir(DidChangeWatchedFilesParams(events))
                     } catch (t: Throwable) {
                         // Destination fautive (serveur en arrêt) — le
                         // tour suivant retentera (baseline déjà mise à
@@ -87,19 +87,19 @@ internal class SurveillantFichiersHote(
      * évènements en ordre du chemin.
      */
     internal fun unTour(
-        avant: Map<String, Long>,
-        apres: Map<String, Long>,
-    ): List<FileEvent> = evenementsEntre(avant, apres)
+        before: Map<String, Long>,
+        after: Map<String, Long>,
+    ): List<FileEvent> = evenementsEntre(before, after)
 
     /**
      * Instantané des fichiers surveillés : chemin absolu → mtime. Walk
      * borné (plafond du scan), dossiers cachés/build exclus — le même
      * périmètre que les balayages des moteurs (cohérence des invalidations).
      */
-    internal fun instantane(): Map<String, Long> {
-        val resultat = LinkedHashMap<String, Long>()
-        parcourir(racine, resultat)
-        return resultat
+    internal fun snapshot(): Map<String, Long> {
+        val result = LinkedHashMap<String, Long>()
+        parcourir(root, result)
+        return result
     }
 
     /**
@@ -107,28 +107,28 @@ internal class SurveillantFichiersHote(
      * disparu = Deleted — en ordre du chemin (deterministe, testable).
      */
     private fun evenementsEntre(
-        avant: Map<String, Long>,
-        apres: Map<String, Long>,
+        before: Map<String, Long>,
+        after: Map<String, Long>,
     ): List<FileEvent> {
-        val evenements = mutableListOf<FileEvent>()
-        for ((chemin, mtime) in apres) {
-            val ancien = avant[chemin]
+        val events = mutableListOf<FileEvent>()
+        for ((path, mtime) in after) {
+            val old = before[path]
             when {
-                ancien == null -> evenements.add(evenement(chemin, FileChangeType.Created))
-                ancien != mtime -> evenements.add(evenement(chemin, FileChangeType.Changed))
+                old == null -> events.add(event(path, FileChangeType.Created))
+                old != mtime -> events.add(event(path, FileChangeType.Changed))
             }
         }
-        for (chemin in avant.keys) {
-            if (chemin !in apres) evenements.add(evenement(chemin, FileChangeType.Deleted))
+        for (path in before.keys) {
+            if (path !in after) events.add(event(path, FileChangeType.Deleted))
         }
-        return evenements.sortedBy { it.uri }
+        return events.sortedBy { it.uri }
     }
 
     /** Event LSP avec l'URI file:// du chemin (convention des moteurs). */
-    private fun evenement(
-        chemin: String,
+    private fun event(
+        path: String,
         type: FileChangeType,
-    ): FileEvent = FileEvent(File(chemin).toURI().toString(), type)
+    ): FileEvent = FileEvent(File(path).toURI().toString(), type)
 
     /**
      * Marche récursive bornée (miroir ScanProjet.parcourir côté Kotlin) :
@@ -142,22 +142,22 @@ internal class SurveillantFichiersHote(
      */
     @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
     private fun parcourir(
-        dossier: File,
-        resultat: LinkedHashMap<String, Long>,
+        directory: File,
+        result: LinkedHashMap<String, Long>,
     ) {
-        if (resultat.size >= BORN_FICHIERS) return
-        val enfants = dossier.listFiles() ?: return
-        for (enfant in enfants.sortedBy { it.name }) {
-            if (resultat.size >= BORN_FICHIERS) return
+        if (result.size >= BORN_FICHIERS) return
+        val children = directory.listFiles() ?: return
+        for (child in children.sortedBy { it.name }) {
+            if (result.size >= BORN_FICHIERS) return
             when {
-                enfant.isDirectory -> {
-                    if (enfant.name !in EXCLUSIONS && !enfant.name.startsWith(".")) {
-                        parcourir(enfant, resultat)
+                child.isDirectory -> {
+                    if (child.name !in EXCLUSIONS && !child.name.startsWith(".")) {
+                        parcourir(child, result)
                     }
                 }
 
-                enfant.isFile && enfant.extension in EXTENSIONS_SUIVIES -> {
-                    resultat[enfant.absolutePath] = enfant.lastModified()
+                child.isFile && child.extension in EXTENSIONS_SUIVIES -> {
+                    result[child.absolutePath] = child.lastModified()
                 }
             }
         }

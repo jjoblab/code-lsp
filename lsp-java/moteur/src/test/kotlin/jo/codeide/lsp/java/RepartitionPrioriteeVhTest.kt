@@ -5,7 +5,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import jo.codeide.lsp.java.concurrence.OrdonnanceurMoteur
+import jo.codeide.lsp.java.concurrency.SchedulerEngine
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -34,22 +34,22 @@ import kotlin.test.assertTrue
 class RepartitionPrioriteeVhTest {
 
     @Test
-    fun `la voie superieure devance la file de confort en attente`() {
-        OrdonnanceurMoteur("vh1", workers = 1).use { scheduler ->
+    fun `the voie superieure devance the file of comfort en wait`() {
+        SchedulerEngine("vh1", workers = 1).use { scheduler ->
             // Une tâche DURABLE (sans clé de fichier — jamais supersedée)
             // occupe le worker unique : la file s'accumule derrière elle,
             // comme derrière le premier inlay de la tempête d'appareil.
             val occupation = CountDownLatch(1)
-            val ordre = java.util.Collections.synchronizedList(ArrayList<String>())
-            val bloqueuse = scheduler.soumettrePrioritaire(null, 2, {
+            val order = java.util.Collections.synchronizedList(ArrayList<String>())
+            val bloqueuse = scheduler.submitPriority(null, 2, {
                 occupation.await(10, TimeUnit.SECONDS)
                 Unit
             }, { Unit })
             val avenir = ArrayList<CompletableFuture<String>>()
             for (i in 1..5) {
                 avenir.add(
-                    scheduler.soumettrePrioritaire("/demo/F.java", 2, {
-                        ordre.add("confort-$i")
+                    scheduler.submitPriority("/demo/F.java", 2, {
+                        order.add("confort-$i")
                         "confort-$i"
                     }, { "vide" }),
                 )
@@ -57,8 +57,8 @@ class RepartitionPrioriteeVhTest {
             // La requête de NAVIGATION arrive en DERNIÈRE : elle ne
             // supersede RIEN (seule la FRAPPE le fait) — elle DEVANCE la
             // file de confort par sa voie.
-            val navigation = scheduler.soumettrePrioritaire("/demo/F.java", 1, {
-                ordre.add("NAVIGATION")
+            val navigation = scheduler.submitPriority("/demo/F.java", 1, {
+                order.add("NAVIGATION")
                 "navigation"
             }, { "vide" })
             occupation.countDown()
@@ -66,67 +66,67 @@ class RepartitionPrioriteeVhTest {
             // Toutes les tâches se soldent AVANT de lire l'ordre.
             avenir.forEach { it.get(10, TimeUnit.SECONDS) }
             assertTrue(
-                ordre.indexOf("NAVIGATION") in 0..(ordre.indexOf("confort-5") - 1),
-                "la navigation doit devancer la file de confort : $ordre",
+                order.indexOf("NAVIGATION") in 0..(order.indexOf("confort-5") - 1),
+                "la navigation doit devancer la file de confort : $order",
             )
         }
     }
 
     @Test
-    fun `la supersession solde par la valeur de remplacement sans courir`() {
-        OrdonnanceurMoteur("vh2", workers = 1).use { scheduler ->
+    fun `the supersession balance per the value of replacement without courir`() {
+        SchedulerEngine("vh2", workers = 1).use { scheduler ->
             val occupation = CountDownLatch(1)
-            val demarree = CountDownLatch(1)
+            val started = CountDownLatch(1)
             val courues = AtomicInteger(0)
             // Le worker est occupé ET DÉMARRÉ (rendez-vous) : les deux
             // soumissions patientent — DÉTERMINISTE.
-            scheduler.soumettrePrioritaire("/demo/A.java", 1, {
-                demarree.countDown()
+            scheduler.submitPriority("/demo/A.java", 1, {
+                started.countDown()
                 occupation.await(10, TimeUnit.SECONDS)
                 Unit
             }, { Unit })
-            assertTrue(demarree.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
-            val ancienne = scheduler.soumettrePrioritaire("/demo/A.java", 2, {
+            assertTrue(started.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
+            val old = scheduler.submitPriority("/demo/A.java", 2, {
                 courues.incrementAndGet()
                 listOf("resultat-ancien")
             }, { emptyList<String>() })
             // La plus récente MÊME VOIE remplace l'ancienne.
-            val recente = scheduler.soumettrePrioritaire("/demo/A.java", 2, {
+            val recent = scheduler.submitPriority("/demo/A.java", 2, {
                 courues.incrementAndGet()
                 listOf("resultat-recent")
             }, { emptyList() })
             occupation.countDown()
             // L'ANCIENNE se solde par le REMPLACEMENT (la réponse vide
             // honnête) — JAMAIS par une annulation, JAMAIS par son calcul.
-            assertEquals(emptyList<String>(), ancienne.get(10, TimeUnit.SECONDS))
-            assertEquals(listOf("resultat-recent"), recente.get(10, TimeUnit.SECONDS))
+            assertEquals(emptyList<String>(), old.get(10, TimeUnit.SECONDS))
+            assertEquals(listOf("resultat-recent"), recent.get(10, TimeUnit.SECONDS))
             assertEquals(1, courues.get(), "seule la plus récente a couru")
         }
     }
 
     @Test
-    fun `la frappe rend caduques les voies inferieures en attente`() {
-        OrdonnanceurMoteur("vh3", workers = 1).use { scheduler ->
+    fun `the frappe rend stale all voies inferieures en wait`() {
+        SchedulerEngine("vh3", workers = 1).use { scheduler ->
             val occupation = CountDownLatch(1)
-            val demarree = CountDownLatch(1)
+            val started = CountDownLatch(1)
             val courues = AtomicInteger(0)
-            scheduler.soumettrePrioritaire("/demo/B.java", 1, {
-                demarree.countDown()
+            scheduler.submitPriority("/demo/B.java", 1, {
+                started.countDown()
                 occupation.await(10, TimeUnit.SECONDS)
                 Unit
             }, { Unit })
-            assertTrue(demarree.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
+            assertTrue(started.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
             // Navigation et confort patientent pour le même fichier.
-            val navigation = scheduler.soumettrePrioritaire("/demo/B.java", 1, {
+            val navigation = scheduler.submitPriority("/demo/B.java", 1, {
                 courues.incrementAndGet()
                 "navigation"
             }, { "vide-nav" })
-            val confort = scheduler.soumettrePrioritaire("/demo/B.java", 2, {
+            val comfort = scheduler.submitPriority("/demo/B.java", 2, {
                 courues.incrementAndGet()
                 "confort"
             }, { "vide-confort" })
             // LA FRAPPE : le texte a bougé — leurs coordonnées sont périmées.
-            val frappe = scheduler.soumettrePrioritaire("/demo/B.java", 0, {
+            val frappe = scheduler.submitPriority("/demo/B.java", 0, {
                 courues.incrementAndGet()
                 "frappe"
             }, { "vide-frappe" })
@@ -134,15 +134,15 @@ class RepartitionPrioriteeVhTest {
             // Les voies inférieures EN ATTENTE se soldent par leur
             // remplacement SANS courir ; la frappe seule travaille.
             assertEquals("vide-nav", navigation.get(10, TimeUnit.SECONDS))
-            assertEquals("vide-confort", confort.get(10, TimeUnit.SECONDS))
+            assertEquals("vide-confort", comfort.get(10, TimeUnit.SECONDS))
             assertEquals("frappe", frappe.get(10, TimeUnit.SECONDS))
             assertEquals(1, courues.get(), "seule la frappe a couru")
         }
     }
 
     @Test
-    fun `jamais deux taches du meme fichier en vol toutes voies confondues`() {
-        OrdonnanceurMoteur("vh4", workers = 2).use { scheduler ->
+    fun `never two tasks of same file en vol all voies confondues`() {
+        SchedulerEngine("vh4", workers = 2).use { scheduler ->
             val enVol = AtomicInteger(0)
             val maxEnVol = AtomicInteger(0)
             val futures = ArrayList<CompletableFuture<String>>()
@@ -150,7 +150,7 @@ class RepartitionPrioriteeVhTest {
             // fichier domine la priorité (contrat V-F2 étendu aux voies).
             for (i in 0 until 8) {
                 futures.add(
-                    scheduler.soumettrePrioritaire("/demo/C.java", i % 3, {
+                    scheduler.submitPriority("/demo/C.java", i % 3, {
                         val vol = enVol.incrementAndGet()
                         maxEnVol.accumulateAndGet(vol) { a, b -> maxOf(a, b) }
                         Thread.sleep(20)
@@ -165,22 +165,22 @@ class RepartitionPrioriteeVhTest {
     }
 
     @Test
-    fun `l arret solde les taches en attente par le remplacement`() {
-        val scheduler = OrdonnanceurMoteur("vh5", workers = 1)
+    fun `l stop balance all tasks en wait per the replacement`() {
+        val scheduler = SchedulerEngine("vh5", workers = 1)
         val occupation = CountDownLatch(1)
-        val demarree = CountDownLatch(1)
-        val tenue = scheduler.soumettrePrioritaire("/demo/D.java", 2, {
-            demarree.countDown()
+        val started = CountDownLatch(1)
+        val tenue = scheduler.submitPriority("/demo/D.java", 2, {
+            started.countDown()
             occupation.await(10, TimeUnit.SECONDS)
             Unit
         }, { Unit })
-        assertTrue(demarree.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
-        val enAttente = scheduler.soumettrePrioritaire("/demo/D.java", 2, {
+        assertTrue(started.await(10, TimeUnit.SECONDS), "la bloquante doit démarrer")
+        val enWait = scheduler.submitPriority("/demo/D.java", 2, {
             "jamais-couru"
         }, { "solde-arret" })
         // Arrêt pendant l'attente : la tâche pendante se solde honnêtement.
         scheduler.shutdown()
-        assertEquals("solde-arret", enAttente.get(10, TimeUnit.SECONDS))
+        assertEquals("solde-arret", enWait.get(10, TimeUnit.SECONDS))
         occupation.countDown()
         tenue.get(10, TimeUnit.SECONDS)
     }

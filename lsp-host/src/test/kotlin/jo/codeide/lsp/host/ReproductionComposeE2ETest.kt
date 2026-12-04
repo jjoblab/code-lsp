@@ -1,6 +1,6 @@
 package jo.codeide.lsp.host
 
-import jo.codeide.lsp.kotlin.protocole.ServeurLangageKotlin
+import jo.codeide.lsp.kotlin.protocol.ServeurLangageKotlin
 import jo.codeide.tooling.protocol.ClasspathEntry
 import jo.codeide.tooling.protocol.ClasspathKind
 import jo.codeide.tooling.protocol.ClasspathModule
@@ -79,14 +79,14 @@ class ReproductionComposeE2ETest {
 
     /** ClasspathResult miroir du tooling v8 : UN module :app aux jars Compose. */
     private fun resultatCompose(
-        racine: File,
+        root: File,
         sources: File,
         jars: List<File>,
     ): ClasspathResult =
         ClasspathResult(
             id = "repro-compose",
             protocolVersion = 1,
-            projectDir = racine.absolutePath,
+            projectDir = root.absolutePath,
             modules =
                 listOf(
                     ClasspathModule(
@@ -116,8 +116,8 @@ class ReproductionComposeE2ETest {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-compose")
-        val sources = File(racine, "src").apply { mkdirs() }
+        val root = dossierTemp.resolve("projet-compose")
+        val sources = File(root, "src").apply { mkdirs() }
         // Template « Empty Activity » d'Android Studio : MainActivity + Theme
         File(sources, "theme")
             .apply { mkdirs() }
@@ -141,11 +141,11 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 stdlib.takeIf { it.isFile },
                 androidJar.takeIf { it.isFile },
             ) + corpus.listFiles { f -> f.name.endsWith("-classes.jar") }!!.sortedBy { it.name }
-        val resultat = resultatCompose(racine, sources, jars)
+        val result = resultatCompose(root, sources, jars)
 
         // ── Chaîne Java : index disque réel + attente PRÊT ────────────
-        val sessionJava = SessionLsp(racineProjet = racine, stockageIndex = File(racine, "index"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
@@ -153,17 +153,17 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         }
 
         // ── Façade Kotlin nourrie + attente du PRET moteur ─────────────
-        val facade = SessionLspKotlin(racineProjet = racine, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         // ── Le fichier du propriétaire, AVANT le nourrissage (le scan
         //    doit le voir — miroir du disque réel) ─────────────────
@@ -212,7 +212,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
 
         val uri = File(sources, "MainActivity.kt").toURI().toString()
         File(sources, "MainActivity.kt").writeText(source)
-        serveur.textDocumentService.didOpen(
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
@@ -249,32 +249,32 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-compose-neg")
-        val sources = File(racine, "src").apply { mkdirs() }
+        val root = dossierTemp.resolve("projet-compose-neg")
+        val sources = File(root, "src").apply { mkdirs() }
         val stdlib = File(corpus, "kotlin-stdlib-2.2.10.jar")
         val jars =
             listOfNotNull(stdlib.takeIf { it.isFile }) +
                 corpus.listFiles { f -> f.name.endsWith("-classes.jar") }!!.sortedBy { it.name }
-        val resultat = resultatCompose(racine, sources, jars)
+        val result = resultatCompose(root, sources, jars)
 
-        val sessionJava = SessionLsp(racineProjet = racine, stockageIndex = File(racine, "index"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
             }
         }
-        val facade = SessionLspKotlin(racineProjet = racine, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
         val espion = EspionClient()
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.connect(espion)
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.connect(espion)
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         val source =
             """
@@ -290,7 +290,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
             """.trimIndent()
         val uri = File(sources, "Typo.kt").toURI().toString()
         File(sources, "Typo.kt").writeText(source)
-        serveur.textDocumentService.didOpen(
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
 
@@ -326,8 +326,8 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 System.out.println("REPRO_COMPOSE_DIR absent — test ignoré")
                 return
             }
-        val racine = dossierTemp.resolve("projet-compose-sondage")
-        val sources = File(racine, "src").apply { mkdirs() }
+        val root = dossierTemp.resolve("projet-compose-sondage")
+        val sources = File(root, "src").apply { mkdirs() }
         File(sources, "theme")
             .apply { mkdirs() }
             .resolve("Theme.kt")
@@ -350,24 +350,24 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                 stdlib.takeIf { it.isFile },
                 androidJar.takeIf { it.isFile },
             ) + corpus.listFiles { f -> f.name.endsWith("-classes.jar") }!!.sortedBy { it.name }
-        val resultat = resultatCompose(racine, sources, jars)
+        val result = resultatCompose(root, sources, jars)
 
-        val sessionJava = SessionLsp(racineProjet = racine, stockageIndex = File(racine, "index"))
-        sessionJava.appliquerClasspath(resultat)
+        val sessionJava = SessionLsp(rootProject = root, stockageIndex = File(root, "index"))
+        sessionJava.appliquerClasspath(result)
         runBlocking {
             withTimeout(300_000) {
                 sessionJava.etatIndexation.first { it.phase == PhaseIndexation.PRET }
             }
         }
-        val facade = SessionLspKotlin(racineProjet = racine, sessionJava = sessionJava)
-        facade.appliquerClasspath(resultat)
+        val facade = SessionLspKotlin(rootProject = root, sessionJava = sessionJava)
+        facade.appliquerClasspath(result)
         // Bascule ADR 0136 : la fenêtre d'état se referme au verdict du
         // guichet (PRET immédiat) — la couverture RÉELLE de l'index est
         // attendue par la SONDE après initialize (SondesIndexPack).
-        val serveur = facade.serveur() as ServeurLangageKotlin
-        serveur.initialize(InitializeParams()).join()
-        serveur.initialized(InitializedParams())
-        SondesIndexPack.attendreClasspath(serveur)
+        val server = facade.server() as ServeurLangageKotlin
+        server.initialize(InitializeParams()).join()
+        server.initialized(InitializedParams())
+        SondesIndexPack.attendreClasspath(server)
 
         val source =
             """
@@ -395,23 +395,23 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
             """.trimIndent()
         val uri = File(sources, "MainActivity.kt").toURI().toString()
         File(sources, "MainActivity.kt").writeText(source)
-        serveur.textDocumentService.didOpen(
+        server.textDocumentService.didOpen(
             DidOpenTextDocumentParams(TextDocumentItem(uri, "kotlin", 1, source)),
         )
         TimeUnit.MILLISECONDS.sleep(1000)
 
         fun position(
-            motif: String,
+            pattern: String,
             occurrence: Int = 0,
         ): org.eclipse.lsp4j.Position {
             var index = -1
-            repeat(occurrence + 1) { index = source.indexOf(motif, index + 1) }
-            check(index >= 0) { "motif introuvable : $motif (occurrence $occurrence)" }
-            val lignes = source.substring(0, index).split('\n')
-            return org.eclipse.lsp4j.Position(lignes.size - 1, lignes.last().length)
+            repeat(occurrence + 1) { index = source.indexOf(pattern, index + 1) }
+            check(index >= 0) { "motif introuvable : $pattern (occurrence $occurrence)" }
+            val lines = source.substring(0, index).split('\n')
+            return org.eclipse.lsp4j.Position(lines.size - 1, lines.last().length)
         }
 
-        val tds = serveur.textDocumentService
+        val tds = server.textDocumentService
 
         // SURVOL sur l'usage de Text — la signature du composable.
         val survolText =
@@ -507,7 +507,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
 
         // PREVIEWS : la découverte C1 doit trouver GreetingPreview.
         val previews = facade.previews(uri)
-        System.out.println("SONDAGE previews => ${previews.map { it.nom }}")
+        System.out.println("SONDAGE previews => ${previews.map { it.name }}")
 
         // RÉFÉRENCES de Greeting (déclaration + usages) — curseur sur le
         // MOT-CLÉ `fun` : miroir Android Studio (Find Usages répond le
@@ -531,7 +531,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
         // SYMBOLES de document — la réponse LSP4J est une liste
         // d'Either<SymbolInformation, DocumentSymbol> : le DocumentSymbol
         // vit dans le DROIT de chaque Either.
-        val symboles =
+        val symbols =
             tds
                 .documentSymbol(
                     org.eclipse.lsp4j.DocumentSymbolParams(
@@ -539,7 +539,7 @@ fun ComposeAppTheme(contenu: @Composable () -> Unit) {
                     ),
                 ).join()
         val nomsSymboles =
-            symboles
+            symbols
                 ?.mapNotNull { it.right?.name }
                 ?: emptyList()
         System.out.println("SONDAGE documentSymbol => $nomsSymboles")

@@ -1,8 +1,8 @@
 package jo.codeide.lsp.java.completion
 
-import jo.codeide.lsp.java.MoteurJava
-import jo.codeide.lsp.java.OutilsFixture
-import jo.codeide.lsp.java.interne.NatureItem
+import jo.codeide.lsp.java.JavaEngine
+import jo.codeide.lsp.java.ToolsFixture
+import jo.codeide.lsp.java.internal.NatureItem
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -41,7 +41,7 @@ class Fiche044SubpackageGoldenRulesTest {
     companion object {
 
         /** La source squelette du cahier : paquet + import + classe vide. */
-        fun squelette(importTape: String): String = """
+        fun skeleton(importTape: String): String = """
             package com.example.e;
 
             $importTape
@@ -55,54 +55,54 @@ class Fiche044SubpackageGoldenRulesTest {
          * la marque est REMPLACÉE par rien — le caret vit en fin de la tête
          * d'import déjà tapée.
          */
-        fun completerA(source: String): ReponseCompletion {
-            val marque = source.indexOf('¦')
-            val texte = source.replace("¦", "")
-            return MOTEUR.completer("/com/example/e/Main.java", texte, if (marque >= 0) marque else texte.length)
+        fun completerA(source: String): ResponseCompletion {
+            val marked = source.indexOf('¦')
+            val text = source.replace("¦", "")
+            return ENGINE.completer("/com/example/e/Main.java", text, if (marked >= 0) marked else text.length)
         }
 
-        val ReponseCompletion.paquets: List<String>
-            get() = items.filter { it.nature == NatureItem.PAQUET }.map { it.libelle }
-        val ReponseCompletion.types: List<String>
-            get() = items.filter { it.nature != NatureItem.PAQUET }.map { it.libelle }
+        val ResponseCompletion.pkgs: List<String>
+            get() = items.filter { it.nature == NatureItem.PKG }.map { it.label }
+        val ResponseCompletion.types: List<String>
+            get() = items.filter { it.nature != NatureItem.PKG }.map { it.label }
 
-        lateinit var RACINE: Path
+        lateinit var ROOT: Path
         lateinit var ANDROID: Path
 
         /** Le moteur partagé (paresseux — construit APRÈS la gate @BeforeAll). */
-        val MOTEUR: MoteurJava by lazy {
-            MoteurJava(
-                racines = listOf(RACINE),
+        val ENGINE: JavaEngine by lazy {
+            JavaEngine(
+                roots = listOf(ROOT),
                 jars = listOf(ANDROID),
             )
         }
 
         @BeforeAll
         @JvmStatic
-        fun avantTout() {
-            val jar = OutilsFixture.androidJar()
+        fun beforeAll() {
+            val jar = ToolsFixture.androidJar()
             assumeTrue(jar != null, "android.jar absent (plateformes 34/35 ou ANDROID_JAR) — règles d'or ignorées")
             ANDROID = jar!!
-            val dossier = Files.createTempDirectory("fiche044")
-            RACINE = Files.createDirectories(dossier.resolve("src/com/example/e"))
-            RACINE.resolve("Main.java").writeText(squelette("import android.os.Bundle;"))
+            val directory = Files.createTempDirectory("fiche044")
+            ROOT = Files.createDirectories(directory.resolve("src/com/example/e"))
+            ROOT.resolve("Main.java").writeText(skeleton("import android.os.Bundle;"))
         }
     }
 
     @Test
     fun rule1_directChildrenOnly_neverDeepPackages() {
-        val reponse = completerA(squelette("import android.¦"))
-        val paquets = reponse.paquets
-        assertTrue(paquets.isNotEmpty(), "des sous-paquets sont rendus — items=${reponse.items.take(5).map { it.libelle }}")
+        val response = completerA(skeleton("import android.¦"))
+        val pkgs = response.pkgs
+        assertTrue(pkgs.isNotEmpty(), "des sous-paquets sont rendus — items=${response.items.take(5).map { it.label }}")
         assertTrue(
-            paquets.none { it.contains('.') },
-            "chaque label de PACKAGE est un SEGMENT simple (aucun point) — paquets=${paquets.take(10)}",
+            pkgs.none { it.contains('.') },
+            "chaque label de PACKAGE est un SEGMENT simple (aucun point) — paquets=${pkgs.take(10)}",
         )
         for (attendu in listOf("content", "os", "view", "widget")) {
-            assertTrue(attendu in paquets, "l'enfant direct « $attendu » est présent")
+            assertTrue(attendu in pkgs, "l'enfant direct « $attendu » est présent")
         }
-        assertTrue("content.pm" !in paquets, "le petit-fils « content.pm » est ABSENT (enfants directs uniquement)")
-        assertTrue("os.storage" !in paquets, "le petit-fils « os.storage » est ABSENT")
+        assertTrue("content.pm" !in pkgs, "le petit-fils « content.pm » est ABSENT (enfants directs uniquement)")
+        assertTrue("os.storage" !in pkgs, "le petit-fils « os.storage » est ABSENT")
     }
 
     @Test
@@ -111,10 +111,10 @@ class Fiche044SubpackageGoldenRulesTest {
         // {Manifest, R} à CHAQUE round (index stabilisé — pas de cache
         // asynchrone qui fuiterait des types des sous-paquets).
         for (round in 1..20) {
-            val reponse = completerA(squelette("import android.¦"))
+            val response = completerA(skeleton("import android.¦"))
             assertEquals(
                 setOf("Manifest", "R"),
-                reponse.types.toSet(),
+                response.types.toSet(),
                 "round $round : les types directs d'android sont exactement {Manifest, R}",
             )
         }
@@ -122,67 +122,67 @@ class Fiche044SubpackageGoldenRulesTest {
 
     @Test
     fun rule4_typesDirect_neverAutoImport() {
-        val reponse = completerA(squelette("import android.¦"))
+        val response = completerA(skeleton("import android.¦"))
         assertTrue(
-            reponse.items.none { it.autoImportFqn != null },
+            response.items.none { it.autoImportFqn != null },
             "AUCUN item ne porte d'autoImportFqn (le chemin de paquet est déjà tapé avant le caret)",
         )
     }
 
     @Test
     fun rule2_dedupBySegment() {
-        val reponse = completerA(squelette("import android.¦"))
+        val response = completerA(skeleton("import android.¦"))
         assertEquals(
             1,
-            reponse.paquets.count { it == "content" },
+            response.pkgs.count { it == "content" },
             "« content » apparaît UNE seule fois (des dizaines de classes vivent dans android.content.*)",
         )
     }
 
     @Test
     fun rule3_emptyPrefixStillListsSubPackages() {
-        val reponse = completerA(squelette("import android.¦"))
+        val response = completerA(skeleton("import android.¦"))
         assertTrue(
-            reponse.paquets.size >= 40,
-            "le préfixe VIDE ne coupe pas l'avalanche : ≥ 40 sous-paquets — trouvés=${reponse.paquets.size}",
+            response.pkgs.size >= 40,
+            "le préfixe VIDE ne coupe pas l'avalanche : ≥ 40 sous-paquets — trouvés=${response.pkgs.size}",
         )
     }
 
     @Test
     fun rule3_prefixFiltersSegments() {
-        val avecC = completerA(squelette("import android.c¦"))
+        val withC = completerA(skeleton("import android.c¦"))
         for (attendu in listOf("companion", "content", "credentials")) {
-            assertTrue(attendu in avecC.paquets, "avec « c » : le segment « $attendu » est proposé — ${avecC.paquets.take(10)}")
+            assertTrue(attendu in withC.pkgs, "avec « c » : le segment « $attendu » est proposé — ${withC.pkgs.take(10)}")
         }
         assertTrue(
-            avecC.paquets.all { it.startsWith("c") || it.startsWith("C") },
-            "TOUS les labels de paquet démarrent par « c »/« C » — ${avecC.paquets.take(10)}",
+            withC.pkgs.all { it.startsWith("c") || it.startsWith("C") },
+            "TOUS les labels de paquet démarrent par « c »/« C » — ${withC.pkgs.take(10)}",
         )
-        val avecM = completerA(squelette("import android.M¦"))
-        assertTrue("Manifest" in avecM.types, "avec « M » : le type direct Manifest est proposé")
-        assertTrue("R" !in avecM.types, "avec « M » : R ne l'est pas (filtrage par préfixe)")
+        val withM = completerA(skeleton("import android.M¦"))
+        assertTrue("Manifest" in withM.types, "avec « M » : le type direct Manifest est proposé")
+        assertTrue("R" !in withM.types, "avec « M » : R ne l'est pas (filtrage par préfixe)")
     }
 
     @Test
     fun rule5_insertSimpleSegment() {
-        val reponse = completerA(squelette("import android.¦"))
+        val response = completerA(skeleton("import android.¦"))
         assertTrue(
-            reponse.items.none { (it.texteInsertion ?: it.libelle).contains('.') },
+            response.items.none { (it.textInsertion ?: it.label).contains('.') },
             "AUCUN texte d'insertion ne contient de point (le texte avant le caret contient déjà « android. »)",
         )
-        val paquetItems = reponse.items.filter { it.nature == NatureItem.PAQUET }
+        val pkgItems = response.items.filter { it.nature == NatureItem.PKG }
         assertTrue(
-            paquetItems.all { (it.detail ?: "").startsWith("android.") },
+            pkgItems.all { (it.detail ?: "").startsWith("android.") },
             "le DETAIL d'un item PACKAGE porte le FQN complet (démarre par « android. »)",
         )
     }
 
     @Test
     fun graduatedMatching_onSegments() {
-        val reponse = completerA(squelette("import android.Con¦"))
+        val response = completerA(skeleton("import android.Con¦"))
         assertTrue(
-            "content" in reponse.paquets,
-            "le préfixe insensible à la casse : « Con » matche « content » — ${reponse.paquets.take(10)}",
+            "content" in response.pkgs,
+            "le préfixe insensible à la casse : « Con » matche « content » — ${response.pkgs.take(10)}",
         )
     }
 
@@ -197,16 +197,16 @@ class Fiche044SubpackageGoldenRulesTest {
                 Object o = android.widget.¦
             }
         """.trimIndent()
-        val reponse = completerA(source)
-        val types = reponse.items.filter { it.nature != NatureItem.PAQUET }.map { it.libelle }
+        val response = completerA(source)
+        val types = response.items.filter { it.nature != NatureItem.PKG }.map { it.label }
         assertTrue("TextView" in types, "le type direct TextView est proposé — ${types.take(10)}")
         assertTrue("Button" in types, "le type direct Button est proposé")
         assertTrue(
-            reponse.items.none { (it.texteInsertion ?: it.libelle).contains('.') },
+            response.items.none { (it.textInsertion ?: it.label).contains('.') },
             "les insertions restent des SEGMENTS simples (sans point)",
         )
         assertTrue(
-            reponse.items.none { it.libelle == "content.pm" || it.libelle == "view" },
+            response.items.none { it.label == "content.pm" || it.label == "view" },
             "pas de paquet profond ni de paquet d'un AUTRE niveau que les enfants directs de widget",
         )
     }

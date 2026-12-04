@@ -11,7 +11,7 @@
 # leur rôle (lsp-java/docs/PROVENANCE-REPRISE.md §Corpus — liste blanche §1.3 d'
 # AGENTS.md non concernée).
 #
-# Règles du dépôt respectées : AUCUN binaire committé (le répertoire cible
+# Règles du dépôt respectées : NONE binaire committé (le répertoire cible
 # est dans .gitignore) ; téléchargement idempotent ; empreinte vérifiée par
 # commit épinglé (clone puis `git checkout <sha>`).
 #
@@ -43,7 +43,7 @@ mkdir -p "$CIBLE"
 for cle in "${demandes[@]}"; do
   ligne="${PROJETS[$cle]:-}"
   if [[ -z "$ligne" ]]; then
-    echo "ERREUR : projet inconnu « $cle » (connus : ${!PROJETS[*]})" >&2
+    echo "ERROR : projet inconnu « $cle » (connus : ${!PROJETS[*]})" >&2
     exit 1
   fi
   read -r depot commit module <<< "$ligne"

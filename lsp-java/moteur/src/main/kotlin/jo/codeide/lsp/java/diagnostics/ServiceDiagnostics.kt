@@ -1,7 +1,7 @@
 package jo.codeide.lsp.java.diagnostics
 
-import jo.codeide.lsp.java.EnvironnementCompilation
-import jo.codeide.lsp.java.MoteurJava
+import jo.codeide.lsp.java.CompilationEnvironment
+import jo.codeide.lsp.java.JavaEngine
 
 /**
  * Service de diagnostics (étage N1, cahier fiche 001) — couche de service
@@ -22,7 +22,7 @@ import jo.codeide.lsp.java.MoteurJava
  * @param moteur le moteur qui exécute les diagnostics.
  */
 public class ServiceDiagnostics(
-    private val moteur: MoteurJava,
+    private val engine: JavaEngine,
 ) {
 
     /**
@@ -32,7 +32,7 @@ public class ServiceDiagnostics(
      *
      * @param environnement l'environnement de compilation.
      */
-    public constructor(environnement: EnvironnementCompilation) : this(environnement.moteur())
+    public constructor(environment: CompilationEnvironment) : this(environment.engine())
 
     /**
      * Diagnostique une source : diagnose plein si la plateforme est
@@ -42,11 +42,11 @@ public class ServiceDiagnostics(
      * @param source le texte Java complet.
      * @return la liste de diagnostics (jamais nulle ; triée par offset).
      */
-    public fun diagnose(nomFichier: String, source: String): List<Diagnostic> {
-        return if (moteur.isLikelyUsable()) {
-            moteur.diagnose(nomFichier, source)
+    public fun diagnose(nameFile: String, source: String): List<Diagnostic> {
+        return if (engine.isLikelyUsable()) {
+            engine.diagnose(nameFile, source)
         } else {
-            moteur.diagnoseSyntax(nomFichier, source)
+            engine.diagnoseSyntax(nameFile, source)
         }
     }
 }
