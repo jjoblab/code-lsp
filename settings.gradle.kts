@@ -60,6 +60,13 @@ include(":kotlin");   project(":kotlin").projectDir   = file("lsp-kotlin/moteur"
 // lsp-xml/docs/PROVENANCE-REPRISE-XML.md ; le plan de réécriture d'origine
 // est remplacé par la migration directe, codeide-lsp étant archivé).
 include(":xml"); project(":xml").projectDir = file("lsp-xml/moteur")
+// Pont fournisseur d'espace de travail (refonte du 05/12/2026 — ADR racine
+// docs/adr/0001-fournisseur-espace-travail.md, demande d'interface Q-FL2,
+// journal docs/REFONTE-FOURNISSEUR-ESPACE-TRAVAIL.md) : SEUL module du
+// dépôt qui connaît un fournisseur (Forge, liste blanche Q-FL1). Lot 1 :
+// le contrat de données « espace de travail », NEUTRE et versionné (JSON),
+// testé par aller-retour de sérialisation sur les fichiers d'exemple.
+include(":forge-bridge"); project(":forge-bridge").projectDir = file("pont/forge-bridge")
 // Hôte LSP : RETIRÉ (04/12/2026) — l'orchestration applicative (AAR,
 // cel-lsp, index de classpath fusionné, protocole tooling) vit dans
 // l'application CodeIDE, qui sera réécrite autour des serveurs autonomes

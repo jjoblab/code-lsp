@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "projectRoot": "/workspaces/kotlin-hilt",
+  "modules": [
+    {
+      "name": "app",
+      "language": "kotlin",
+      "sourceRoots": [
+        "/workspaces/kotlin-hilt/app/src/main/kotlin",
+        "/workspaces/kotlin-hilt/app/build/generated/sources/ksp",
+        "/workspaces/kotlin-hilt/app/build/generated/sources/annotations"
+      ],
+      "android": {
+        "namespace": "com.example.hilt",
+        "applicationId": "com.example.hilt",
+        "minSdk": 26,
+        "targetSdk": 36,
+        "compileSdk": 36,
+        "resourceDirs": [
+          "/workspaces/kotlin-hilt/app/src/main/res"
+        ],
+        "manifest": "/workspaces/kotlin-hilt/app/src/main/AndroidManifest.xml",
+        "viewBinding": true,
+        "buildConfig": true,
+        "nonFinalResIds": true,
+        "resValues": {"string:app_name": "Exemple Hilt"},
+        "buildConfigFields": {"VERSION_NAME": "\"1.0\""},
+        "androidJar": "/opt/android-sdk/platforms/android-36/android.jar"
+      },
+      "classpathEntries": [
+        {
+          "coordinate": "com.google.dagger:hilt-android:2.57",
+          "jar": "/workspaces/kotlin-hilt/.forge/deps/com.google.dagger/hilt-android/2.57/classes.jar",
+          "sha256": "9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c",
+          "packaging": "aar",
+          "exploded": "/workspaces/kotlin-hilt/.forge/deps/com.google.dagger/hilt-android/2.57/exploded"
+        },
+        {
+          "coordinate": "androidx.room:room-runtime:2.8.1",
+          "jar": "/workspaces/kotlin-hilt/.forge/deps/androidx.room/room-runtime/2.8.1/classes.jar",
+          "sha256": "5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b",
+          "packaging": "aar",
+          "exploded": "/workspaces/kotlin-hilt/.forge/deps/androidx.room/room-runtime/2.8.1/exploded"
+        }
+      ],
+      "kotlin": {
+        "compose": false
+      }
+    },
+    {
+      "name": "data",
+      "language": "kotlin",
+      "sourceRoots": [
+        "/workspaces/kotlin-hilt/data/src/main/kotlin"
+      ],
+      "classpathEntries": [
+        {
+          "coordinate": "androidx.room:room-common:2.8.1",
+          "jar": "/workspaces/kotlin-hilt/.forge/deps/androidx.room/room-common/2.8.1/room-common-2.8.1.jar",
+          "sha256": "2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b"
+        }
+      ]
+    }
+  ]
+}

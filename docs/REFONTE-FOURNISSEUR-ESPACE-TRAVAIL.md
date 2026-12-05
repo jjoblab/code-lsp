@@ -68,7 +68,7 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 | Lot | Contenu | Statut |
 |---|---|---|
 | **0** | Préalables : demande d'interface Q-FL1 (Forge sur la liste blanche des références externes), ADR racine « fournisseur d'espace de travail », étude des serveurs de référence (jdt.ls, kotlin-lsp, lemminx), inventaire des API vivantes des trois moteurs | **LIVRÉ (05/12/2026)** |
-| **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | à venir |
+| **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | **LIVRÉ (05/12/2026)** — module `:forge-bridge` (contract/), codec JSON maison sans dépendance, 2 exemples versionnés (compose/hilt), 7 tests verts (aller-retour identique, refus version inconnue, refus modules dupliqués, aller-retour depuis le code) |
 | **2** | Pont `:forge-bridge` : client du contrat (connexion, négociation de version, reprise), alimentation Java du régime vivant, écoute des notifications de changement, repli tolérant | à venir |
 | **3** | Lanceurs : option `--forge <racine>` sur les trois distributions (exclusivité, code 2), table « option ↔ donnée du contrat » dans les `USAGE.md`, fumée CI | à venir |
 | **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir |
@@ -122,4 +122,22 @@ concerné, sous couverture des suites existantes (690 / 283 tests).
   mission est CONFIRMÉ point par point par les pratiques observées
   (build server séparé + repli tolérant, contrat dédié, watchers +
   digests, sources générées exposées par la build). Branche
-  `refonte/forge-bridge` ouverte.
+  `refonte/forge-bridge` ouverte. Suite `:java` re-jouée : VERTE
+  (877 tests, un échec de sable de performance non reproductible sur
+  4 passages — consigné, pas masqué).
+- **05/12/2026 (lot 1 — le contrat)** — module `:forge-bridge` créé
+  (`pont/forge-bridge`, Q-FL2) : le contrat « espace de travail » est un
+  schéma JSON **neutre et versionné** (formatVersion 1) porté par des
+  types purs (`WorkspaceContract`, `WorkspaceModule`, `AndroidFacet`
+  16 champs miroir de `ContractAndroidEngine`, `ClasspathEntry` avec
+  sha256/packaging/AAR explosé miroir du `classpath.json` du
+  fournisseur, `KotlinProbe`, `ImportGap`, `fingerprint`). Codec JSON
+  MAISON (lecteur minimal + écrivain DÉTERMINISTE, aucune dépendance —
+  le pont doit rester un petit artefact) : clés stables = contrat
+  binaire de fait. Deux fichiers d'exemple VERSIONNÉS
+  (`exemple-android-compose.json`, `exemple-kotlin-hilt.json`) — forme
+  canonique LISIBLE, l'aller-retour write(read(f)) == f est le test
+  vert (7/7) ; refus franc sur version inconnue et modules dupliqués.
+  Convention consignée : les fichiers d'exemple sont la SORTIE CANONIQUE
+  de l'écrivain (régénérés par lui, comme des golden). Non-régression :
+  `build` (hors tests moteurs) VERT, tests moteurs non touchés.

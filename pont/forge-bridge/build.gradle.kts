@@ -1,0 +1,51 @@
+// Module :forge-bridge — pont entre un fournisseur d'espace de travail et
+// les moteurs LSP de code-lsp (ADR racine docs/adr/0001). SEUL module du
+// dépôt qui connaît un fournisseur ; les moteurs (:java, :kotlin, :xml)
+// ne dépendent NI du pont NI du contrat.
+//
+// Lot 1 : le CONTRAT DE DONNÉES « espace de travail » — des types purs
+// (identifiants anglais, KDoc français) sérialisables en JSON versionné.
+// Le contrat est NEUTRE : aucun fournisseur n'y est nommé (Forge est
+// l'implémentation de référence, un fournisseur Gradle de bureau peut
+// l'implémenter tel quel — compatibilité multi-moteurs exigée par le
+// propriétaire).
+plugins {
+    kotlin("jvm")
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+    explicitApi()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+// La sérialisation du contrat est faite à la main (kotlinx-serialization
+// n'est PAS embarquée : le pont doit rester un petit artefact sans
+// dépendance lourde — miroir de la contrainte « petit jar sans dépendance
+// lourde » du client du fournisseur côté Forge). Gson n'est pas non plus
+// requis au stade du contrat : les fichiers d'exemple sont relus par le
+// lecteur JSON minimal embarqué ici.
+
+dependencies {
+    // Le contrat est PUR : aucune dépendance. Le pont (lot 2) dépendra des
+    // moteurs par leurs surfaces vivantes publiques.
+    testImplementation(kotlin("test"))
+}
+
+// La tâche test du module (tests du contrat : aller-retour sérialisation
+// sur les fichiers d'exemple versionnés).
+tasks.test {
+    useJUnitPlatform()
+    maxHeapSize = "1g"
+    systemProperty(
+        "contract.examples",
+        layout.projectDirectory.dir("src/test/resources/contract").asFile.absolutePath,
+    )
+}
