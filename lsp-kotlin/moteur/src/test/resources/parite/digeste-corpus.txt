@@ -36,6 +36,7 @@
 0b4b12fa96b591ad024c54a35c1b9251e4e9f14f40af3a908c2be1e844a35c79  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/navigation/TypesNavigation.kt
 0b9b00b8de3790d6a15d7840820205372ff934ffbd02997b0d91c190009a78e4  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/codeactions/ServiceAdditionParameters.kt
 0bd0932923fdfe5c3f35d40bf5bdee3524d71ba842d80354ff3fe1fac5c1334d  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/Fiche047RouterFileTest.kt
+0c6209c619e52568a2e935fd7f4a0f8d875d1b202615b4ad84fc11ab714f387b  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/launcher/ProjetReelSessionTest.kt
 0cd3c37392d4bb5969ecbb520a5fb3ee311e8e73d5ad5af0cdeb24679464c766  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/coherence/P5CycleQuickFixTest.kt
 0cf729dfc7175efaa5a20db19577883b7cac8d86317ccfef4ec0fd41696b8ab9  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/format/StyleFormattingKotlin.kt
 0d010cd2bf4ed12638c8ef68b2e1484158216dbdb624880e5206b4378dcb5341  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/protocol/SurfaceProtocolVgTest.kt
@@ -81,6 +82,7 @@
 18d03b2bb4b371bfd5cef061bbbcd80bf85039f842848b1a3b0ceb552eb408f2  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/ChantierCCompletionPostfixeTest.kt
 198759410b22656f618d481d0cbc8e7fe0d7fabf07e70ad0d6a47c0a60a53d77  lsp-xml/moteur/src/main/kotlin/jo/lspxml/resources/IndexResources.kt
 198e0e4a3bd20f32e08a0c0ef9531e1523d421629fb2a46dd339d79e8b8b8fe2  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/Fiche020MembersManquantsTest.kt
+19b9b49b67c36d84bd0d39a8d7bc47cfbaef04432945a55b0278514d149e2b44  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/App.kt
 19e888ae6c8fb6d723b4ee3a10bc3afcd30202692b3ec8ff89e18f4a2ff08cf5  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/session/SignatureDocuments.kt
 1a551c9fe406f51f882593851cc9f718f2de595878af9301383056cd0483469b  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/RefactoringsVd2Test.kt
 1a5f1347bdfd805e6ecd7322198fb7f6dbba5ea7d3a639b76a97fecf68915330  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/Fiche043SessionLanguageKotlinCompletionContextuelleTest.kt
@@ -124,7 +126,6 @@
 2d7d8c3a6dec977fc28f3c5391cffcf60e8fd203190d445c62b30f87596cbd94  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/signature/AideSignatures.kt
 2d805ca09a987d92f8b21cf822ececee5efc523f8b81f2ff4e80a76d2769827f  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/codeactions/Fiche063ServiceActionsCodeTest.kt
 2e36c0bd33f567bd02ea70576be52ffbdb0fe595e044c0c221305ca081f09e91  lsp-xml/moteur/src/test/kotlin/jo/lspxml/launcher/LauncherOptionsTest.kt
-2e903ee9780e25bfadbf5000d0dcca2a742659aa5dbceeaa7f43a0506255ac70  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/launcher/LspKotlinLauncher.kt
 2ea03e5f3910aa30d23af5229f9dac62db8381921e12635a08d1bac7a4a0e1f4  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/launcher/LauncherOptionsTest.kt
 2eb372c14c9ba551487d0151adaf11ed2743971d955eae0d6114a07a45e0d8b1  lsp-xml/moteur/src/test/kotlin/jo/lspxml/session/SessionXe5Test.kt
 2edaf2b890c9dc9255ef26871fd90c7180ba5db5a5eba8c840c026130a715825  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/api/ClasspathKotlin.kt
@@ -277,6 +278,7 @@
 6f5cb0c1d57379c2ed5161d0efc0de2aa316ff1ee5e0c84e399dc34bcca7ef3a  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/signature/Fiche023InlayAndSignatureTest.kt
 6f9b7324b168f46a7ce23a2d5ef191271e3b5621bba7fdbe0c69d095ebd6bdd1  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/CompletionSmartKotlinTest.kt
 6fa71f159ca0327b14d0549929a8e267b86b9e8bb6dc7ac1a141b1dc039ee23d  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/preview/PreviewsDocumentKotlin.kt
+70367050a145615d6548cc0c1b9f648d1e0f7932eb00bc6bbb0f6b6d44af9db9  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/util/ValidateurIsbn.kt
 708487d4361b18da5994096d5c185101d9f795b1c1b1ba0d092e0c67192b87d8  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/session/CarteTypeClasspath.kt
 70beca3b7d5ed6db41b9b7171d5f957330fbc7686f9185589cf684368b827fb3  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/MemorySessionKotlinTest.kt
 70e2da4835e00176fdbd6bff6e687ef8c3c48b4c483c7a896fbb7c277e9a38c2  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/protocol/TempeteDeviceVhTest.kt
@@ -333,6 +335,7 @@
 82ef5b6ba1d16e352aa2db703909fd84012b4ce45007f16d9efee757917efb0c  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/launcher/LspJavaLauncher.kt
 8374a31be31a85b7381901406705548c72ffbe16c81a50783a0b5f1c757bc947  lsp-kotlin/moteur/src/test/resources/fidelite/monde-views.kt
 85a95da7d04bb6a72be2430c68c93af79615f3de93b6825d4ed49e99f6ecb1cc  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/Fiche015FeaturesFastTest.kt
+85bec031a55294e73054698ebd6b53ec9b611d2dfc1717aac6dc72f2b3e904f5  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/model/Livre.kt
 86b37d40fe6778b0d3e9ec748b97d30bc4fb87053b526af268e962486466c057  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/internal/PontEcj.kt
 86b772d3e772fe95ce2101e29b6f0db8fdef730a26fa11efa3f04f812ceadf46  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/Fiche038ReaderZipRawTest.kt
 86be3a97971802a088257a2f5bcc45f06b2f26dfcb1ddbf4bc951173afcef1ee  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/codeactions/AnalysisText.kt
@@ -367,6 +370,7 @@
 949ea0a82ba60364814039fb3d7f5713c9929066b1aef29068a0ce66e234b24e  lsp-xml/moteur/src/test/kotlin/jo/lspxml/session/SessionP3Test.kt
 953ea7a227b3249fd92b531ec308a217e7200b341aba6480241726476e21b9e8  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/formatting/FormatterSource.kt
 9608ef6b7569ed1a8e6e6c1ebc57a94a121cbaff8e8eaf71504c69a339757d43  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/resolve/ReaderDeclarationsJava.kt
+965c33e24b99c5a036026fca2044806151a290a8f5d65b55719e14756e175f92  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/service/CatalogueMemoire.kt
 96632763bc397bbbb7e3ad90c58c0da07f5be3f9816e8cc7fbcee72cde920282  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/androidproject/NavigationResourcesTest.kt
 96a6f7c7c50f236614ecb78207ba2474c416976aa9dcbbf500854dddf8c4cd1d  lsp-xml/moteur/src/main/kotlin/jo/lspxml/resolution/ReferencesOccurrencesXml.kt
 96d56f8fd7688a5b05b13736cf4a5b9482b4f18d4a981979106dfca0010dbf01  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/classpath/Fiche005ProbeTypealiasKotlinxTest.kt
@@ -434,6 +438,7 @@ b257529513cb5bacee5744bd237fd74f8ad75b627be49bdceaf24daec286c8e6  lsp-kotlin/mot
 b31ab2634abaf44fb63afd37cecec524e2d117d15051d6ecdf756a3b2d73a28c  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/protocol/LoopLocale.kt
 b3ac0f4637e566d1c1f8bed1e1b76ce6edb9a4d9dd0618f7b5575b3464acb1e6  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/CompatibilityJdk17Test.kt
 b3e27161748e3c65c385913f0ac9042093e808dbbd7864d87b2ef5863d7a6b4c  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/coherence/P7RenameOnTest.kt
+b4914bbb59f913bac8bf3c3eca1d96e6daa7325a8f5c16e508b80e9f7f192cd9  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/model/Auteur.kt
 b49ddd0f9949e53296d686ac2e8552f5ec994a62c0faabfc0bc49429312abc68  lsp-xml/moteur/src/main/kotlin/jo/lspxml/session/PasseurIndexationXml.kt
 b5c29e7893c4e8b638e2fa6097d727c814672accc84b7c4019335934d1e2a7d3  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/classpath/TypesSynthetic.kt
 b6334d439320f0a8b22b75c9fd873948cf226d88b2fd606fb455325fd6b09e5c  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/session/ColoringSemantic.kt
@@ -510,6 +515,7 @@ d2c7d3672647e9901658c992fd9f1c57377b7ac5aa9ea023503f567564b9f925  lsp-java/moteu
 d2ca9c46ded86f36438cc9f48147f7ddfaffac44079260b4f1c09903935e3d27  lsp-java/moteur/src/bench/kotlin/jo/codeide/lsp/java/bench/BenchToggleDevice.kt
 d37f51a6c86db3c37e0b40858649207dd5a398990ea07df38896561bd4f85473  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/inspections/BaseApiAndroid.kt
 d3eaff2b5b31c2f42c7d1b73607a1c7e0a7b5e6ca2be8914574a971172d50c30  lsp-xml/moteur/src/main/kotlin/jo/lspxml/completion/CompletionAnimateursXml.kt
+d4208aa727ddf84b1d5ffa9068a8c2cb85cd0db71832ec75bde822751e99c056  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/service/Catalogue.kt
 d42428f896ba05c8ba2993dfd8fef6cc1dec7fadfa3ec7c0f458a1966834c005  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/CatalogGradleKotlinTest.kt
 d57db3c6860f0b4abd47acbb8492caeec0f0abab3def5eda668ca853123526db  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/ChantierDMutabiliteTest.kt
 d5f4902e5d13c57c044cf2cbb2faefcd6f396b963cf5fcc60f65b78c7051f248  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/coherence/P2ZeroFalsePositiveCorpusTest.kt
@@ -545,6 +551,7 @@ e48950b52f7bf3bad0d54abf8610765ec82516fd08d1bed04ec60dd4d19637af  lsp-xml/moteur
 e4ce6a23aed27c5fbd4043ba049b201949e5fb7095f567c3a92c59745de9c781  lsp-xml/moteur/src/main/kotlin/jo/lspxml/api/SymbolsXml.kt
 e4cf2cd8a9385509b376a38d51c97f98caf728b526ee640da79937c95738886c  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/ComplementCatalogTest.kt
 e509d4b4e9c1cbf5a5f94aa962322f46de3202a312aa31ccbbc970f64607aa23  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/protocol/TestUserAndroidCompose.kt
+e637d447c2fb600b49c69c7a6decc7cb77c75e2a6a6483afdc7ca6520485d6d0  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/launcher/LspKotlinLauncher.kt
 e7a0f91ffa5c185845795c8da2d0a8f0c447109e1c5b0184b3a69494d9928814  lsp-java/moteur/src/bench/kotlin/jo/codeide/lsp/java/bench/BenchParityCrossed.kt
 e8e4406053db11c072590b25c829c550def8b417a69d7ec258ca99098c8d17c7  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/protocol/LoopLocale.kt
 e8feeaa796a78331d33395874a1eb1ea6e33f5575e7d27343f83e494db9c28c8  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/hover/Fiche020HoverDefinitionTest.kt
