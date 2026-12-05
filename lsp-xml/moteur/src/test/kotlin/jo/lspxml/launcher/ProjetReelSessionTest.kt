@@ -49,18 +49,7 @@ class ProjetReelSessionTest {
     private val java: String =
         File(File(System.getProperty("java.home"), "bin"), "java").absolutePath
 
-    /**
-     * La session d'éditeur complète, dans l'ordre d'un vrai travail.
-     *
-     * IGNORÉ (état honnête, 05/12/2026) : le scénario compile et démarre
-     * (initialize, publications, diagnostics) mais échoue sur une
-     * IndexOutOfBoundsException « Index -1 out of bounds for length 30 »
-     * dont la pile pointe dans le harnais lors de l'étape de complétion —
-     * une passe d'investigation reste à faire (voir
-     * lsp-xml/docs/BANC-PROJET-REEL.md § État). Le banc n'est PAS vert :
-     * il ne tourne pas en CI tant que la cause n'est pas élucidée.
-     */
-    @org.junit.Ignore("banc en cours de fiabilisation — crash harnais à la complétion, voir BANC-PROJET-REEL.md")
+    /** La session d'éditeur complète, dans l'ordre d'un vrai travail. */
     @Test
     fun `session complete d'un editeur sur un projet android reel`() {
         assumeTrue("distribution lspxml absente — banc projet réel sauté (raison : pas de build de distribution)", jar != null)
@@ -161,6 +150,7 @@ class ProjetReelSessionTest {
 
             // S04 — complétion des ressources DU PROJET après « @string/ »
             // (l'index XE3 du --racine), à la position de la référence.
+            val original = layout.readText()
             val lignes = original.lines()
             val lRef = lignes.indexOfFirst { "@string/titre_ecran_principal" in it }
             assertTrue(lRef >= 0, "la référence existe dans le layout")
@@ -186,35 +176,83 @@ class ProjetReelSessionTest {
                 "les ressources @string du projet sont proposées : $labels",
             )
 
-            // S05 — définition de @string/titre_ecran_principal → strings.xml.
-            val lignesLayout = original.lines()
-            val lDef = lignesLayout.indexOfFirst { "@string/titre_ecran_principal" in it }
-            assertTrue(lDef >= 0, "la référence existe dans le layout (S05)")
-            val cRef = lignesLayout[lDef].indexOf("@string/titre_ecran_principal")
-            write(process, request(4, "textDocument/definition", JsonObject().apply {
+            // S05 — hover de la référence : la ressource ET son fichier.
+            write(process, request(4, "textDocument/hover", JsonObject().apply {
                 add("textDocument", JsonObject().apply { addProperty("uri", uri(layout)) })
                 add("position", JsonObject().apply {
-                    addProperty("line", lDef)
-                    addProperty("character", cRef)
+                    addProperty("line", lRef)
+                    addProperty("character", cSlash)
                 })
             }))
-            val defs = reader.await(4).getAsJsonArray("result")
-            assertTrue(defs != null && defs.size() > 0, "la définition de la référence est rendue")
+            val valeurHover = reader.await(4).getAsJsonObject("result")
+                .getAsJsonObject("contents").get("value").asString
             assertTrue(
-                defs.get(0).asJsonObject.get("uri").asString.endsWith("res/values/strings.xml"),
-                "la cible est le fichier de déclaration : ${defs.get(0)}",
+                "titre_ecran_principal" in valeurHover && "strings.xml" in valeurHover,
+                "le hover rend la ressource et son fichier : $valeurHover",
             )
 
-            // S06 — symboles de document du manifest.
-            write(process, request(5, "textDocument/documentSymbol", JsonObject().apply {
+            // S06 — définition de @string/… (caret DANS le nom, après le
+            // slash — mesuré : sur le « @ » la réponse est vide) → strings.xml.
+            write(process, request(5, "textDocument/definition", JsonObject().apply {
+                add("textDocument", JsonObject().apply { addProperty("uri", uri(layout)) })
+                add("position", JsonObject().apply {
+                    addProperty("line", lRef)
+                    addProperty("character", cSlash)
+                })
+            }))
+            val defs = reader.await(5).getAsJsonArray("result")
+            assertTrue(defs != null && defs.size() > 0, "la définition de la référence est rendue")
+            val cible = defs.get(0).asJsonObject
+            assertTrue(
+                cible.get("uri").asString.endsWith("res/values/strings.xml"),
+                "la cible est le fichier de déclaration : $cible",
+            )
+            val lignesStrings = strings.readText().lines()
+            val lDecl = lignesStrings.indexOfFirst { "name=\"titre_ecran_principal\"" in it }
+            assertTrue(lDecl >= 0, "la déclaration existe dans strings.xml")
+            assertEquals(
+                lDecl,
+                cible.getAsJsonObject("range").getAsJsonObject("start").get("line").asInt,
+                "la plage pointe la déclaration de la ressource",
+            )
+
+            // S07 — references DEPUIS la déclaration : les usages réels du
+            // projet (layout ×2 + manifest du menu), plages distinctes.
+            write(process, request(6, "textDocument/references", JsonObject().apply {
+                add("textDocument", JsonObject().apply { addProperty("uri", uri(strings)) })
+                add("position", JsonObject().apply {
+                    addProperty("line", lDecl)
+                    addProperty("character", lignesStrings[lDecl].indexOf("titre_ecran_principal") + 2)
+                })
+                add("context", JsonObject().apply { addProperty("includeDeclaration", false) })
+            }))
+            val usages = reader.await(6).getAsJsonArray("result")
+            assertTrue(usages != null && usages.size() >= 3, "les usages réels sont rendus : $usages")
+            val fichiersVus = usages.map { it.asJsonObject.get("uri").asString.substringAfterLast("/") }
+            assertTrue("ecran_principal.xml" in fichiersVus, "les usages du layout sont rendus : $fichiersVus")
+            assertTrue("menu_principal.xml" in fichiersVus, "l'usage du menu est rendu : $fichiersVus")
+            val lignesLayoutVues = usages.map { it.asJsonObject }
+                .filter { it.get("uri").asString.endsWith("ecran_principal.xml") }
+                .map { it.getAsJsonObject("range").getAsJsonObject("start").get("line").asInt }
+            for (attendue in lignesOf(original, "@string/titre_ecran_principal")) {
+                assertTrue(attendue in lignesLayoutVues, "l'usage à la ligne $attendue est rendu : $lignesLayoutVues")
+            }
+            assertEquals(
+                lignesLayoutVues.distinct().size,
+                lignesLayoutVues.size,
+                "AUCUNE plage dupliquée : $lignesLayoutVues",
+            )
+
+            // S08 — symboles de document du manifest (hiérarchiques).
+            write(process, request(7, "textDocument/documentSymbol", JsonObject().apply {
                 add("textDocument", JsonObject().apply { addProperty("uri", uri(manifest)) })
             }))
-            val symboles = reader.await(5).getAsJsonArray("result")
+            val symboles = reader.await(7).getAsJsonArray("result")
             assertTrue(symboles != null && symboles.size() > 0, "les symboles du manifest sont rendus")
             val noms = symboles.map { it.asJsonObject.get("name").asString }
             assertTrue("manifest" in noms || "application" in noms, "les éléments structurants sont rendus : $noms")
 
-            // S07 — formatage : l'indentation exagérée est rétablie.
+            // S09 — formatage : l'indentation exagérée est rétablie.
             val deforme = original.lines().joinToString("\n") { ligne ->
                 if (ligne.startsWith("    ")) "    " + ligne else ligne
             }
@@ -225,19 +263,19 @@ class ProjetReelSessionTest {
                 })
                 add("contentChanges", JsonArray().apply { add(JsonObject().apply { addProperty("text", deforme) }) })
             }))
-            write(process, request(6, "textDocument/formatting", JsonObject().apply {
+            write(process, request(8, "textDocument/formatting", JsonObject().apply {
                 add("textDocument", JsonObject().apply { addProperty("uri", uri(layout)) })
                 add("options", JsonObject().apply {
                     addProperty("tabSize", 4)
                     addProperty("insertSpaces", true)
                 })
             }))
-            val edits = reader.await(6).getAsJsonArray("result")
+            val edits = reader.await(8).getAsJsonArray("result")
             assertTrue(edits != null && edits.size() > 0, "le formatage rend des éditions")
 
-            // S08 — shutdown puis exit : arrêt propre du processus.
-            write(process, request(7, "shutdown", JsonObject()))
-            assertNotNull(reader.await(7)?.get("result"), "shutdown rend un résultat")
+            // S10 — shutdown puis exit : arrêt propre du processus.
+            write(process, request(9, "shutdown", JsonObject()))
+            assertNotNull(reader.await(9)?.get("result"), "shutdown rend un résultat")
             write(process, notification("exit", JsonObject()))
             assertTrue(process.waitFor(90, TimeUnit.SECONDS), "exit arrête le processus sous 90 s")
             assertEquals(0, process.exitValue(), "code de sortie propre après exit")
@@ -260,6 +298,10 @@ class ProjetReelSessionTest {
             addProperty("text", fichier.readText())
         })
     }
+
+    /** Les lignes 0-based contenant le motif. */
+    private fun lignesOf(texte: String, motif: String): List<Int> =
+        texte.lines().withIndex().filter { motif in it.value }.map { it.index }
 
     private fun itemsOf(reponse: JsonObject?): List<JsonObject> {
         val resultat = reponse?.get("result")

@@ -14,9 +14,9 @@ propriétaire). Les consommateurs des artefacts 1.x doivent suivre
 
 | LSP | Distribution | État | Détail |
 |---|---|---|---|
-| **Java** (`lspjava` 2.0.1) | `lsp-java/` | **EN SERVICE** — étages N1–N8+T, mission « niveau Android Studio » livrée ; 862 tests verts ; bancs, parité oracle et dist fumée en CI | [`lsp-java/README.md`](lsp-java/README.md) |
-| **Kotlin** (`lspkotlin` 2.0.1) | `lsp-kotlin/` | **LIVRÉ** — programme étages 0–6+T clos (cahier 469/469) ; 677 tests verts ; grammaire JetBrains vendorée intacte ; scan ART + bancs en CI | [`lsp-kotlin/README.md`](lsp-kotlin/README.md) |
-| **XML** (`lspxml` 2.0.1) | `lsp-xml/` | **LIVRÉ** — moteur repris de codeide-lsp (provenance tracée) puis renommé anglais (lot L3) ; suite verte ; dist fumée | [`lsp-xml/README.md`](lsp-xml/README.md) |
+| **Java** (`lspjava` 2.0.1) | `lsp-java/` | **EN SERVICE** — étages N1–N8+T, mission « niveau Android Studio » livrée ; 890 tests verts ; banc projet réel (S01–S13), parité oracle et dist fumée en CI | [`lsp-java/README.md`](lsp-java/README.md) |
+| **Kotlin** (`lspkotlin` 2.0.1) | `lsp-kotlin/` | **LIVRÉ** — programme étages 0–6+T clos (cahier 469/469) ; 690 tests verts ; grammaire JetBrains vendorée intacte ; scan ART + bancs + banc projet réel en CI | [`lsp-kotlin/README.md`](lsp-kotlin/README.md) |
+| **XML** (`lspxml` 2.0.1) | `lsp-xml/` | **LIVRÉ** — moteur repris de codeide-lsp (provenance tracée) puis renommé anglais (lot L3) ; 283 tests verts ; banc projet réel (S01–S10) + dist fumée en CI | [`lsp-xml/README.md`](lsp-xml/README.md) |
 
 Chaque moteur est **autonome** : aucun ne dépend d'un autre module du
 dépôt (vérifié : aucune dépendance `project(…)` ni import croisé). Le
