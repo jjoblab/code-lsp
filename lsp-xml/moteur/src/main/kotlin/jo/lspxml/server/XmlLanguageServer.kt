@@ -156,6 +156,28 @@ public class XmlLanguageServer(
     private val engineProvider: () -> XmlLanguageEngine = { ServiceEngineLanguageXml.unique() },
 ) : LanguageServer, TextDocumentService, WorkspaceService {
 
+    /**
+     * Le régime VIVANT (refonte fournisseur d'espace de travail, lot 3-ter) :
+     * le serveur sert la SESSION possédée par l'appelant (déjà alimentée par
+     * le pont `:forge-bridge`) — initialize ne crée NI ne nourrit, la
+     * session vit pour toute la durée du processus et l'appelant ne la
+     * ferme PAS (shutdown la ferme, miroir du comportement standard : le
+     * serveur est le dernier propriétaire effectif).
+     *
+     * @param session la session de langage vivante, alimentée par le pont.
+     * @param engine le moteur qui l'a créée (shutdown l'interroge peu).
+     */
+    public constructor(
+        session: XmlLanguageSession,
+        engine: XmlLanguageEngine,
+    ) : this(classpathFactory = { _ -> null }, engineProvider = { engine }) {
+        sessionLive = session
+    }
+
+    /** La session vivante branchée (null = régime figé). */
+    @Volatile
+    private var sessionLive: XmlLanguageSession? = null
+
     /** La machine à états du cycle de vie (observable par les tests). */
     public val state: LifecycleState = LifecycleState()
 
@@ -236,6 +258,14 @@ public class XmlLanguageServer(
         // ressources, catalogue plateforme) se pré-chauffe — les sessions
         // créées ensuite se branchent sans re-balayage.
         val classpath = classpathFactory(rootOf(params))
+        sessionLive?.let { vivante ->
+            // Régime VIVANT : la session alimentée par le pont est servie
+            // telle quelle (aucune création, aucun nourrissage — déjà posé).
+            session = vivante
+            return CompletableFuture.completedFuture(
+                InitializeResult(capabilities(), ServerInfo(SERVER_NAME, packVersion())),
+            )
+        }
         if (classpath != null) {
             engine.definirClasspath(classpath)
         }

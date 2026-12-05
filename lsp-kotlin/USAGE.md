@@ -103,6 +103,11 @@ Trois modes :
    bin/lspkotlin                                  # serveur LSP sur stdio
    bin/lspkotlin --racine /chemin/projet          # racine des sources
    bin/lspkotlin --source /chemin/module-frère    # racine additionnelle
+   bin/lspkotlin --forge /chemin/projet           # régime VIVANT (contrat
+                                                   # .forge/workspace-contract.json
+                                                   # d'un fournisseur d'espace
+                                                   # de travail — EXCLUSIF de
+                                                   # --jar/--source)
    bin/lspkotlin --jar libs/app.aar               # classpath du projet
    bin/lspkotlin --port 4444                      # TCP localhost (0 = libre)
    bin/lspkotlin --journal /tmp/lspkotlin.log     # journalisation fichier
@@ -132,6 +137,9 @@ Trois modes :
    silencieux — honnêteté documentée). Exemple :
 
    ```sh
+   bin/lspkotlin --forge ~/projets/monapp        # le fournisseur apporte le
+                                                   # classpath (contrat) — la
+                                                   # reconfiguration est à CHAUD
    bin/lspkotlin --racine ~/projets/monapp/app/src/main/kotlin \
                 --jar ~/.gradle/caches/transforms-3/transformed/material-1.12.0/jars/classes.jar
    ```
@@ -202,3 +210,24 @@ c'est la raison d'être du séquencement.
 | Parité du digeste en échec après déplacement de fichiers | procédure P-1 : preuve d'équivalence puis re-signature dédiée (E-K9 consigné) |
 
 Les alertes complètes : [`lsp-kotlin/docs/etudes/moteur-kotlin/ALERTES.md`](docs/etudes/moteur-kotlin/ALERTES.md).
+
+
+### Nourrissage `--forge` ↔ contrat d'espace de travail (lot 3-bis)
+
+Quand le projet est servi par un **fournisseur d'espace de travail** (le
+contrat `<racine>/.forge/workspace-contract.json`), l'option `--forge`
+allume le **régime vivant** : le pont `:forge-bridge` lit le contrat et
+alimente le moteur — les données du contrat remplacent les options figées :
+
+| Donnée du contrat | Option figée équivalente | Effet moteur |
+|---|---|---|
+| `modules[].sourceRoots` (tous modules, y compris frères Java et générées) | `--racine` + `--source` | racines du scan + interop frères |
+| `modules[].classpathEntries[].jar` + `androidJar` | `--jar` (répétable) | index des appelables (ordre conservé, empreintes sha-256 du contenu) |
+| re-poussée du contrat (notification de changement) | *(redémarrage, avant)* | reconfiguration À CHAUD : `definirClasspath` moteur (index partagé) puis session — les documents ouverts RESTENT OUVERTS |
+
+**Limite honnête** (consignée à l'ADR racine) : le SPI Kotlin est
+mono-session — le pont AGGRÈGE les modules (une seule vue du projet) ;
+la parité Java (contextes par module, routeur fichier → module) attendra
+une évolution du SPI décidée par le propriétaire. `--forge` est EXCLUSIF
+de `--jar`/`--source` (refus code 2) : le fournisseur apporte le
+classpath lui-même.

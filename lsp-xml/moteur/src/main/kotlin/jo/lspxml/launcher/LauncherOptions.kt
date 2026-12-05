@@ -47,6 +47,12 @@ public data class LauncherOptions(
     public val platformDir: Path? = null,
     public val dependencyAars: List<Path> = emptyList(),
     public val logFile: Path? = null,
+    /** La racine du projet servi par le FOURNISSEUR d'espace de travail
+     *  (`--forge <rép>`, lot 3-ter de la refonte fournisseur) : le pont
+     *  `:forge-bridge` y lit le contrat et alimente le moteur XML
+     *  (racines res, AAR explosés, plateforme) — EXCLUSIF avec le
+     *  nourrissage figé (`--source`, `--platform`, `--aar`). */
+    public val forgeRoot: Path? = null,
 )
 
 /**
@@ -101,6 +107,7 @@ public fun parseArguments(args: List<String>): CliOutcome {
     var projectRoot: Path? = null
     var platformDir: Path? = null
     var logFile: Path? = null
+    var forgeRoot: Path? = null
     val sourceRoots = mutableListOf<Path>()
     val dependencyAars = mutableListOf<Path>()
 
@@ -163,6 +170,14 @@ public fun parseArguments(args: List<String>): CliOutcome {
                     ?: return CliOutcome.UsageError("--aar exige un chemin de fichier AAR.")
                 dependencyAars.add(Path.of(text))
             }
+            "--forge" -> {
+                val text = value()
+                    ?: return CliOutcome.UsageError("--forge exige la racine du projet servi par le fournisseur.")
+                if (forgeRoot != null) {
+                    return CliOutcome.UsageError("--forge est unique (déjà : $forgeRoot).")
+                }
+                forgeRoot = Path.of(text)
+            }
             "--journal" -> {
                 val text = value()
                     ?: return CliOutcome.UsageError("--journal exige un chemin de fichier.")
@@ -183,6 +198,13 @@ public fun parseArguments(args: List<String>): CliOutcome {
             else -> CliOutcome.VersionRequested
         }
     }
+    if (forgeRoot != null && (sourceRoots.isNotEmpty() || platformDir != null || dependencyAars.isNotEmpty())) {
+        return CliOutcome.UsageError(
+            "--forge est EXCLUSIF avec le nourrissage figé : les options --source, --platform et --aar " +
+                "décrivent des ressources que le fournisseur d'espace de travail " +
+                "apporte lui-même (contrat). Retirez-les, ou retirez --forge.",
+        )
+    }
     if (stdio && port != null) {
         return CliOutcome.UsageError(
             "transports contradictoires : --stdio et --port ${port} — un seul transport par processus.",
@@ -200,6 +222,7 @@ public fun parseArguments(args: List<String>): CliOutcome {
             platformDir = platformDir,
             dependencyAars = dependencyAars,
             logFile = logFile,
+            forgeRoot = forgeRoot,
         ),
     )
 }

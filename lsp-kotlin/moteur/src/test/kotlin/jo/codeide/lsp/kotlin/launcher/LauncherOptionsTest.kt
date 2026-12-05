@@ -145,3 +145,37 @@ class LauncherOptionsTest {
         }
     }
 }
+
+
+// ---- Lot 3-bis (refonte fournisseur) : l'option --forge ----
+
+/** --forge <projet> est acceptée et portée par les options. */
+@Test
+fun forgeRootAccepted() {
+    val outcome = parseArguments(listOf("--forge", "/workspaces/monapp"))
+    val launch = outcome as? CliOutcome.Launch
+        ?: return kotlin.test.fail("--forge attendu : $outcome")
+    kotlin.test.assertEquals(java.nio.file.Path.of("/workspaces/monapp"), launch.options.forgeRoot)
+}
+
+/** --forge est EXCLUSIVE avec le nourrissage figé (--jar/--source). */
+@Test
+fun forgeExclusiveWithFrozenFeeding() {
+    for (mixed in listOf(
+        listOf("--forge", "/p", "--jar", "a.jar"),
+        listOf("--forge", "/p", "--source", "/s"),
+    )) {
+        val outcome = parseArguments(mixed)
+        kotlin.test.assertTrue(
+            outcome is CliOutcome.UsageError,
+            "mélange --forge + nourrissage figé attendu en erreur d'usage : $outcome",
+        )
+    }
+}
+
+/** --forge sans valeur est refusée. */
+@Test
+fun forgeWithoutValueRefused() {
+    val outcome = parseArguments(listOf("--forge"))
+    kotlin.test.assertTrue(outcome is CliOutcome.UsageError, "valeur manquante attendue : $outcome")
+}

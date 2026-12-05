@@ -14,6 +14,7 @@ import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
+import java.util.ServiceLoader
 import java.util.logging.FileHandler
 import java.util.logging.Level
 import java.util.logging.LogManager
@@ -128,6 +129,14 @@ private fun start(options: LauncherOptions) {
     }
     wireLogging(options.logFile)
 
+    // --forge <projet> : le régime VIVANT alimenté par le pont du fournisseur
+    // d'espace de travail (lot 3-ter) — EXCLUSIF du nourrissage figé (l'analyse
+    // d'options a déjà refusé le mélange, code 2).
+    if (options.forgeRoot != null) {
+        startForge(options)
+        return
+    }
+
     val classpathFactory: (Path?) -> ClasspathXml? = { announcedRoot ->
         // --racine PRIME sur le rootUri de initialize (l'argument est la
         // volonté explicite de l'appelant) ; le NOURRISSAGE complet de la
@@ -152,6 +161,62 @@ private fun start(options: LauncherOptions) {
     val server = XmlLanguageServer(classpathFactory = classpathFactory)
     server.setStandaloneMode(true)
 
+    if (options.port == null) {
+        serveStreams(server, System.`in`, System.out, "stdio")
+    } else {
+        val (input, output) = openSocket(options.port)
+        serveStreams(server, input, output, "tcp")
+    }
+}
+
+/**
+ * Démarre le serveur en régime VIVANT alimenté par le pont du fournisseur
+ * d'espace de travail (`--forge <projet>`, lot 3-ter) — MIROIR de lspjava :
+ * le pont est découvert par ServiceLoader (crochet SPI), la SESSION est
+ * alimentée (racines res, AAR explosés, plateforme du contrat), le serveur
+ * la sert pour le rootUri annoncé.
+ *
+ * Sans jar du pont sur le classpath : refus honnête (code 2) ; pont en
+ * repli tolérant (contrat absent) : la session démarre quand même sur le
+ * régime figé (racine annoncée à initialize).
+ *
+ * @param options les options validées (forgeRoot non nul).
+ */
+private fun startForge(options: LauncherOptions) {
+    val root = options.forgeRoot!!
+    if (!Files.isDirectory(root)) {
+        System.err.println("$NAME : --forge n'est pas un répertoire : $root")
+        exitProcess(EXIT_USAGE)
+    }
+    val engine = jo.lspxml.api.ServiceEngineLanguageXml.unique()
+    val session = engine.createSession()
+    val hook = ServiceLoader.load(
+        ForgeBridgeHook::class.java,
+        Thread.currentThread().contextClassLoader,
+    ).firstOrNull()
+    if (hook == null) {
+        System.err.println(
+            "$NAME : --forge exige le pont d'espace de travail sur le classpath " +
+                "(jar forge-bridge à côté du jar moteur) — cette distribution ne l'embarque pas.",
+        )
+        exitProcess(EXIT_USAGE)
+    }
+    val connected = try {
+        hook.connect(session, root)
+    } catch (e: Exception) {
+        System.err.println("$NAME : le pont a échoué (${e.message}) — repli tolérant")
+        false
+    }
+    if (!connected) {
+        System.err.println(
+            "$NAME : pont en repli tolérant (contrat d'espace de travail absent de $root) — " +
+                "la session vit sur le régime figé et le rootUri annoncé",
+        )
+    }
+    // Le serveur sert la session ALIMENTÉE par le constructeur VIVANT
+    // (initialize ne crée ni ne nourrit — le pont a déjà tout posé).
+    val server = XmlLanguageServer(session = session, engine = engine)
+    server.setStandaloneMode(true)
     if (options.port == null) {
         serveStreams(server, System.`in`, System.out, "stdio")
     } else {

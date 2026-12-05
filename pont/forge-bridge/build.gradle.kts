@@ -41,7 +41,12 @@ java {
 // ---------------------------------------------------------------------------
 dependencies {
     implementation(project(":java"))
+    implementation(project(":kotlin"))
+    implementation(project(":xml"))
     testImplementation(kotlin("test"))
+    // JUnit Jupiter (convention du dépôt — les fumées et harnais du pont
+    // utilisent Assumptions/BeforeEach jupiter, miroir des moteurs).
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
 }
 
 // La tâche test du module (tests du contrat : aller-retour sérialisation

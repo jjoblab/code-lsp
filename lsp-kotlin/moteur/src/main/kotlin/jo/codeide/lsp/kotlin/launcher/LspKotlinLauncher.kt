@@ -12,6 +12,7 @@ import jo.codeide.lsp.kotlin.api.KotlinLanguageEngineService
 import jo.codeide.lsp.kotlin.api.KotlinLanguageSession
 import jo.codeide.lsp.kotlin.protocol.ServerCapabilityCatalog
 import jo.codeide.lsp.kotlin.protocol.ServerLanguageKotlin
+import java.util.ServiceLoader
 import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.services.LanguageClient
 import java.io.InputStream
@@ -124,6 +125,14 @@ private fun start(options: LauncherOptions) {
     }
     wireLogging(options.logFile)
 
+    // --forge <projet> : le régime VIVANT alimenté par le pont du fournisseur
+    // d'espace de travail (lot 3-bis) — EXCLUSIF du nourrissage figé (l'analyse
+    // d'options a déjà refusé le mélange, code 2).
+    if (options.forgeRoot != null) {
+        startForge(options)
+        return
+    }
+
     val sessionFactory: (Path?) -> KotlinLanguageSession? = { announcedRoot ->
         // --racine PRIME sur le rootUri de initialize (l'argument est la
         // volonté explicite de l'appelant) ; le NOURRISSAGE complet de la
@@ -178,6 +187,59 @@ private fun classpathEntryOf(path: Path): EntryClasspathKotlin = EntryClasspathK
     path = path.toString(),
     fingerprint = sha256Fingerprint(path),
 )
+
+/**
+ * Démarre le serveur en régime VIVANT alimenté par le pont du fournisseur
+ * d'espace de travail (`--forge <projet>`, lot 3-bis) — MIROIR de lspjava :
+ * le pont est découvert par ServiceLoader (crochet SPI), la session est
+ * alimentée (agrégation multi-modules du contrat), le serveur sert TOUT.
+ *
+ * Sans jar du pont sur le classpath : refus honnête (code 2) ; pont en
+ * repli tolérant (contrat absent) : la session démarre quand même sur le
+ * rootUri annoncé (miroir du repli permanent du pont).
+ *
+ * @param options les options validées (forgeRoot non nul).
+ */
+private fun startForge(options: LauncherOptions) {
+    val root = options.forgeRoot!!
+    if (!Files.isDirectory(root)) {
+        System.err.println("$NAME : --forge n'est pas un répertoire : $root")
+        exitProcess(EXIT_USAGE)
+    }
+    val engine = KotlinLanguageEngineService.unique
+    val session = engine.createSession()
+    val hook = ServiceLoader.load(
+        ForgeBridgeHook::class.java,
+        Thread.currentThread().contextClassLoader,
+    ).firstOrNull()
+    if (hook == null) {
+        System.err.println(
+            "$NAME : --forge exige le pont d'espace de travail sur le classpath " +
+                "(jar forge-bridge à côté du jar moteur) — cette distribution ne l'embarque pas.",
+        )
+        exitProcess(EXIT_USAGE)
+    }
+    val connected = try {
+        hook.connect(session, root)
+    } catch (e: Exception) {
+        System.err.println("$NAME : le pont a échoué (${e.message}) — repli tolérant")
+        false
+    }
+    if (!connected) {
+        System.err.println(
+            "$NAME : pont en repli tolérant (contrat d'espace de travail absent de $root) — " +
+                "la session vit sur le régime figé et le rootUri annoncé",
+        )
+    }
+    val server = ServerLanguageKotlin(fabriqueSession = { _ -> session })
+    server.setStandaloneMode(true)
+    if (options.port == null) {
+        serveStreams(server, System.`in`, System.out, "stdio")
+    } else {
+        val (input, output) = openSocket(options.port)
+        serveStreams(server, input, output, "tcp")
+    }
+}
 
 /**
  * Valide l'existence des chemins annoncés — échec RAPIDE et clair plutôt

@@ -42,6 +42,7 @@ bin/lspxml --aide                   # usage complet
 | `--port` | `--port <N>` / `--port=<N>` | TCP localhost (`0` = port libre, affiché sur stderr) |
 | `--racine` | `--racine <rép>` | racine des sources (défaut : `rootUri` de `initialize`) |
 | `--source` | `--source <rép>` (répétable) | racine source additionnelle |
+| `--forge` | `--forge <rép>` | régime VIVANT : le projet est servi par un fournisseur d'espace de travail (contrat `<rép>/.forge/workspace-contract.json`) — EXCLUSIF de `--source`/`--platform`/`--aar` |
 | `--platform` | `--platform <rép>` | dossier `platforms/android-XX` du SDK |
 | `--aar` | `--aar <fichier>` (répétable) | AAR d'une dépendance |
 | `--journal` | `--journal <f>` | journalisation fichier (défaut : stderr) |
@@ -147,3 +148,18 @@ lanceur) ; in-process : jamais.
   `MoteurLangageXml` (SPI) et `SessionLangageXml` restent le contrat
   public, inchangés — aucun changement du MOTEUR ni de ses tests
   (suite JUnit 4 reprise telle quelle).
+
+
+### Nourrissage `--forge` ↔ contrat d'espace de travail (lot 3-ter)
+
+Quand le projet est servi par un **fournisseur d'espace de travail**, le
+pont `:forge-bridge` traduit le contrat en classpath XML (reconfiguration
+À CHAUD — `definirClasspath` moteur puis session) :
+
+| Donnée du contrat | Option figée équivalente | Effet moteur |
+|---|---|---|
+| `modules[].sourceRoots` + `modules[].android.resourceDirs` | `--racine` + `--source` | racines où `res/` est découvert (index des ressources) |
+| `modules[].classpathEntries[packaging=aar].exploded` | `--aar` (répétable) | `res/` des bibliothèques (AAR explosés du fournisseur) |
+| `modules[].android.androidJar` (parent) | `--platform <rép>` | catalogue XE2/XE3 (widgets, attrs) pré-chauffé |
+
+`--forge` est EXCLUSIF de `--source`/`--platform`/`--aar` (refus code 2).
