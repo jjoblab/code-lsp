@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/action_trier"
+        android:title="@string/titre_ecran_principal"
+        android:showAsAction="never"
+
+    <item
+        android:id="@+id/action_parametres"
+        android:title="@string/app_name"
+        android:showAsAction="never" />
+
+</menu>

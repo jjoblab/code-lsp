@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Biblio" parent="Theme.Material.Light.NoActionBar">
+        <item name="colorPrimary">@color/bleu_nuit</item>
+        <item name="colorAccent">@color/accent_lecture</item>
+        <item name="android:windowBackground">@color/blanc_casse</item>
+    </style>
+
+</resources>

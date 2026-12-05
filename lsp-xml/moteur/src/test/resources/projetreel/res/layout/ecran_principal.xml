@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/titre_ecran"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/titre_ecran_principal"
+        android:textColor="@color/bleu_nuit"
+        android:textSize="22sp" />
+
+    <EditText
+        android:id="@+id/champ_recherche"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/rechercher_hint"
+        android:inputType="text" />
+
+    <Button
+        android:id="@+id/bouton_recherche"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/titre_ecran_principal" />
+
+</LinearLayout>
