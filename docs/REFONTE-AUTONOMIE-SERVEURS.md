@@ -39,9 +39,9 @@ comportements seuls ont inspiré la conception) guide la target :
 
 | Serveur | Distribution | Ligne of commande | Statut |
 |---|---|---|---|
-| **lspjava** | `bin/lspjava[.cmd]` + `lib/lspjava.jar` + `lib/ecj-3.40.0-art.jar` + tiers + `LISEZMOI.md`/`LICENSE`/`NOTICE` | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--root`, `--source`, `--jar`, `--android-jar`, `--jdk-home`, `--compliance`, `--journal` | **LIVRÉ** (commits `9c73141`, `d53cd99` + étape 2) |
+| **lspjava** | `bin/lspjava[.cmd]` + `lib/lspjava.jar` + `lib/ecj-3.40.0-art.jar` + tiers + `LISEZMOI.md`/`LICENSE`/`NOTICE` | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--source`, `--jar`, `--android-jar`, `--jdk-home`, `--compliance`, `--journal` | **LIVRÉ** (commits `9c73141`, `d53cd99` + étape 2) |
 | **lspkotlin** | `bin/lspkotlin[.cmd]` + `lib/lspkotlin.jar` (grammaire vendorée + notices incluses) + tiers | idem, SANS `--jdk-home`/`--compliance` (la session Kotlin n'expose ni home JDK ni compliance — une option fantôme serait un mensonge d'interface) | **LIVRÉ** (commit `d53cd99` + étape 2) |
-| **lspxml** | `bin/lspxml[.cmd]` + `lib/lspxml.jar` (engine + couche protocol LSP4J neuve) + tiers | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--root`, `--source`, `--platform`, `--aar`, `--journal` | **LIVRÉ** (étape 2 — §5) |
+| **lspxml** | `bin/lspxml[.cmd]` + `lib/lspxml.jar` (engine + couche protocol LSP4J neuve) + tiers | `--version`, `--aide`, `--stdio` (défaut), `--port <N>`, `--racine`, `--source`, `--platform`, `--aar`, `--journal` | **LIVRÉ** (étape 2 — §5) |
 
 Principes directeurs (détaillés dans les ADR 0033/0137) :
 

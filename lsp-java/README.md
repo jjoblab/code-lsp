@@ -75,7 +75,7 @@ ANDROID_JAR=… ./gradlew :java:test  # ouvre les gates Android
 Le server en UNE line (le point d'entrée et les arguments : USAGE §4.1) :
 
 ```sh
-lsp-java/engine/build/distribution/lspjava/bin/lspjava --root <project> # server LSP sur stdio
+lsp-java/engine/build/distribution/lspjava/bin/lspjava --racine <projet> # serveur LSP sur stdio
 ```
 
 Chiffres of référence mesurés (v1.12.0, en-tête of version du

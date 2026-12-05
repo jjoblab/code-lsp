@@ -130,7 +130,7 @@ Puis elle s'used telle quelle (JDK 17+ suffit) :
 ```bash
 bin/lspjava --version                       # « lspjava <version> »
 bin/lspjava                                 # server LSP sur stdio
-bin/lspjava --root /path/project         # root imposée
+bin/lspjava --racine /chemin/projet     # racine imposée
 bin/lspjava --jar libs/app.jar              # classpath du project
 bin/lspjava --android-jar $SDK/platforms/android-37.2/android.jar
 bin/lspjava --port 4444                     # TCP localhost (0 = port free)
@@ -141,7 +141,7 @@ bin/lspjava --aide                          # usage complet
 | Option | Formes | Effet |
 |---|---|---|
 | transport | `--stdio` (défaut) / `--port <N>` | stdio, ou TCP localhost (`0` = port free, affiché sur stderr) |
-| `--root` | `--root <rép>` / `--root=<rép>` | root du project analysé (défaut : `rootUri` of `initialize`) |
+| `--racine` | `--racine <rép>` / `--racine=<rép>` | racine du projet analysé (défaut : `rootUri` de `initialize`) |
 | `--source` | `--source <rép>` (répétable) | root source ADDITIONNELLE (modules frères, générés) |
 | `--jar` | `--jar <f>` (répétable) | jar du classpath du project, order conservé |
 | `--android-jar` | `--android-jar <f>` | `android.jar` of la plateforme (régime pré-classpath) |
@@ -159,7 +159,7 @@ arguments (miroir line of commande ↔ hôte) :
 
 | Nourrissage hôte (CodeIDE) | Option du server autonome | Effet engine |
 |---|---|---|
-| roots sources des modules actifs (main + générés) | `--root` + `--source` (répétable) | sources du project : symbols, navigation, diagnostics |
+| roots sources des modules actifs (main + générés) | `--racine` + `--source` (répétable) | sources du project : symbols, navigation, diagnostics |
 | entrées du classpath (jars + AAR normalisés du cache Gradle `~/.gradle/caches/transforms-*`) | `--jar` (répétable, order conservé) | types des bibliothèques : complétion/résolution des dépendances |
 | **android.jar** of la plateforme du project (branché DÈS l'opening — régime pré-classpath) | `--android-jar` | `android.*` + modèle Android without sync |
 | sources attachées (`-sources.jar`, `src.zip` du JDK) | `--jar` with le jar of sources (cache Gradle modules-2) | `decompiledSource` : source attachée plutôt que le stub binary |
@@ -169,7 +169,7 @@ arguments (miroir line of commande ↔ hôte) :
 Exemple complet pour un project Android :
 
 ```sh
-bin/lspjava --root ~/projects/monapp/app/src/main \
+bin/lspjava --racine ~/projects/monapp/app/src/main \
             --jdk-home /opt/jdk-17 \
             --android-jar ~/Android/Sdk/platforms/android-37.2/android.jar \
             --jar ~/.gradle/caches/modules-2/files-2.1/…/guava-33.jar

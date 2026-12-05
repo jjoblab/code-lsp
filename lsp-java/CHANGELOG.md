@@ -56,7 +56,7 @@
   of commande (`jo.codeide.lsp.java.launcher`, code neuf, identifiants
   anglais + KDoc français since l'étape 2) : `--version`,
   `--aide`/`--help`/`-h`, `--stdio` (défaut), `--port <N>` (TCP localhost,
-  `0` = port free affiché sur stderr), `--root`, `--source` (roots
+  `0` = port free affiché sur stderr), `--racine`, `--source` (racines
   additionnelles), `--jar` (répétable), `--android-jar` (régime
   pré-classpath), `--jdk-home`, `--compliance`, `--journal` ; formes
   `--option value` et `--option=value`, refusal explicite des arguments
