@@ -131,13 +131,21 @@ private fun start(options: LauncherOptions) {
         // additionnelles, entrées du classpath (jars/AAR, empreinte
         // sha-256 du rôle d'hôte).
         val root = options.projectRoot ?: announcedRoot
-        val session = KotlinLanguageEngineService.unique.createSession()
+        val moteur = KotlinLanguageEngineService.unique
+        val session = moteur.createSession()
         val entries = options.classpathJars.map(::classpathEntryOf)
         val sourceRoots = listOfNotNull(root?.toString()) + options.sourceRoots.map { it.toString() }
         if (entries.isNotEmpty() || sourceRoots.isNotEmpty()) {
-            session.definirClasspath(
-                ClasspathKotlin(entries = entries, rootsSources = sourceRoots),
-            )
+            val classpath = ClasspathKotlin(entries = entries, rootsSources = sourceRoots)
+            // LE RÔLE D'HÔTE du contrat ADR 0211 : nourrir le MOTEUR
+            // d'abord — sa passe alimente l'INDEX PARTAGÉ sur son fil
+            // dédié — puis poser le classpath sur la session (la garde
+            // du guichet). Sans le premier appel, le moteur nourricier
+            // ne démarrait JAMAIS sa passe : le `--jar` documenté était
+            // silencieusement IGNORÉ (guichet muet — mesuré sur le banc
+            // projet réel : complétion stdlib vide, kt.unresolved muet).
+            moteur.definirClasspath(classpath)
+            session.definirClasspath(classpath)
         }
         session
     }
