@@ -1,6 +1,7 @@
 package jo.codeide.lsp.java.internal
 
 import jo.codeide.lsp.java.completion.GradeMapping
+import jo.codeide.lsp.java.diagnostics.TextRange
 import org.eclipse.jdt.internal.compiler.ASTVisitor
 import org.eclipse.jdt.internal.compiler.ast.AbstractMethodDeclaration
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression
@@ -374,6 +375,57 @@ public object ReadAst {
             // La traversée racine peut elle-même échouer sur un arbre très cassé :
             // les nœuds déjà visités ont été collectés — propriété conservée.
         }
+    }
+
+    /**
+     * La plage du JETON sélecteur d'un envoi de message (fin EXCLUE —
+     * convention [TextRange]).
+     *
+     * Piège des envois CHAÎNÉS (mesuré sur le banc projet réel, 04/12/2026) :
+     * le `sourceStart` d'un [MessageSend] démarre au RÉCEPTEUR — sur un
+     * chaînage `a.m().m()`, il couvre TOUT le chaînage, et chercher le
+     * sélecteur depuis là rend CHAQUE maillon sur la position du PREMIER
+     * (plages dupliquées dans les usages et le renommage).
+     * `nameSourcePosition` — le compact JDT « start shl 32 ou end » posé par
+     * l'analyseur — porte la position EXACTE du nom : elle sert en premier.
+     * Le repli borne la recherche du jeton à l'envoi seul (arbre bâti sans
+     * position de nom — repli identique à l'ancien comportement pour les
+     * envois simples).
+     *
+     * @param node l'envoi de message résolu.
+     * @param source la source EXACTE ayant produit l'arbre.
+     * @return la plage du sélecteur (fin exclue), ou null si la position
+     *   manque ET que le jeton est introuvable dans l'envoi.
+     */
+    public fun rangeSelector(node: MessageSend, source: String): TextRange? {
+        val compact = node.nameSourcePosition
+        val start = (compact ushr 32).toInt()
+        val end = compact.toInt()
+        if (start > 0 && end >= start && end < source.length) return TextRange(start, end + 1)
+        val name = runCatching { String(node.selector) }.getOrNull() ?: return null
+        return rangeToken(node, source, name)
+    }
+
+    /**
+     * Le repli de [rangeSelector] : le JETON identifiant cherché dans la
+     * plage de l'envoi seul (première occurrence bornée identifiants).
+     */
+    private fun rangeToken(node: MessageSend, source: String, name: String): TextRange? {
+        val bound = node.sourceEnd.coerceAtMost(source.length)
+        val start = node.sourceStart
+        if (start >= bound) return null
+        val head = source.substring(start, bound)
+        var i = 0
+        while (i < head.length) {
+            if (head[i].isJavaIdentifierStart() && head.regionMatches(i, name, 0, name.length)) {
+                val after = i + name.length
+                val boundBefore = i == 0 || !head[i - 1].isJavaIdentifierPart()
+                val boundAfter = after >= head.length || !head[after].isJavaIdentifierPart()
+                if (boundBefore && boundAfter) return TextRange(start + i, start + after)
+            }
+            i++
+        }
+        return null
     }
 
     /** Base des visiteurs résilients : chaque visite est protégée. */

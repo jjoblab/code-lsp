@@ -492,12 +492,10 @@ internal class ServiceChangeSignature(
         override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = runCatching { node.binding }.getOrNull()
             if (b is MethodBinding && matches(b)) {
-                val range = jo.codeide.lsp.java.rename.rangeToken(
-                    text,
-                    node.sourceStart,
-                    node.sourceEnd,
-                    selectorOf(b),
-                )
+                // La position EXACTE du sélecteur (piège des envois chaînés —
+                // un sourceStart d'envoi couvre TOUT le chaînage, voir
+                // ReadAst.rangeSelector).
+                val range = jo.codeide.lsp.java.internal.ReadAst.rangeSelector(node, text)
                 if (range != null) {
                     sites.add(
                         SiteCall(

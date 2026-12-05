@@ -224,7 +224,9 @@ internal class CollectorTargetRename(
         val b = try { node.binding } catch (_: Exception) { null } as? MethodBinding ?: return true
         val owner = fqnTopOfType(b.declaringClass) ?: return true
         val name = try { String(b.selector) } catch (_: Exception) { null } ?: return true
-        val range = rangeToken(text, node.sourceStart, node.sourceEnd, name) ?: return true
+        // La position EXACTE du sélecteur (piège des envois chaînés — un
+        // sourceStart d'envoi couvre TOUT le chaînage, voir ReadAst.rangeSelector).
+        val range = ReadAst.rangeSelector(node, text) ?: return true
         considerer(
             range.startOffset, range.endOffset - 1, NatureSymbol.METHOD,
             KeyUsages.Method(owner, name, b.parameters?.size ?: 0),
@@ -437,8 +439,10 @@ internal class CollectorOccurrencesRename(
     override fun visitSending(node: MessageSend, scope: BlockScope?): Boolean {
         val b = try { node.binding } catch (_: Exception) { null }
         if (b is MethodBinding && matches(b)) {
-            val name = try { String(b.selector) } catch (_: Exception) { null }
-            val range = if (name != null) rangeToken(source, node.sourceStart, node.sourceEnd, name) else null
+            // La position EXACTE du sélecteur (piège des envois chaînés —
+            // un sourceStart d'envoi couvre TOUT le chaînage, voir
+            // ReadAst.rangeSelector).
+            val range = ReadAst.rangeSelector(node, source)
             if (range != null) retain(range.startOffset, range.endOffset - 1, false)
         }
         return true

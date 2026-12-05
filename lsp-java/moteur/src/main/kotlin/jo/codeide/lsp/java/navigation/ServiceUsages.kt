@@ -352,8 +352,10 @@ public class ServiceUsages(
         override fun visitSending(node: MessageSend, scope: org.eclipse.jdt.internal.compiler.lookup.BlockScope?): Boolean {
             val b = try { node.binding } catch (_: Exception) { null }
             if (b is MethodBinding && matches(b)) {
-                val name = try { String(b.selector) } catch (_: Exception) { null }
-                val range = if (name != null) rangeToken(node.sourceStart, node.sourceEnd, name) else null
+                // La position EXACTE du sélecteur (piège des envois chaînés —
+                // un sourceStart d'envoi couvre TOUT le chaînage, voir
+                // [ReadAst.rangeSelector]).
+                val range = ReadAst.rangeSelector(node, source)
                 if (range != null) retainText(range.startOffset, range.endOffset - 1, false)
             }
             return true
