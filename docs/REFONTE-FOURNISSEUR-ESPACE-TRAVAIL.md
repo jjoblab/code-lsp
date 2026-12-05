@@ -1,0 +1,125 @@
+# REFONTE — code-lsp alimenté par un fournisseur d'espace de travail
+
+> Chantier ouvert le 05/12/2026 (mission du propriétaire : la refonte
+> « code-lsp » — le document de mission est `plan-refonte-code-lsp.md`,
+> déposé par le propriétaire ; son document jumeau côté Forge est la
+> feuille de route `forge`, chantier 8). Branche dédiée :
+> `refonte/forge-bridge` (créée depuis `refonte/autonomie-serveurs`).
+> Ce document est le journal et la table des chantiers du côté `code-lsp`.
+
+## 1. Le problème (constat — reprise du plan de mission)
+
+Les trois serveurs (`lspjava` 890 tests, `lspkotlin` 690, `lspxml` 283)
+sont **autonomes et complets**, mais **personne ne les alimente** :
+
+1. **le régime FIGÉ** (ligne de commande) donne le classpath UNE fois au
+   lancement — ajouter une dépendance exige un redémarrage ; les exemples
+   d'`USAGE.md` pointent vers `~/.gradle/caches/transforms-*`, **qui
+   n'existe pas sur un téléphone** ;
+2. **le régime VIVANT** (`replaceContextModule`, reconfiguration à chaud)
+   « exige l'orchestration d'un hôte » — et l'hôte (`lsp-host`) a été
+   retiré du dépôt le 04/12/2026.
+
+La mission parle aussi une exigence transversale : le pont doit rester
+**compatible Gradle** — le fournisseur d'espace de travail n'est pas
+« Forge seulement » : c'est « un fournisseur de modèle de projet »,
+dont Forge est l'implémentation de référence sur appareil, et dont un
+rappel Gradle (Tooling API, exécution desktop) est une autre possible.
+Le pont est donc écrit contre un **contrat de données neutre**
+(workspace contract, JSON versionné), jamais contre des types Forge.
+
+## 2. La cible (architecture)
+
+```text
+   éditeur ── LSP (stdio / TCP) ──►  lspjava   lspkotlin   lspxml
+                                          ▲          ▲          ▲
+                                          └── pont :forge-bridge ┘┘
+                (module NEUF de CE dépôt — seul module qui connaît un fournisseur)
+                                           │  contrat « espace de travail »
+                                           │  (JSON versionné, sérialisable,
+                                           │   neutre, testé des deux côtés)
+                             ┌─────────────┴─────────────┐
+                             │ Forge (moteur sur appareil)│  ou tout autre
+                             │ import Gradle, résolution, │  fournisseur qui
+                             │ AAR, générations, K2       │  parle le contrat
+                             └───────────────────────────┘
+```
+
+Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
+
+1. **aucun moteur ne dépend d'un fournisseur** — seul `:forge-bridge`
+   dépend du contrat ; le pont alimente le régime VIVANT existant des
+   moteurs (`CompilationEnvironment.replaceContextModule`, session
+   Kotlin, racines XML) ;
+2. **repli tolérant TOUJOURS actif** : sans fournisseur (ou connexion
+   perdue), la dérivation disque actuelle (`ModelAndroidDerived`) et la
+   ligne de commande figée continuent de marcher — miroir du
+   comportement « build server d'abord, repli tolérant ensuite » des
+   serveurs de référence étudiés (étude `docs/etudes/editeur-lsp/…`) ;
+3. **un contrat de données JSON versionné** — pas de types partagés
+   compilés : les deux dépôts versionnent des **fichiers d'exemple**
+   et un **test de (dé)sérialisation** de part et d'autre ;
+4. **`--forge <projet>`** sur les trois lanceurs : démarre/rejoint le
+   fournisseur, active le régime vivant ; **exclusive** avec `--jar`,
+   `--source`, `--android-jar` (refus code 2, convention des lanceurs).
+
+## 3. Chantiers (lots du plan de mission)
+
+| Lot | Contenu | Statut |
+|---|---|---|
+| **0** | Préalables : demande d'interface Q-FL1 (Forge sur la liste blanche des références externes), ADR racine « fournisseur d'espace de travail », étude des serveurs de référence (jdt.ls, kotlin-lsp, lemminx), inventaire des API vivantes des trois moteurs | **LIVRÉ (05/12/2026)** |
+| **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | à venir |
+| **2** | Pont `:forge-bridge` : client du contrat (connexion, négociation de version, reprise), alimentation Java du régime vivant, écoute des notifications de changement, repli tolérant | à venir |
+| **3** | Lanceurs : option `--forge <racine>` sur les trois distributions (exclusivité, code 2), table « option ↔ donnée du contrat » dans les `USAGE.md`, fumée CI | à venir |
+| **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir |
+| **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge) |
+| **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir |
+| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir |
+
+La publication (tag + Maven `raw.githubusercontent`/branche `maven`,
+comme Forge) n'a lieu qu'une fois TOUS les chantiers terminés — ce
+chantier ne publie RIEN.
+
+## 4. Demandes d'interface (fichiers racine touchés)
+
+Conformément à AGENTS.md (« modifier un fichier racine exige une
+demande d'interface consignée au format Q-… — le propriétaire arbitre »),
+les présentes demandes sont ARBITRÉES D'AVANCE par la mission du
+05/12/2026 (instruction directe du propriétaire — cette conversation en
+fait foi) :
+
+| # | Demande | Fichier(s) racine | Statut |
+|---|---|---|---|
+| Q-FL1 | **ajouter `Forge` (projet du propriétaire) à la liste blanche des références externes nommables** — le pont, ses tests et sa documentation citent Forge par son nom (dépôt jjoblab/forge) là où c'est nécessaire ; usage mesuré, pas de spam (le contrat de données reste neutre, Forge n'y apparaît pas) | `AGENTS.md` | arbitrée (mission du 05/12) |
+| Q-FL2 | ajouter le module `:forge-bridge` à `settings.gradle.kts` (répertoire `pont/forge-bridge`) | `settings.gradle.kts` | arbitrée (mission du 05/12) |
+| Q-FL3 | version du dépôt 2.1.0 → **2.2.0** (en-tête de version décrivant le chantier fournisseur d'espace de travail) | `build.gradle.kts` | arbitrée (mission du 05/12) |
+
+## 4 bis. Inventaire des API vivantes des trois moteurs (lot 0.4)
+
+Ce que le pont peut alimenter AUJOURD'HUI sans toucher aux moteurs, et
+les manques chiffrés pour que Kotlin et XML atteignent le régime vivant
+de Java :
+
+| Moteur | Surface vivante existante | Manque pour la parité Java |
+|---|---|---|
+| `:java` | `CompilationEnvironment` (838 l.) : `replaceContextModule(module, roots, jars[, level, projectAndroid])` — sémantiques replaceAll fiche 034, double-tampon V-F1, époques ; `routerFileModule` (function posée, RELUE à chaque requête) ; `setIndexNames` ; `addListenerContext` / `addListenerEpoch` ; `engineForFile` ; `pressureMemory` (relais multi-modules) | **AUCUN** — Java est la référence complète (contrat Android `ContractAndroidEngine` 16 champs, miroir exact du modèle hôte) |
+| `:kotlin` | `KotlinLanguageSession.definirClasspath` (pose classpath + racines, usage direct documenté) ; `ClasspathKotlin` / `EntryClasspathKotlin` (lecteur de métadonnées, empreintes) ; session mono-contexte | **RECONFIGURATION À CHAUD PAR MODULE** : la session ne remplace pas son classpath sans réinitialisation, et il n'existe ni routeur fichier → module, ni multi-contextes (une session vit sur UN projet) ; pas de contrat Android (les vues/`View` Kotlin ne sont pas nourries par les ressources) |
+| `:xml` | lanceur `--racine`/`--source`/`--platform`/`--aar` (régime figé) ; moteur : plateforme + AAR + racines `res` posées à la construction | **RÉGIME VIVANT ENTIER** : aucune reconfiguration à chaud (racines/AAR/plateforme fixées à la construction du moteur) ; pas d'API de remplacement à chaud des racines `res` |
+
+Le lot 2 comble le manque Java (aucun) puis étend ; les manques Kotlin
+et XML seront traités comme PRÉ-REQUIS des ponts correspondants (lots
+suivants) — chaque comblement passe par la surface publique du moteur
+concerné, sous couverture des suites existantes (690 / 283 tests).
+
+- **05/12/2026 (ouverture)** — clonage des deux dépôts (code-lsp
+  `refonte/autonomie-serveurs` a64a64b, forge main 443d3c8 + lecture de
+  la branche maven), lecture des règles (AGENTS.md), des surfaces
+  vivantes (CompilationEnvironment 838 l., ContractAndroidEngine,
+  ClasspathKotlin, lanceurs), étude des serveurs de référence menée en
+  parallèle (jdt.ls/Buildship/BSP, kotlin-lsp JetBrains, fwcd/déprécié,
+  lemminx/SPI — synthèse dans
+  `docs/etudes/editeur-lsp/02-serveurs-de-reference.md`) : le plan de
+  mission est CONFIRMÉ point par point par les pratiques observées
+  (build server séparé + repli tolérant, contrat dédié, watchers +
+  digests, sources générées exposées par la build). Branche
+  `refonte/forge-bridge` ouverte.

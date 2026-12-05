@@ -75,6 +75,15 @@ prime. Chaque LSP ajoute ses règles propres dans son `AGENTS.md`
   **java-syntax**, le **compilateur Kotlin K2** (oracle),
   **kotlin-metadata-jvm**, la **grammaire KMP vendorée**, et les artefacts
   déjà inscrits aux registres de provenance.
+- **Ajout du 05/12/2026** (demande d'interface Q-FL1, arbitrée d'avance
+  par la mission du propriétaire du 05/12/2026 — plan
+  `docs/REFONTE-FOURNISSEUR-ESPACE-TRAVAIL.md`) : **Forge** (dépôt
+  `jjoblab/forge`, projet du propriétaire) est nommable — fournisseur de
+  l'espace de travail des serveurs via le pont `:forge-bridge`. Usage
+  mesuré : le contrat de données « espace de travail » reste neutre
+  (aucun fournisseur n'y est nommé) ; Forge se cite là où son rôle
+  l'exige (ADR racine, pont, tests d'intégration, documentation du
+  chantier), jamais en passoire.
 - **Aucun autre projet tiers ne doit être mentionné, nulle part** (code,
   KDoc, ADR, CHANGELOG, commits, rapports, noms de tests). Si un design
   s'inspire d'un projet hors liste, son nom ne s'écrit pas : le comportement

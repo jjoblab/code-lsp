@@ -19,6 +19,14 @@
 |---|---|
 | [`REFONTE-AUTONOMIE-SERVEURS.md`](REFONTE-AUTONOMIE-SERVEURS.md) | chantier « chaque serveur autonome et complet » (branche `refonte/autonomie-serveurs`) : constat, cible, demandes d'interface Q-AS1–Q-AS4, journal |
 
+## Refonte fournisseur d'espace de travail (05/12/2026)
+
+| Document | Rôle |
+|---|---|
+| [`REFONTE-FOURNISSEUR-ESPACE-TRAVAIL.md`](REFONTE-FOURNISSEUR-ESPACE-TRAVAIL.md) | chantier « les serveurs alimentés par un fournisseur (pont `:forge-bridge`, contrat neutre) » (branche `refonte/forge-bridge`) : constat, cible, lots, demandes d'interface Q-FL1–Q-FL3, journal |
+| [`adr/0001-fournisseur-espace-travail.md`](adr/0001-fournisseur-espace-travail.md) | ADR racine : un fournisseur d'espace de travail derrière un contrat neutre (options écartées : hôte restauré, lecture Gradle dans les moteurs, fusion des dépôts, types partagés) |
+| [`etudes/editeur-lsp/02-serveurs-de-reference.md`](etudes/editeur-lsp/02-serveurs-de-reference.md) | étude des serveurs LSP de référence (alimentation, rafraîchissement à chaud, repli tolérant) menée avant la conception du pont |
+
 ## Réorganisation du dépôt (03/11/2026)
 
 | Document | Rôle |
