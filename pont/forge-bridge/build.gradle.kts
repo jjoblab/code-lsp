@@ -33,9 +33,14 @@ java {
 // requis au stade du contrat : les fichiers d'exemple sont relus par le
 // lecteur JSON minimal embarqué ici.
 
+// ---------------------------------------------------------------------------
+// Lot 2 — LE PONT : dépendance au moteur :java par ses surfaces vivantes
+// PUBLIQUES uniquement (CompilationEnvironment, ContractAndroidEngine).
+// Le sens de la dépendance est l'INVERSE du futur fournisseur : le pont
+// consomme le moteur, le moteur ne connaît RIEN du pont (ADR racine).
+// ---------------------------------------------------------------------------
 dependencies {
-    // Le contrat est PUR : aucune dépendance. Le pont (lot 2) dépendra des
-    // moteurs par leurs surfaces vivantes publiques.
+    implementation(project(":java"))
     testImplementation(kotlin("test"))
 }
 
