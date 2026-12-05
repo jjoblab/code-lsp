@@ -339,9 +339,10 @@ public object InspectionPkgDeclare : InspectionEngine {
 
     override fun visit(context: ContextInspection, reporter: ReporterInspection) {
         val pkg = context.tree?.currentPackage ?: return
-        val attendu = pkgOfPath(context.path) ?: return
         val declare = runCatching { pkg.tokens.joinToString(".") { String(it) } }.getOrNull() ?: return
-        if (declare.isNotEmpty() && declare != attendu) {
+        if (declare.isEmpty()) return
+        val attendu = pkgAttendu(context) ?: return
+        if (declare != attendu) {
             reporter.signal(
                 TextRange(pkg.sourceStart, pkg.sourceEnd + 1),
                 "Le paquet déclaré « $declare » ne correspond pas au dossier « $attendu »",
@@ -349,14 +350,28 @@ public object InspectionPkgDeclare : InspectionEngine {
         }
     }
 
-    /** Le paquet impliqué par les dossiers du chemin logique (null si racine). */
-    private fun pkgOfPath(path: String): String? {
-        val separe = path.replace('\\', '/')
-        val lastSlash = separe.lastIndexOf('/')
-        if (lastSlash < 0) return ""
-        val directories = separe.substring(0, lastSlash)
-        if (directories.isEmpty()) return ""
-        return directories.split('/').filter { it.isNotEmpty() }.joinToString(".")
+    /**
+     * Le paquet impliqué par les dossiers du chemin RELATIF à la racine
+     * source porteuse (plus long préfixe), ou null si AUCUNE racine ne
+     * porte le chemin.
+     *
+     * Mesuré sur le banc projet réel (04/12/2026) : le chemin logique est
+     * ABSOLU en production (`/tmp/…/src/main/java/biblio/App.java`) — le
+     * paquet attendu calculé depuis le chemin COMPLET fabrique
+     * « tmp.…java.biblio » et signale CHAQUE fichier d'un vrai projet.
+     * Sans racine porteuse, le contrôle se tait : le paquet attendu ne se
+     * devine jamais.
+     */
+    private fun pkgAttendu(context: ContextInspection): String? {
+        val chemin = context.path.replace('\\', '/')
+        for (racine in context.roots.sortedByDescending { it.length }) {
+            val base = racine.replace('\\', '/').trimEnd('/')
+            if (!chemin.startsWith("$base/")) continue
+            val relatif = chemin.removePrefix("$base/")
+            val lastSlash = relatif.lastIndexOf('/')
+            return if (lastSlash <= 0) "" else relatif.substring(0, lastSlash).replace('/', '.')
+        }
+        return null
     }
 }
 

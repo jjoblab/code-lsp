@@ -91,11 +91,16 @@ public enum class SeverityInspection {
  * @property arbre l'arbre résolu (peut être partiel sur source fautive —
  *   chaque inspection garde ses liaisons nulles).
  * @property source la source Java complète ayant produit l'arbre.
- * @property chemin le chemin logique du document (paquet attendu).
+ * @property chemin le chemin logique du document (chemin ABSOLU en
+ *   production — le paquet attendu s'y calcule RELATIF à [racines]).
  * @property erreursEcj les diagnostics ecj de sévérité ERREUR de la passe.
  * @property minSdk le niveau d'API minimal du module Android (V-C2 —
  *   ADR 0024 ; null = module sans contrat Android : les contrôles de
  *   niveau d'API restent muets, repli honnête).
+ * @property racines les racines sources du moteur (WrongPackageStatement —
+ *   le paquet attendu est le chemin RELATIF à la racine porteuse ; sans
+ *   racine porteuse, le contrôle se tait : jamais de paquet « deviné »
+ *   depuis le chemin absolu).
  */
 public class ContextInspection(
     public val tree: CompilationUnitDeclaration?,
@@ -103,6 +108,7 @@ public class ContextInspection(
     public val path: String,
     public val errorsEcj: List<Diagnostic>,
     public val minSdk: Int? = null,
+    public val roots: List<String> = emptyList(),
 )
 
 /**
@@ -380,6 +386,10 @@ public object EngineInspections {
      *   sévérités — la garde syntaxe lit les erreurs de syntaxe,
      *   l'anti-duplication lit les erreurs).
      * @param profil le profil de sévérités (défaut : [ProfilInspections.DEFAUT]).
+     * @param racines les racines sources du moteur (le paquet attendu de
+     *   WrongPackageStatement s'y calcule RELATIF — mesuré sur le banc
+     *   projet réel : depuis le chemin ABSOLU, l'inspection fabriquait un
+     *   faux positif sur chaque fichier d'un vrai projet).
      * @return les signalements retenus (vide en repli ou sur code fautif).
      */
     public fun inspecter(
@@ -389,6 +399,7 @@ public object EngineInspections {
         diagnosticsEcj: List<Diagnostic>,
         profil: ProfilInspections = ProfilInspections.DEFAUT,
         minSdk: Int? = null,
+        racines: List<String> = emptyList(),
     ): List<Diagnostic> {
         if (DISABLED || tree == null) return emptyList()
         if (diagnosticsEcj.any { it.severity == Severity.ERROR && DiagnoseFast.isErrorSyntax(it) }) {
@@ -400,6 +411,7 @@ public object EngineInspections {
             path,
             diagnosticsEcj.filter { it.severity == Severity.ERROR },
             minSdk,
+            racines,
         )
         val suppressor = SuppressorInspections.of(tree, source)
         val result = mutableListOf<Diagnostic>()

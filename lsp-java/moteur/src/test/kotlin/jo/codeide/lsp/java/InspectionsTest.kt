@@ -183,18 +183,58 @@ class InspectionsTest {
     @Test
     fun `WrongPackageStatement detected the pkg incoherent with the directory`() {
         val source = "package autre;\npublic class Main { }\n"
-        val (engine, _) = engineWith("Main.java" to "package demo;\npublic class Main { }\n")
-        val all = engine.diagnose("/demo/Main.java", source)
+        val (engine, root) = engineWith("Main.java" to "package demo;\npublic class Main { }\n")
+        val all = engine.diagnose(root.resolve("demo/Main.java").toString(), source)
         // Mesuré : sur unité EN MÉMOIRE, ecj ne publie PAS l'erreur de
         // paquet (« declared package does not match ») — l'inspection est
-        // la SEULE voix sur ce cas, à l'instruction de paquet exacte.
+        // la SEULE voix sur ce cas, à l'instruction de paquet exacte. Le
+        // paquet attendu se calcule RELATIF à la racine porteuse (le
+        // chemin logique est ABSOLU en production — banc projet réel).
         val signals = all.filter { it.source == SOURCE_INSPECTION }
         assertEquals(1, signals.size, "l'inspection signale le paquet incohérent")
         assertEquals("WrongPackageStatement", signals[0].code)
         assertEquals(source.indexOf("autre"), signals[0].range.startOffset, "le signal pointe le nom de paquet")
         // Paquet cohérent → silence (le mutant négatif).
-        val consistent = engine.diagnose("/demo/Main.java", "package demo;\npublic class Main { }\n")
+        val consistent = engine.diagnose(root.resolve("demo/Main.java").toString(), "package demo;\npublic class Main { }\n")
         assertEquals(0, consistent.filter { it.source == SOURCE_INSPECTION }.size, "paquet cohérent : silence")
+    }
+
+    @Test
+    fun `WrongPackageStatement se tait sur chemin ABSOLU profond et paquet coherent`() {
+        // Régression du BANC PROJET RÉEL (04/12/2026) : le chemin logique est
+        // ABSOLU en production (`/tmp/…/src/main/java/biblio/…`) — l'ancien
+        // calcul (paquet attendu depuis le chemin COMPLET) fabriquait
+        // « tmp.…src.main.java.biblio » et signalait CHAQUE fichier d'un
+        // vrai projet.
+        val root = Files.createTempDirectory("pkg-reel")
+        val srcMain = root.resolve("src/main/java/biblio/model")
+        Files.createDirectories(srcMain)
+        val engine = JavaEngine(roots = listOf(srcMain.parent.parent))
+        val cheminLivre = srcMain.resolve("Livre.java").toString()
+        val coherent = engine.diagnose(cheminLivre, "package biblio.model;\npublic class Livre { }\n")
+        assertEquals(
+            0,
+            coherent.count { it.code == "WrongPackageStatement" },
+            "chemin absolu profond + paquet cohérent : aucun faux positif",
+        )
+        val incoherent = engine.diagnose(cheminLivre, "package biblio.autre;\npublic class Livre { }\n")
+        assertEquals(
+            1,
+            incoherent.count { it.code == "WrongPackageStatement" },
+            "le vrai défaut reste signalé sous la racine",
+        )
+    }
+
+    @Test
+    fun `WrongPackageStatement se tait quand aucune racine ne porte le chemin`() {
+        val source = "package demo;\npublic class Main { }\n"
+        val (engine, _) = engineWith("Main.java" to source)
+        // Un chemin HORS de toute racine du moteur (un autre dossier) : le
+        // paquet attendu ne se devine PAS (silence honnête — jamais de
+        // paquet calculé depuis le chemin absolu).
+        val horsRacines = Files.createTempDirectory("hors-racines").resolve("demo/Main.java")
+        val all = engine.diagnose(horsRacines.toString(), source)
+        assertEquals(0, all.count { it.code == "WrongPackageStatement" }, "pas de racine porteuse : silence")
     }
 
     @Test
