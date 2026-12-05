@@ -438,6 +438,7 @@ b257529513cb5bacee5744bd237fd74f8ad75b627be49bdceaf24daec286c8e6  lsp-kotlin/mot
 b31ab2634abaf44fb63afd37cecec524e2d117d15051d6ecdf756a3b2d73a28c  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/protocol/LoopLocale.kt
 b3ac0f4637e566d1c1f8bed1e1b76ce6edb9a4d9dd0618f7b5575b3464acb1e6  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/CompatibilityJdk17Test.kt
 b3e27161748e3c65c385913f0ac9042093e808dbbd7864d87b2ef5863d7a6b4c  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/coherence/P7RenameOnTest.kt
+b3fca2a00aba4aaac0dcdcf82e4342a933d4352f58bf68875b77962949e777e6  lsp-xml/moteur/src/test/kotlin/jo/lspxml/launcher/ProjetReelSessionTest.kt
 b4914bbb59f913bac8bf3c3eca1d96e6daa7325a8f5c16e508b80e9f7f192cd9  lsp-kotlin/moteur/src/test/resources/projetreel/src/main/kotlin/biblio/model/Auteur.kt
 b49ddd0f9949e53296d686ac2e8552f5ec994a62c0faabfc0bc49429312abc68  lsp-xml/moteur/src/main/kotlin/jo/lspxml/session/PasseurIndexationXml.kt
 b5c29e7893c4e8b638e2fa6097d727c814672accc84b7c4019335934d1e2a7d3  lsp-java/moteur/src/main/kotlin/jo/codeide/lsp/java/classpath/TypesSynthetic.kt
