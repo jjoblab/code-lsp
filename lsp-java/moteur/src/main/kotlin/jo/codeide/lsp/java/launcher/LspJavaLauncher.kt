@@ -7,8 +7,10 @@
 // fardeau d'intégration que cette étape supprime).
 package jo.codeide.lsp.java.launcher
 
+import jo.codeide.lsp.java.CompilationEnvironment
 import jo.codeide.lsp.java.JavaEngine
 import jo.codeide.lsp.java.protocol.ServerCapabilityCatalog
+import java.util.ServiceLoader
 import jo.codeide.lsp.java.protocol.JavaLanguageServer
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.jsonrpc.Launcher
@@ -126,6 +128,14 @@ private fun start(options: LauncherOptions) {
     }
     wireLogging(options.logFile)
 
+    // --forge <projet> : le régime VIVANT alimenté par le pont du fournisseur
+    // d'espace de travail (lot 3 de la refonte) — EXCLUSIF du nourrissage figé
+    // (l'analyse d'options a déjà refusé le mélange, code 2).
+    if (options.forgeRoot != null) {
+        startForge(options)
+        return
+    }
+
     val engineFactory: (Path?) -> JavaEngine? = { announcedRoot ->
         // --racine PRIME sur le rootUri de initialize (l'argument est la
         // volonté explicite de l'appelant) ; le NOURRISSAGE complet de la
@@ -150,6 +160,58 @@ private fun start(options: LauncherOptions) {
     val server = JavaLanguageServer(fabriqueEngine = engineFactory)
     server.setStandaloneMode(true)
 
+    if (options.port == null) {
+        serveStreams(server, System.`in`, System.out, "stdio")
+    } else {
+        val (input, output) = openSocket(options.port)
+        serveStreams(server, input, output, "tcp")
+    }
+}
+
+/**
+ * Démarre le serveur en régime VIVANT alimenté par le pont du fournisseur
+ * d'espace de travail (`--forge <projet>`, lot 3).
+ *
+ * Le pont est découvert par ServiceLoader (crochet [ForgeBridgeHook]) :
+ * une distribution sans le jar du pont refuse honnêtement (code 2) — jamais
+ * de session fantôme ; un pont en repli tolérant (contrat absent) démarre
+ * quand même le serveur : le moteur vit sur sa dérivation disque et le
+ * rootUri annoncé (miroir du repli permanent du pont).
+ *
+ * @param options les options validées (forgeRoot non nul).
+ */
+private fun startForge(options: LauncherOptions) {
+    val root = options.forgeRoot!!
+    if (!Files.isDirectory(root)) {
+        System.err.println("$NAME : --forge n'est pas un répertoire : $root")
+        exitProcess(EXIT_USAGE)
+    }
+    val environment = CompilationEnvironment()
+    val hook = ServiceLoader.load(
+        ForgeBridgeHook::class.java,
+        Thread.currentThread().contextClassLoader,
+    ).firstOrNull()
+    if (hook == null) {
+        System.err.println(
+            "$NAME : --forge exige le pont d'espace de travail sur le classpath " +
+                "(jar forge-bridge à côté du jar moteur) — cette distribution ne l'embarque pas.",
+        )
+        exitProcess(EXIT_USAGE)
+    }
+    val connected = try {
+        hook.connect(environment, root)
+    } catch (e: Exception) {
+        System.err.println("$NAME : le pont a échoué (${e.message}) — repli tolérant")
+        false
+    }
+    if (!connected) {
+        System.err.println(
+            "$NAME : pont en repli tolérant (contrat d'espace de travail absent de $root) — " +
+                "le moteur vit sur sa dérivation disque et le rootUri annoncé",
+        )
+    }
+    val server = JavaLanguageServer(environment)
+    server.setStandaloneMode(true)
     if (options.port == null) {
         serveStreams(server, System.`in`, System.out, "stdio")
     } else {

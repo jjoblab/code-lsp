@@ -57,6 +57,12 @@ public data class LauncherOptions(
     public val jdkHome: Path? = null,
     public val compliance: String? = null,
     public val logFile: Path? = null,
+    /** La racine du projet servi par le FOURNISSEUR d'espace de travail
+     *  (`--forge <rép>`, lot 3 de la refonte fournisseur) : le pont
+     *  `:forge-bridge` y lit le contrat et alimente le régime VIVANT du
+     *  moteur — EXCLUSIVE avec le nourrissage figé (`--jar`, `--source`,
+     *  `--android-jar`, `--racine` reste toléré comme racine de repli). */
+    public val forgeRoot: Path? = null,
 )
 
 /**
@@ -113,6 +119,7 @@ public fun parseArguments(args: List<String>): CliOutcome {
     var androidJar: Path? = null
     var compliance: String? = null
     var logFile: Path? = null
+    var forgeRoot: Path? = null
     val classpathJars = mutableListOf<Path>()
     val sourceRoots = mutableListOf<Path>()
 
@@ -190,6 +197,14 @@ public fun parseArguments(args: List<String>): CliOutcome {
                 }
                 compliance = level.toString()
             }
+            "--forge" -> {
+                val text = value()
+                    ?: return CliOutcome.UsageError("--forge exige la racine du projet servi par le fournisseur.")
+                if (forgeRoot != null) {
+                    return CliOutcome.UsageError("--forge est unique (déjà : $forgeRoot).")
+                }
+                forgeRoot = Path.of(text)
+            }
             "--journal" -> {
                 val text = value()
                     ?: return CliOutcome.UsageError("--journal exige un chemin de fichier.")
@@ -210,6 +225,13 @@ public fun parseArguments(args: List<String>): CliOutcome {
             else -> CliOutcome.VersionRequested
         }
     }
+    if (forgeRoot != null && (classpathJars.isNotEmpty() || sourceRoots.isNotEmpty() || androidJar != null)) {
+        return CliOutcome.UsageError(
+            "--forge est EXCLUSIF avec le nourrissage figé : les options --jar, --source et " +
+                "--android-jar décrivent un classpath que le fournisseur d'espace de travail " +
+                "apporte lui-même (contrat). Retirez-les, ou retirez --forge.",
+        )
+    }
     if (stdio && port != null) {
         return CliOutcome.UsageError(
             "transports contradictoires : --stdio et --port ${port} — un seul transport par processus.",
@@ -229,6 +251,7 @@ public fun parseArguments(args: List<String>): CliOutcome {
             jdkHome = jdkHome,
             compliance = compliance,
             logFile = logFile,
+            forgeRoot = forgeRoot,
         ),
     )
 }

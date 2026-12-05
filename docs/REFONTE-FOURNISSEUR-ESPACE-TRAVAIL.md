@@ -69,8 +69,8 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 |---|---|---|
 | **0** | Préalables : demande d'interface Q-FL1 (Forge sur la liste blanche des références externes), ADR racine « fournisseur d'espace de travail », étude des serveurs de référence (jdt.ls, kotlin-lsp, lemminx), inventaire des API vivantes des trois moteurs | **LIVRÉ (05/12/2026)** |
 | **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | **LIVRÉ (05/12/2026)** — module `:forge-bridge` (contract/), codec JSON maison sans dépendance, 2 exemples versionnés (compose/hilt), 7 tests verts (aller-retour identique, refus version inconnue, refus modules dupliqués, aller-retour depuis le code) |
-| **2** | Pont `:forge-bridge` : client du contrat (connexion, négociation de version, reprise), alimentation Java du régime vivant, écoute des notifications de changement, repli tolérant | à venir |
-| **3** | Lanceurs : option `--forge <racine>` sur les trois distributions (exclusivité, code 2), table « option ↔ donnée du contrat » dans les `USAGE.md`, fumée CI | à venir |
+| **2** | Pont `:forge-bridge` : `ForgeBridge` (connect/refresh/refreshModule, repli tolérant permanent), `JavaFeeder` (replaceContextModule + routeur plus-longue-racine + rapport honnête), `FileWorkspaceSource` (contrat `<racine>/.forge/workspace-contract.json`, empreinte digest) — 6 tests sur l'environnement vivant RÉEL | **LIVRÉ (05/12/2026)** |
+| **3** | Lanceurs : option `--forge <racine>` — **Java livré** (crochet SPI `ForgeBridgeHook` découvert par ServiceLoader, régime vivant via `JavaLanguageServer(environment)`, exclusivité code 2, repli tolérant, 3 tests d'options) ; Kotlin/XML à venir (leur régime vivant exige d'abord le comblement lot 0.4) | **partiel (Java)** |
 | **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir |
 | **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge) |
 | **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir |
