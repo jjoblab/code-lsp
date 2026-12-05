@@ -130,8 +130,20 @@ val dossierDistribution = layout.buildDirectory.dir("distribution/lspxml")
 // fournisseur PARESSEUX — résolu uniquement à l'exécution (aucune résolution
 // réseau en phase de configuration, convention du dépôt), et consigné comme
 // ENTRÉE du jar lanceur : changer une dépendance invalide le jar.
+// Refonte fournisseur d'espace de travail (lot 3-ter) : le PONT compagnon
+// de la distribution — MÉCANIQUE MIROIR de lspjava/lspkotlin.
+val pontDistributionXml: Configuration = configurations.create("pontDistributionXml") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    "pontDistributionXml"(project(mapOf("path" to ":forge-bridge", "configuration" to "runtimeElements")))
+}
+
 val nomsJarsLib = provider {
-    configurations.runtimeClasspath.get().filter { it.isFile }
+    (pontDistributionXml.resolve().filter { it.name.startsWith("forge-bridge") } +
+        configurations.runtimeClasspath.get().filter { it.isFile })
+        .distinctBy { it.name }
         .joinToString(" ") { it.name }
 }
 
@@ -167,6 +179,11 @@ val preparerDistribution = tasks.register<Sync>("preparerDistribution") {
     into(dossierDistribution)
     into("lib") {
         from(jarLanceur)
+        // Le jar du pont forge-bridge (seul — runtimeElements résout AUSSI
+        // les artefacts des moteurs déjà servis par le jar lanceur).
+        from(pontDistributionXml) {
+            include { it.name.startsWith("forge-bridge") }
+        }
         from(configurations.runtimeClasspath)
     }
     into("bin") {

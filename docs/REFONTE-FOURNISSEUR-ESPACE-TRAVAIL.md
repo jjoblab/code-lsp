@@ -74,7 +74,7 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 | **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir |
 | **2-bis** | Comblement Kotlin : `KotlinFeeder` (agrégation multi-modules — racines frères Java comprises, jars + android.jar, empreintes sha-256 du contenu) poussée À CHAUD sur moteur (index partagé) + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
 | **2-ter** | Comblement XML : `XmlFeeder` (racines sources + `resourceDirs` des facettes, AAR EXPLOSÉS des entrées `aar`, plateforme = parent d'`androidJar`) poussée À CHAUD sur moteur + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
-| **3.5** | Embarquement du pont dans la distribution `lspjava` : configuration `pontDistribution` (mécanique miroir d'ecj-art), jar `forge-bridge-<v>.jar` dans `lib/`, Class-Path du manifeste, fumées `--forge` dans `LauncherSmokeTest` (exclusivité code 2, repli tolérant session vivante) | **LIVRÉ (05/12/2026, suite)** |
+| **3.5** | Embarquement du pont dans les distributions : `lspjava` (configuration `pontDistribution`, jar dans `lib/`, Class-Path manifeste, fumées `LauncherSmokeTest` 6/6) PUIS `lspkotlin` (`pontDistributionKotlin`) et `lspxml` (`pontDistributionXml`) — mêmes mécaniques, exclusivité code 2 et repli tolérant vérifiés sur les DÉPLOYÉS | **LIVRÉ (05/12/2026, suite)** |
 | **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge) |
 | **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir |
 | **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir |

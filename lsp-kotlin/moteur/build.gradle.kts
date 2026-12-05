@@ -494,8 +494,24 @@ val dossierDistribution = layout.buildDirectory.dir("distribution/lspkotlin")
 // fournisseur PARESSEUX — résolu uniquement à l'exécution (aucune résolution
 // réseau en phase de configuration, convention du dépôt), et consigné comme
 // ENTRÉE du jar lanceur : changer une dépendance invalide le jar.
+// Refonte fournisseur d'espace de travail (lot 3-bis) : le PONT est un
+// compagnon de la distribution — MÉCANIQUE MIROIR de lspjava : le moteur
+// ne dépend PAS du pont à la compilation (le pont dépend de :kotlin),
+// le jar du pont vit À CÔTÉ dans lib/ et le Class-Path du manifeste le
+// résout — ServiceLoader découvre le crochet ForgeBridgeHook Kotlin et
+// `--forge <projet>` fonctionne dans la distribution livrée.
+val pontDistributionKotlin: Configuration = configurations.create("pontDistributionKotlin") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    "pontDistributionKotlin"(project(mapOf("path" to ":forge-bridge", "configuration" to "runtimeElements")))
+}
+
 val nomsJarsLib = provider {
-    configurations.runtimeClasspath.get().filter { it.isFile }
+    (pontDistributionKotlin.resolve().filter { it.name.startsWith("forge-bridge") } +
+        configurations.runtimeClasspath.get().filter { it.isFile })
+        .distinctBy { it.name }
         .joinToString(" ") { it.name }
 }
 
@@ -532,6 +548,11 @@ val preparerDistribution = tasks.register<Sync>("preparerDistribution") {
     into(dossierDistribution)
     into("lib") {
         from(jarLanceur)
+        // Le jar du pont forge-bridge (seul — runtimeElements résout AUSSI
+        // les artefacts :java/:kotlin déjà servis par le jar lanceur).
+        from(pontDistributionKotlin) {
+            include { it.name.startsWith("forge-bridge") }
+        }
         from(configurations.runtimeClasspath)
     }
     into("bin") {
