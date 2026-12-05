@@ -1467,7 +1467,12 @@ public class JavaLanguageServer(
         // swap, coupure fine par fichier — jamais d'usages périmés).
         return repartirDocument(uri, voieNavigation, { emptyList() }) { path, text ->
             val usages = withEngineFresh(path) { engine ->
-                engine?.references(path, text, offsetOf(text, params.position), params.context.isIncludeDeclaration)
+                // Robustesse banc projet réel (04/12/2026) : un client peut
+                // omettre `context` (champ requis par la spec, mais absent
+                // de clients réels) — un `null` NE FAIT JAMAIS échouer la
+                // requête en erreur interne ; la déclaration est exclue par
+                // défaut (lecture stricte de « références »).
+                engine?.references(path, text, offsetOf(text, params.position), params.context?.isIncludeDeclaration ?: false)
             } ?: return@repartirDocument emptyList()
             // Conversion offset → ligne/colonne : le repère du FICHIER
             // PORTEUR de chaque usage (l'ancien confinement convertissait
