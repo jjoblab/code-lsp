@@ -156,13 +156,22 @@ class IndexResourcesTest {
         // son entrée (mtime identique — pas de re-parse).
         index.definir(listOf(root))
         assertEquals(listOf("app_nom", "autre"), index.namesPerType("string"))
-        // Ajout d'une entrée : le fichier CHANGE (mtime), re-scan.
+        // Ajout d'une entrée : le fichier CHANGE (mtime), re-scan. Le mtime
+        // est POSÉ explicitement — sur un filesystem rapide (tmpfs), l'écrit
+        // successive peut tomber dans le MÊME grain d'horloge que le scan
+        // précédent : le re-scan ne déclencherait pas et le test serait flaky
+        // (mesuré sur le build complet du 05/12/2026).
         root.resolve("res/values/strings.xml").writeText(
             "<resources>" +
                 "<string name=\"app_nom\">CodeIDE</string>" +
                 "<string name=\"nouvelle\">X</string>" +
                 "</resources>",
         )
+        val cheminStrings = root.resolve("res/values/strings.xml").toPath()
+        val mtime = java.nio.file.attribute.FileTime.fromMillis(
+            java.nio.file.Files.getLastModifiedTime(cheminStrings).toMillis() + 60_000,
+        )
+        java.nio.file.Files.setLastModifiedTime(cheminStrings, mtime)
         index.definir(listOf(root))
         assertEquals(listOf("app_nom", "nouvelle"), index.namesPerType("string"))
     }
