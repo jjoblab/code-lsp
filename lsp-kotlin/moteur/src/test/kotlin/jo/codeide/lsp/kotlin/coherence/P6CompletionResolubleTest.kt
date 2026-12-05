@@ -107,24 +107,24 @@ class P6CompletionResolubleTest {
                 val first = response.proposals.firstOrNull() ?: continue
                 insertions++
                 val insertion = first.textInsertion ?: first.label
-                val muté = text.substring(0, point) + insertion + text.substring(point)
-                session.modifier(uri, muté)
-                val lineCaret = 1 + muté.substring(0, point).count { it == '\n' }
+                val mutated = text.substring(0, point) + insertion + text.substring(point)
+                session.modifier(uri, mutated)
+                val lineCaret = 1 + mutated.substring(0, point).count { it == '\n' }
                 val newErrors = session.diagnostics(uri)
                     .filter { it.severity == SeverityKotlin.ERROR }
                     .filter {
-                        1 + muté.substring(0, it.range.start.coerceAtMost(muté.length)).count { c -> c == '\n' } == lineCaret
+                        1 + mutated.substring(0, it.range.start.coerceAtMost(mutated.length)).count { c -> c == '\n' } == lineCaret
                     }
                 if (newErrors.isEmpty()) insertionsPropres++
                 else println("P6 [$name]: insertion « $insertion » → ${newErrors.size} erreur(s) sur la ligne")
                 session.modifier(uri, text)
             }
             val rateClassification = classees * 100.0 / positions.size
-            val couvertureTypée = if (members == 0) 0.0 else membersNonVides * 100.0 / members
+            val typedCoverage = if (members == 0) 0.0 else membersNonVides * 100.0 / members
             val rateResoluble = if (insertions == 0) 0.0 else insertionsPropres * 100.0 / insertions
             println(
                 "P6 BILAN: classification=${String.format("%.0f", rateClassification)} %, " +
-                    "couvertureTypéeMembre(H1-proxy)=${String.format("%.0f", couvertureTypée)} % ($membersNonVides/$members), " +
+                    "couvertureTypéeMembre(H1-proxy)=${String.format("%.0f", typedCoverage)} % ($membersNonVides/$members), " +
                     "résoluble=${String.format("%.0f", rateResoluble)} % ($insertionsPropres/$insertions)",
             )
             if (SocleConsistency.STRICT) {

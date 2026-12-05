@@ -35,9 +35,9 @@ class ChantierHLinkSourceDecompileeTest {
 
     @Test
     fun `hover d'un type binary - line decompile with fqcn`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
-        if (!Files.isRegularFile(jar)) return ignoré("SDK sans plateforme 37.2")
+        if (!Files.isRegularFile(jar)) return ignored("SDK sans plateforme 37.2")
         val env = jo.codeide.lsp.java.CompilationEnvironment()
         env.replaceContextModule(null, emptyList(), listOf(jar))
         val server = JavaLanguageServer(env) { }
@@ -73,9 +73,9 @@ class ChantierHLinkSourceDecompileeTest {
 
     @Test
     fun `executeCommand decompiledSource rend the source`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
-        if (!Files.isRegularFile(jar)) return ignoré("SDK sans plateforme 37.2")
+        if (!Files.isRegularFile(jar)) return ignored("SDK sans plateforme 37.2")
         val env = jo.codeide.lsp.java.CompilationEnvironment()
         env.replaceContextModule(null, emptyList(), listOf(jar))
         val server = JavaLanguageServer(env) { }
@@ -136,7 +136,7 @@ class ChantierHLinkSourceDecompileeTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierH] test SDK ignoré : $reason")
     }
 

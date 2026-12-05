@@ -207,7 +207,7 @@
 50cc25ec804ba21b2e02810b2b59f9a41d070c2eb50817cba04645e13e15457a  lsp-kotlin/moteur/src/main/kotlin/jo/codeide/lsp/kotlin/resolve/ExplicationsNonResolus.kt
 521bd9e55ed679f87c5ae88fc7d3dcb35d40cc4ad38f9e8a815dce5ec480aa12  socle/ecj-art/src/test/kotlin/jo/codeide/lsp/ecjart/compat/LectureFluxTest.kt
 528dfd67619d98ce5e5cef499533f45c66e7a127fbd3d400d36a20deae163ef3  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/session/Fiche028ReproductionInheritanceVague4Test.kt
-52cfcf7bef24a286e94bf5d912f419c013663e8eef633c2e8030d2bde1b7c9df  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/protocol/InférenceFabriquesStdlibTest.kt
+52cfcf7bef24a286e94bf5d912f419c013663e8eef633c2e8030d2bde1b7c9df  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/protocol/InferenceFabriquesStdlibTest.kt
 52e368ea39ead6fbb0935c9e06e6281ea30d3e905631aa8c8852f8fa7c9705e8  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/coherence/P4EquivalencePathsTest.kt
 5351d8492e9794f65cd45325344e6f03dbe5bfedb7da6c318353d31d16c6cc2a  lsp-java/spike/scripts/BancV2.kt
 53a4d5968c43d058e6a94830d56834cef775aadbdaf4721bb06fda27dbc1b30a  lsp-java/spike/scripts/BancV3.kt
@@ -278,7 +278,7 @@
 6d84df5fcdd1ba4acb227187dbb7c25072fc13384d399bab06ebe3e4e94c2f76  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/FamillesExtendedTest.kt
 6e4834552a32865d3c25ef7512d98b4d59646edc6d8f1d0b92fcf95b8f83a369  lsp-kotlin/moteur/src/bench/kotlin/jo/codeide/lsp/kotlin/bench/ProbeAndroidCompose.kt
 6e7ee2c7ac5162632452f1d76cea05dfb8969cddc2d2418e81c9324204dee2f8  lsp-kotlin/moteur/src/test/kotlin/jo/codeide/lsp/kotlin/documentation/Fiche007DocumentationKotlinTest.kt
-6ec045ef3f00dda8963b7f60863c2897b27d5484ea6752dfa02596a262438166  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/folding/Fiche052FoldingFaadeTest.kt
+6ec045ef3f00dda8963b7f60863c2897b27d5484ea6752dfa02596a262438166  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/folding/Fiche052FoldingFacadeTest.kt
 6ecc25a8358731c36934c8b4aa9d405b283cbb83b88ef1d185a012837dc6cc43  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/androidproject/ClassesLegereAndroidTest.kt
 6f2fef4dba29734385bb947be16296920b7ba1336d3bf600fea6b097ccacdd19  lsp-xml/moteur/src/main/kotlin/jo/lspxml/api/DiagnosticsXml.kt
 6f5cb0c1d57379c2ed5161d0efc0de2aa316ff1ee5e0c84e399dc34bcca7ef3a  lsp-java/moteur/src/test/kotlin/jo/codeide/lsp/java/signature/Fiche023InlayAndSignatureTest.kt

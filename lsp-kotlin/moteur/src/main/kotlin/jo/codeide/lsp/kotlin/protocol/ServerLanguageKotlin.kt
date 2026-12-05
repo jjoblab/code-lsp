@@ -849,7 +849,7 @@ public class ServerLanguageKotlin(
         val edits = computationFresh(uri) { text ->
             val map = LspConverter.map(text)
             val move = map.offset(params.position)
-            session?.formattingFrappé(
+            session?.onTypeFormatting(
                 uri,
                 move,
                 params.ch.singleOrNull() ?: ' ',

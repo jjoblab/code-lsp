@@ -189,7 +189,7 @@ internal object CapabilitiesTree {
      * @return ZÉRO ou UNE édition (le blanc de tête de la ligne) — liste
      * vide quand la forme ne se décide pas (jamais une exception).
      */
-    internal fun formattingFrappé(
+    internal fun onTypeFormatting(
         text: CharSequence,
         move: Int,
         caractere: Char,

@@ -49,26 +49,26 @@ class P9ResistanceFrappeTest {
             var troncatures = 0
             var exceptions = 0
             var positionsMembers = 0
-            var membersClassés = 0
+            var membersSorted = 0
             var unknown = 0
             for ((name, text) in documents) {
                 val uri = root.resolve("frappe-$name").toUri().toString()
                 for (pas in listOf(3, 7, 11, 17, 29, 43, 71, 113)) {
                     val offset = (text.length * pas) / 120
                     if (offset <= 0 || offset >= text.length) continue
-                    val tronqué = text.substring(0, offset)
+                    val truncated = text.substring(0, offset)
                     troncatures++
                     try {
-                        session.open(uri, tronqué)
+                        session.open(uri, truncated)
                         session.diagnostics(uri)
                         // Dernière position membre du texte tronqué (recepteur.|).
-                        val lastPoint = tronqué.lastIndexOf('.')
-                        if (lastPoint > 0 && lastPoint + 1 < tronqué.length) {
+                        val lastPoint = truncated.lastIndexOf('.')
+                        if (lastPoint > 0 && lastPoint + 1 < truncated.length) {
                             positionsMembers++
                             val response = session.completionArrangee(uri, lastPoint + 1)
                             when (response.kind) {
                                 KindContextKotlin.UNKNOWN -> unknown++
-                                else -> membersClassés++
+                                else -> membersSorted++
                             }
                         }
                         session.close(uri)
@@ -81,7 +81,7 @@ class P9ResistanceFrappeTest {
             val rateUnknown = if (positionsMembers == 0) 0.0 else unknown * 100.0 / positionsMembers
             println(
                 "P9 BILAN: documents=${documents.size}, troncatures=$troncatures, exceptions=$exceptions, " +
-                    "positionsMembres=$positionsMembers, classées=$membersClassés, INCONNU=$unknown " +
+                    "positionsMembres=$positionsMembers, sorted=$membersSorted, INCONNU=$unknown " +
                     "(taux d'échec de classification=${String.format("%.1f", rateUnknown)} %)",
             )
             assertTrue(

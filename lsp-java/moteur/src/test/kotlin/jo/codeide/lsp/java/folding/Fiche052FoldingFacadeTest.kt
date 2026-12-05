@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test
  * résout par l'image modules du JDK — la fixture « documents posés sur
  * disque » est conservée (racine source réelle).
  */
-class Fiche052FoldingFaçadeTest {
+class Fiche052FoldingFacadeTest {
 
     private companion object {
 

@@ -77,8 +77,8 @@ class Fiche011ToleranceErrorsTest {
         var essais = 0
         for ((name, position) in positions) {
             for (charge in charges) {
-                val mutée = fixture.substring(0, position) + charge + fixture.substring(position)
-                val result = parseur.analysis(mutée)
+                val mutated = fixture.substring(0, position) + charge + fixture.substring(position)
+                val result = parseur.analysis(mutated)
                 assertTrue(
                     result.kindRoot.isNotEmpty(),
                     "$name + « $charge » (position $position) : arbre racine attendu",
@@ -98,8 +98,8 @@ class Fiche011ToleranceErrorsTest {
         for (trial in 0 until bounds) {
             val start = alea.nextInt(fixture.length)
             val end = (start + 1 + alea.nextInt(8)).coerceAtMost(fixture.length)
-            val mutée = fixture.substring(0, start) + fixture.substring(end)
-            val result = parseur.analysis(mutée)
+            val mutated = fixture.substring(0, start) + fixture.substring(end)
+            val result = parseur.analysis(mutated)
             assertTrue(
                 result.kindRoot.isNotEmpty(),
                 "délétion [$start, $end) (essai $trial) : arbre racine attendu",

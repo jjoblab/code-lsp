@@ -481,7 +481,7 @@ internal class SessionLanguageKotlinDocuments(
      * V-I1 — la RÉ-INDENTATION après frappe (onTypeFormatting) : le blanc
      * de tête de la ligne concernée, miroir borné du formateur.
      */
-    override fun formattingFrappé(
+    override fun onTypeFormatting(
         uri: String,
         move: Int,
         caractere: Char,
@@ -490,7 +490,7 @@ internal class SessionLanguageKotlinDocuments(
         return lock.read {
             if (closed) return@read emptyList()
             val document = documents[uri] ?: return@read emptyList()
-            CapabilitiesTree.formattingFrappé(document.text, move, caractere, tailleIndentation)
+            CapabilitiesTree.onTypeFormatting(document.text, move, caractere, tailleIndentation)
         }
     }
 

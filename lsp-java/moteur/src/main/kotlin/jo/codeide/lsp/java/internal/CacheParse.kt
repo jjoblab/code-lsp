@@ -201,8 +201,8 @@ internal class CacheParse(
             (entries.size > MAX_ENTRIES || bytesCurrents > budgetEffectif) &&
             it.hasNext()
         ) {
-            val evictée = it.next().value
-            bytesCurrents -= coutEstimated(evictée.unit.source)
+            val evicted = it.next().value
+            bytesCurrents -= coutEstimated(evicted.unit.source)
             it.remove()
         }
         bytesCurrents = entries.values.sumOf { coutEstimated(it.unit.source) }

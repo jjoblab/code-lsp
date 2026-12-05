@@ -148,11 +148,11 @@ class ChantierAJavadocClasspathTest {
 
     @Test
     fun `hover engine of type android with the true sdk`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste (local.properties)")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste (local.properties)")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
         val directorySources = sdk.resolve("sources/android-37.2")
         if (!Files.isRegularFile(jar) || !Files.isDirectory(directorySources)) {
-            return ignoré("SDK sans plateforme 37.2 ou sans sources posées")
+            return ignored("SDK sans plateforme 37.2 ou sans sources posées")
         }
         val engine = JavaEngine(roots = emptyList(), jars = listOf(jar))
         val source = """
@@ -233,7 +233,7 @@ class ChantierAJavadocClasspathTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierA] test intégration ignoré : $reason")
     }
 

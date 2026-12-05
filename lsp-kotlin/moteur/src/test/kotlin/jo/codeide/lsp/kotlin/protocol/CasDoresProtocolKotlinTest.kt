@@ -88,7 +88,7 @@ class CasDoresProtocolKotlinTest {
     // ── Codes exacts (critère de sortie) ───────────────────────────────
 
     @Test
-    fun `codes-exacts---second-initialize--32600,-before-initialized--32002,-après-shutdown--32600`() {
+    fun `codes-exacts---second-initialize--32600,-before-initialized--32002,-after-shutdown--32600`() {
         val server = serverPur()
         server.initialize(parameters()).join()
         // I3 — un SECOND initialize : InvalidRequest (-32600), le message
@@ -274,7 +274,7 @@ class CasDoresProtocolKotlinTest {
     // ── Époque copy-on-write (critère de sortie) ───────────────────────
 
     @Test
-    fun `époque-copy-on-write---0-réponse-périmée`() {
+    fun `epoch-copy-on-write---0-réponse-périmée`() {
         val states = StatesDocuments()
         // L'ouverture publie l'instantané initial (version 0).
         val opening = states.open("file:///a.kt", "val un = 1\n", 0)

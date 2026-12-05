@@ -77,10 +77,10 @@ internal object FixerAdditionParameters {
         if (selector.isEmpty() || !selector[0].isJavaIdentifierStart()) return null
         val arityExisting = split(arguments[2]).size
         val typesArguments = split(arguments[3])
-        val excédent = typesArguments.size - arityExisting
-        if (excédent <= 0) return null // pur mismatch de types : pas un ajout
+        val excess = typesArguments.size - arityExisting
+        if (excess <= 0) return null // pur mismatch de types : pas un ajout
         if (typesArguments.drop(arityExisting).any { it.isEmpty() || it == "null" }) return null
-        return differee(diagnostic, titleMethod(selector, excédent))
+        return differee(diagnostic, titleMethod(selector, excess))
     }
 
     /** Le cas CONSTRUCTEUR : args [déclarant, argumentsJOINTS] (mesuré — arité existante inconnue à la liste). */
@@ -103,11 +103,11 @@ internal object FixerAdditionParameters {
         )
 
     /** Le titre pluriel correct (« paramètre manquant » / « N paramètres manquants »). */
-    private fun titleMethod(selector: String, excédent: Int): String =
-        if (excédent == 1) {
+    private fun titleMethod(selector: String, excess: Int): String =
+        if (excess == 1) {
             "Ajouter le paramètre manquant à « $selector »"
         } else {
-            "Ajouter les $excédent paramètres manquants à « $selector »"
+            "Ajouter les $excess paramètres manquants à « $selector »"
         }
 
     /**

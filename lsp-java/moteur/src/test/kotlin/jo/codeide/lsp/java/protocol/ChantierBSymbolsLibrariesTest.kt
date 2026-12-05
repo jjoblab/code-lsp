@@ -39,9 +39,9 @@ class ChantierBSymbolsLibrariesTest {
 
     @Test
     fun `search per prefix - sources and libraries, forme right`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
-        if (!Files.isRegularFile(jar)) return ignoré("SDK sans plateforme 37.2")
+        if (!Files.isRegularFile(jar)) return ignored("SDK sans plateforme 37.2")
 
         // 1. L'environnement hôte : UNE racine source (le type projet
         //    MaVue) + le jar plateforme au contexte DÉFAUT.
@@ -139,7 +139,7 @@ class ChantierBSymbolsLibrariesTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierB] test SDK ignoré : $reason")
     }
 

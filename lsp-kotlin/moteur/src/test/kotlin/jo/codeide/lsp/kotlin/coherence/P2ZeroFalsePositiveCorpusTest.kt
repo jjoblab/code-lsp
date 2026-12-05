@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Test
 class P2ZeroFalsePositiveCorpusTest {
 
     @Test
-    fun `zéro-false-positive-on-corpus-Android-réel-(manifestes-requis)`() {
+    fun `zero-false-positive-on-corpus-Android-réel-(manifestes-requis)`() {
         val projects = SocleConsistency.projectsCorpus()
         assumeTrue(
             projects.isNotEmpty(),

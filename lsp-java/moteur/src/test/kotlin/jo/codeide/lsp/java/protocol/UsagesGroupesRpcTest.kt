@@ -83,7 +83,7 @@ class UsagesGroupesRpcTest {
 
     /** entrée_vide — la vue vide honnête (convention I9). */
     @Test
-    fun entryVideViewVideHonnête() {
+    fun emptyEntryEmptyViewHonest() {
         val response = groupUsages(emptyList(), cap = CAP_USAGES_RENDERED)
         assertEquals(0, response.total)
         assertEquals(0, response.rendered)

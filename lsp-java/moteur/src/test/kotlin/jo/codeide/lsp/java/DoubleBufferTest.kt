@@ -294,14 +294,14 @@ class DoubleBufferTest {
 
         // Moteur RETIRÉ PENDANT le balayage : le point de contrôle du
         // FICHIER SUIVANT coupe — jamais un résultat partiel livré.
-        val levée = AtomicReference<Throwable?>(null)
+        val raised = AtomicReference<Throwable?>(null)
         val executor = Executors.newSingleThreadExecutor()
         phaseCoupee.set(true)
         val future = executor.submit {
             try {
                 service.references(pathT, sourceT, offsetA)
             } catch (t: Throwable) {
-                levée.set(t)
+                raised.set(t)
             }
         }
         assertTrue(intercepte.await(10, TimeUnit.SECONDS), "le balayage est entré dans la source interceptée")
@@ -309,7 +309,7 @@ class DoubleBufferTest {
         release.countDown()
         future.get(10, TimeUnit.SECONDS)
         executor.shutdown()
-        assertTrue(levée.get() is EpochRemoved, "le balayage coupé lève EpoqueRetiree (reçu : ${levée.get()})")
+        assertTrue(raised.get() is EpochRemoved, "le balayage coupé lève EpoqueRetiree (reçu : ${raised.get()})")
     }
 
     // ------------------------------------------------------------------ //

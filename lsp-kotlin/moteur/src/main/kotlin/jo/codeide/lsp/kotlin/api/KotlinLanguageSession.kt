@@ -147,7 +147,7 @@ public interface KotlinLanguageSession : AutoCloseable {
      * forme ne se décide pas ou pour un document inconnu/fermé — jamais
      * `null`, jamais d'exception.
      */
-    public fun formattingFrappé(
+    public fun onTypeFormatting(
         uri: String,
         move: Int,
         caractere: Char,

@@ -30,9 +30,9 @@ class ChantierIDocumentLinkTest {
 
     @Test
     fun `links d'a javadoc - source project, binary imported, member`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
-        if (!Files.isRegularFile(jar)) return ignoré("SDK sans plateforme 37.2")
+        if (!Files.isRegularFile(jar)) return ignored("SDK sans plateforme 37.2")
 
         // 1. Une racine source avec le type Aide (la cible PROJET) —
         //    l'arborescence du PAQUET (src/demo/Aide.java) : l'annuaire
@@ -127,7 +127,7 @@ class ChantierIDocumentLinkTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierI] test SDK ignoré : $reason")
     }
 

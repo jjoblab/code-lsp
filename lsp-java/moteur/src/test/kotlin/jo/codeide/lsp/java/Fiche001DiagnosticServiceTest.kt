@@ -31,7 +31,7 @@ class Fiche001DiagnosticServiceTest {
         }
     """.trimIndent()
 
-    private val syntaxCassée = """
+    private val brokenSyntax = """
         public class Test {
             public void method( {
         }
@@ -85,7 +85,7 @@ class Fiche001DiagnosticServiceTest {
     fun testSyntaxError() {
         // Les deux issues sont acceptées (comportement tolérant du parseur) ;
         // la réécriture choisit de toujours rendre des diagnostics.
-        val diagnostics = service.diagnose("Test.java", syntaxCassée)
+        val diagnostics = service.diagnose("Test.java", brokenSyntax)
         assertNotNull(diagnostics)
     }
 

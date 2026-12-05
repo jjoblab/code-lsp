@@ -71,11 +71,11 @@ class ChantierDOrigineHoverTest {
 
     @Test
     fun `type binary of true sdk - origine of file some sources`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
         val sources = sdk.resolve("sources/android-37.2")
         if (!Files.isRegularFile(jar) || !Files.isDirectory(sources)) {
-            return ignoré("SDK sans plateforme 37.2 ou sans sources")
+            return ignored("SDK sans plateforme 37.2 ou sans sources")
         }
         val engine = JavaEngine(roots = emptyList(), jars = listOf(jar))
         val demo = """
@@ -96,11 +96,11 @@ class ChantierDOrigineHoverTest {
 
     @Test
     fun `method binary of true sdk - origine of declaring`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
         val sources = sdk.resolve("sources/android-37.2")
         if (!Files.isRegularFile(jar) || !Files.isDirectory(sources)) {
-            return ignoré("SDK sans plateforme 37.2 ou sans sources")
+            return ignored("SDK sans plateforme 37.2 ou sans sources")
         }
         val engine = JavaEngine(roots = emptyList(), jars = listOf(jar))
         // findViewById est documenté dans les sources réelles d'Activity.
@@ -162,7 +162,7 @@ class ChantierDOrigineHoverTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierD] test SDK ignoré : $reason")
     }
 

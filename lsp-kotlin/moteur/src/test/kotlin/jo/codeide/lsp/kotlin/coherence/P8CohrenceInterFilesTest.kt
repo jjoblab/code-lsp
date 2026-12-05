@@ -34,12 +34,12 @@ import org.junit.jupiter.api.Test
 class P8CohrenceInterFilesTest {
 
     @Test
-    fun `éditer-l'API-of-A-recalcule-all-diagnostics-of-B`() {
+    fun `edit-the-API-of-A-recalculates-all-diagnostics-of-B`() {
         val root = Files.createTempDirectory("p8-interfichiers")
         val fileA = root.resolve("Api.kt")
         val fileB = root.resolve("Client.kt")
         val textAInitial = "package p8\n\nfun saluer(): String = \"bonjour\"\n"
-        val textAMuté = "package p8\n\n// saluer a été retirée (sonde P8)\n"
+        val textMutated = "package p8\n\n// saluer a été retirée (sonde P8)\n"
         val textB = "package p8\n\nfun accueil(): String = saluer() + \" !\"\n"
         Files.writeString(fileA, textAInitial)
         Files.writeString(fileB, textB)
@@ -60,16 +60,16 @@ class P8CohrenceInterFilesTest {
             println("P8 étape 1 (A présent): erreurs de B=${initial.size}")
 
             // 2. A mute (fonction retirée) + rafraîchissement + re-touch de B.
-            Files.writeString(fileA, textAMuté)
-            session.open(uriA, textAMuté)
+            Files.writeString(fileA, textMutated)
+            session.open(uriA, textMutated)
             session.refreshSources()
             session.modifier(uriB, textB + " ")
 
             // 3. Verdict : recalculé SIGNALABLE vs silencieux périmé.
-            val recalculés = session.diagnostics(uriB).filter { it.severity == SeverityKotlin.ERROR }
-            val onSaluer = recalculés.filter { it.message.contains("saluer") }
+            val recalculated = session.diagnostics(uriB).filter { it.severity == SeverityKotlin.ERROR }
+            val onSaluer = recalculated.filter { it.message.contains("saluer") }
             println(
-                "P8 étape 3 (A muté): erreurs de B=${recalculés.size}, sur saluer=${onSaluer.size} " +
+                "P8 étape 3 (A muté): erreurs de B=${recalculated.size}, sur saluer=${onSaluer.size} " +
                     "→ ${if (onSaluer.isNotEmpty()) "RECALCULÉ (SIGNALABLE)" else "SILENCIEUX (faux négatif de fraîcheur — mesuré)"}",
             )
             if (SocleConsistency.STRICT) {

@@ -108,9 +108,9 @@ class P1CamelHumpsSymbolsTest {
 
     @Test
     fun `humps libraries - initiales of jar plateforme`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
-        if (!Files.isRegularFile(jar)) return ignoré("SDK sans plateforme 37.2")
+        if (!Files.isRegularFile(jar)) return ignored("SDK sans plateforme 37.2")
 
         val env = jo.codeide.lsp.java.CompilationEnvironment()
         env.replaceContextModule(null, emptyList(), listOf(jar))
@@ -185,7 +185,7 @@ class P1CamelHumpsSymbolsTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[P1] test SDK ignoré : $reason")
     }
 

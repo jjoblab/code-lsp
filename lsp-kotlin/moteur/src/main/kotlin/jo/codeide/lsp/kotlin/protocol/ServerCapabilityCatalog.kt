@@ -132,7 +132,7 @@ public object ServerCapabilityCatalog {
         // couleurs littérales, la ré-indentation à la frappe.
         capabilities.setLinkedEditingRangeProvider(true)
         capabilities.setColorProvider(true)
-        capabilities.setDocumentOnTypeFormattingProvider(optionsFormattingFrappé())
+        capabilities.setDocumentOnTypeFormattingProvider(onTypeFormattingOptions())
         // V-I2 — les CAPACITÉS PALIER 2 (ADR 0136 étape B.3 : fondées sur
         // la résolution bornée ADR 0123) : la coloration sémantique (légende
         // contractuelle — le jeton ne porte JAMAIS la variance, KH1), les
@@ -210,7 +210,7 @@ public object ServerCapabilityCatalog {
      * `\n` (l'indent de la nouvelle ligne) et `}` (l'alignement sur
      * l'ouvrant) — le périmètre borné du miroir ADR 0115.
      */
-    private fun optionsFormattingFrappé(): DocumentOnTypeFormattingOptions {
+    private fun onTypeFormattingOptions(): DocumentOnTypeFormattingOptions {
         val options = DocumentOnTypeFormattingOptions()
         options.firstTriggerCharacter = "\n"
         options.moreTriggerCharacter = listOf("}")

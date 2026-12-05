@@ -156,7 +156,7 @@ internal class ScanGenerated internal constructor() {
      *
      * @return la carte nom → déclaration (VIDE avant la première passe).
      */
-    internal fun publiées(): Map<String, DeclarationGeneree> = publiees
+    internal fun published(): Map<String, DeclarationGeneree> = publiees
 
     /**
      * Les racines GÉNÉRÉES d'une racine source (convention AGP) : les

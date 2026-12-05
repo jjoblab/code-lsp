@@ -43,6 +43,7 @@
 | L2 | `lsp-kotlin` (main/test/bench — vendor INTACT) + SPI + 37 fichiers `lsp-host` | 323 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite 677/677 verte, SPI renommé (KotlinLanguageEngineService), digeste re-signée |
 | L3 | `lsp-xml` (main/test) + SPI + 20 fichiers `lsp-host` | 106 réécrits | **LIVRÉ (04/12/2026, v2.0.0)** : suite verte, SPI renommé (XmlLanguageEngine), paquet jo.lspxml.resources couvert (filtre corpus affiné) |
 | L4 | `socle/index`, `socle/model`, `socle/testing`, `socle/ecj-art` | — | **CLOS PAR RETRAIT (04/12/2026)** : index/model/testing retirés du dépôt (intégration applicative — l'hôte CodeIDE sera réécrit autour des serveurs autonomes) ; `:ecj-art` gardé NON RENOMMÉ (shims câblés au jar ECJ patché : directives + noms de classes sur trois surfaces — risque > bénéfice) |
+| **L6** | reliquats du code EXISTANT après les lots L1-L3 (audit 05/12 soir) : pivots du `main` (`excédent`→`excess` dans FixerAdditionParameters, `evictée`→`evicted` dans CacheParse, `littéral`→`literal` dans CouleursDocumentXml, `formattingFrappé`→`onTypeFormatting` sur TOUTE la chaîne SPI Kotlin — api/session/arbre capacités/serveur/test, `optionsFormattingFrappé`→`onTypeFormattingOptions`, `publiées`→`published`, `implémentée`→`implemented`, `cachée`→`hidden`) + variables locales accentuées des tests (syntaxCassée, ignoré, muté(s), doré, levée, époque, zéro, etc.) + 2 classes de test renommées avec leur fichier (`Fiche052FoldingFaçadeTest`→`Fiche052FoldingFacadeTest`, `InférenceFabriquesStdlibTest`→`InferenceFabriquesStdlibTest`) | ~90 remplacements, 32 fichiers | **LIVRÉ (05/12/2026, suite)** : java 879/879, kotlin 690/690, xml 286/286, pont 20/20 — digeste re-signée |
 | L5 | option : déplacer `socle/ecj-art` sous `lsp-java/compagnons/ecj-art` (cosmétique — le chemin `:ecj-art` ne change PAS ; la question propriétaire « vendoring ecj » est tranchée : le compagnon PATCHÉ reste produit au build et embarqué dans `lib/` de la dist — vendor un binaire de 2,5 Mo ferait perdre la reproductibilité documentée du patch ASM) | — | option consignée |
 
 Ordre L1→L4 choisi : lsp-java d'abord (demande propriétaire), puis les
@@ -125,6 +126,18 @@ filtre « corpus de tests protégés » a été AFFINÉ — le PAQUET source
 `parameterActive` (fusion actif/active) réparée et suite 677/677 verte ;
 les appels hôte sur-traduits au L1 sur l'API xml française RÉSOLVENT
 désormais contre l'API renommée (same dictionary, même traduction).
+
+Jalons du lot L6 (05/12 soir) : le pont `:forge-bridge` était DÉJÀ conforme
+(écrit anglais dès le lot 2 — la règle du 04/12 s'applique au code NEUF) ;
+l'audit complet (identifiants accentués hors commentaires/chaînes, gabarits
+`${…}` compris, noms de test backtick traduits quand identifiants, pivots
+français type `Plage`/`MoteurJava` vérifiés = KDoc/seulement) a cerné ~90
+reliquats réels sur 32 fichiers. Les NOMS DE TEST en prose mi-française
+(`fun \`zéro-false-positive…\``) restent TELS QUELS : convention assumée des
+suites (prose de test, pas identifiants d'API — même choix que les lots
+L2/L3). Dictionnaire : composants du lot consignés (excédent, evictée,
+littéral, frappé, mutée…). Outil du lot : `scripts/renommage/lot_reliquats.py`
++ détecteur dédié `detecter_manques_pont.py`.
 
 Jalons du lot : plan + outil + dictionnaire (itéré) ; passe lsp-java +
 lsp-host + scripts + docs ; compile verte ; suite 862/862 verte ;

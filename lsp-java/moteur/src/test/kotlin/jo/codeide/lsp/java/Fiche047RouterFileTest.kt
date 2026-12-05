@@ -37,9 +37,9 @@ class Fiche047RouterFileTest {
         val srcApp = directory("src-app")
         environment.replaceContextModule(":app", listOf(srcApp))
         environment.routerFileModule = { path -> if (path.endsWith("App.java")) ":app" else null }
-        val engineRouté = environment.engineForFile("/projet/src/App.java")
-        assertSame(environment.engine(":app"), engineRouté, "routage nominal vers :app")
-        assertNotSame(environment.engine(), engineRouté, "distinct du défaut")
+        val routedEngine = environment.engineForFile("/projet/src/App.java")
+        assertSame(environment.engine(":app"), routedEngine, "routage nominal vers :app")
+        assertNotSame(environment.engine(), routedEngine, "distinct du défaut")
         // Un chemin non associé (routeur rendant null) retombe sur le défaut.
         assertSame(environment.engine(), environment.engineForFile("/projet/src/Autre.java"), "repli défaut")
     }

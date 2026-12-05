@@ -60,34 +60,34 @@ class P7RenameOnTest {
 
             // Application des édits (offsets par URI, en ordre inverse du document).
             val texts = mapOf(fileA.toUri().toString() to Files.readString(fileA), fileB.toUri().toString() to Files.readString(fileB))
-            val mutés = texts.toMutableMap()
+            val mutated = texts.toMutableMap()
             for ((uri, list) in locations.groupBy { it.uri }) {
-                val text = mutés[uri] ?: continue
-                var résultat = text
+                val text = mutated[uri] ?: continue
+                var result = text
                 for (location in list.sortedByDescending { it.range.start }) {
-                    résultat = résultat.substring(0, location.range.start) + "panierRenomme" + résultat.substring(location.range.end)
+                    result = result.substring(0, location.range.start) + "panierRenomme" + result.substring(location.range.end)
                 }
-                mutés[uri] = résultat
+                mutated[uri] = result
             }
-            for ((uri, text) in mutés) {
+            for ((uri, text) in mutated) {
                 Files.writeString(java.nio.file.Path.of(java.net.URI(uri)), text)
             }
-            println("P7: fichiers réécrits=${mutés.size}")
+            println("P7: fichiers réécrits=${mutated.size}")
         } finally {
             session.close()
         }
 
         // Re-diagnostic sur projet renommé (session NEUVE) + verdict oracle.
-        val sessionVérif = SocleConsistency.monterSession(listOf(root), jars)
+        val sessionCheck = SocleConsistency.monterSession(listOf(root), jars)
         try {
-            sessionVérif.refreshSources()
+            sessionCheck.refreshSources()
             var errorsEngine = 0
             for (file in listOf(fileA, fileB)) {
                 val uri = file.toUri().toString()
                 val text = Files.readString(file)
-                sessionVérif.open(uri, text)
-                errorsEngine += sessionVérif.diagnostics(uri).count { it.severity == jo.codeide.lsp.kotlin.api.SeverityKotlin.ERROR }
-                sessionVérif.close(uri)
+                sessionCheck.open(uri, text)
+                errorsEngine += sessionCheck.diagnostics(uri).count { it.severity == jo.codeide.lsp.kotlin.api.SeverityKotlin.ERROR }
+                sessionCheck.close(uri)
             }
             val oracle = SocleConsistency.oracleK2(listOf(fileA, fileB), jars)
             val errorsOracle = oracle.values.sumOf { it.size }
@@ -97,7 +97,7 @@ class P7RenameOnTest {
                 assertTrue(errorsOracle == 0, "P7 strict : erreurs oracle=$errorsOracle après renommage (usages oubliés ?)")
             }
         } finally {
-            sessionVérif.close()
+            sessionCheck.close()
         }
     }
 }

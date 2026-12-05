@@ -111,7 +111,7 @@ class ModeProfondK2Test {
     // ── L'échec du processus déporté n'est jamais une erreur moteur ──
 
     @Test
-    fun `tolérance---un-failure-of-processus-is-un-fallback-quiet`() {
+    fun `tolerance---un-failure-of-processus-is-un-fallback-quiet`() {
         val ancre = try {
             Class.forName("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
             true

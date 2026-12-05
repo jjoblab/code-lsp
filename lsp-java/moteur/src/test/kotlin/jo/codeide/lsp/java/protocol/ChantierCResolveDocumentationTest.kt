@@ -42,11 +42,11 @@ class ChantierCResolveDocumentationTest {
 
     @Test
     fun `resolve d'un type classpath rend the javadoc and l'import differe`() {
-        val sdk = sdkOfPoste() ?: return ignoré("SDK Android absent du poste")
+        val sdk = sdkOfPoste() ?: return ignored("SDK Android absent du poste")
         val jar = sdk.resolve("platforms/android-37.2/android.jar")
         val sources = sdk.resolve("sources/android-37.2")
         if (!Files.isRegularFile(jar) || !Files.isDirectory(sources)) {
-            return ignoré("SDK sans plateforme 37.2 ou sans sources")
+            return ignored("SDK sans plateforme 37.2 ou sans sources")
         }
 
         // 1. Le serveur VIVANT : environnement hôte avec le jar plateforme
@@ -152,7 +152,7 @@ class ChantierCResolveDocumentationTest {
     }
 
     /** Un ignore explicite (jamais vert silencieux). */
-    private fun ignoré(reason: String) {
+    private fun ignored(reason: String) {
         println("[ChantierC] test SDK ignoré : $reason")
     }
 

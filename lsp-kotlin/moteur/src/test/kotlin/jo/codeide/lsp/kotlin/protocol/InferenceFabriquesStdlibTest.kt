@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
  * propose `titre` SI `values` a rendu MutableSet<Note> (la chaîne
  * complète : fabrique → liaison → values → élément).
  */
-class InférenceFabriquesStdlibTest {
+class InferenceFabriquesStdlibTest {
 
     /** Le jar STDLIB du runtime (la fabrique y vit — miroir Fiche043). */
     private fun jarStdlib(): java.io.File =

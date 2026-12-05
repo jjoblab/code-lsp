@@ -134,7 +134,7 @@ class CapabilitiesTreeKotlinTest {
         try {
             val text = "fun demo() {\n"
             session.open("file:///frappe.kt", text)
-            val edits = session.formattingFrappé("file:///frappe.kt", text.length, '\n', 2)
+            val edits = session.onTypeFormatting("file:///frappe.kt", text.length, '\n', 2)
             assertEquals(1, edits.size, "une seule édition (le blanc de tête)")
             assertEquals("  ", edits.single().text, "deux espaces par ouverture nette de la ligne précédente")
             assertEquals(text.length, edits.single().range.start, "l'édition vise la NOUVELLE ligne (vide)")
@@ -152,13 +152,13 @@ class CapabilitiesTreeKotlinTest {
             session.open("file:///aligne.kt", text)
             // Le caret sur l'accolade fermante de la 3e ligne (indent 0 déjà juste).
             val fermente = text.lastIndexOf('}')
-            val juste = session.formattingFrappé("file:///aligne.kt", fermente + 1, '}', 2)
+            val juste = session.onTypeFormatting("file:///aligne.kt", fermente + 1, '}', 2)
             assertTrue(juste.isEmpty(), "une ligne déjà alignée ne reçoit AUCUNE édition")
             // Ligne trop indentée : l'édition ramène le blanc de tête à 0.
             val mauvais = "fun demo() {\n    calculer(1)\n        }\n"
             session.modifier("file:///aligne.kt", mauvais)
             val fermenteMauvais = mauvais.lastIndexOf('}')
-            val edits = session.formattingFrappé("file:///aligne.kt", fermenteMauvais + 1, '}', 2)
+            val edits = session.onTypeFormatting("file:///aligne.kt", fermenteMauvais + 1, '}', 2)
             assertEquals(1, edits.size, "une édition du blanc de tête")
             assertEquals("", edits.single().text, "l'accolade s'aligne sur la colonne 0 de son ouvrant")
         } finally {
@@ -173,11 +173,11 @@ class CapabilitiesTreeKotlinTest {
         try {
             session.open("file:///autre.kt", "val x = 1;")
             assertTrue(
-                session.formattingFrappé("file:///autre.kt", 10, ';', 2).isEmpty(),
+                session.onTypeFormatting("file:///autre.kt", 10, ';', 2).isEmpty(),
                 "un point-virgule ne déclenche RIEN",
             )
             assertTrue(
-                session.formattingFrappé("file:///inconnu.kt", 0, '\n', 2).isEmpty(),
+                session.onTypeFormatting("file:///inconnu.kt", 0, '\n', 2).isEmpty(),
                 "document inconnu = vide",
             )
         } finally {

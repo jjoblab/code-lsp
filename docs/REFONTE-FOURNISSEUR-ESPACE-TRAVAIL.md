@@ -71,13 +71,13 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 | **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | **LIVRÉ (05/12/2026)** — module `:forge-bridge` (contract/), codec JSON maison sans dépendance, 2 exemples versionnés (compose/hilt), 7 tests verts (aller-retour identique, refus version inconnue, refus modules dupliqués, aller-retour depuis le code) |
 | **2** | Pont `:forge-bridge` : `ForgeBridge` (connect/refresh/refreshModule, repli tolérant permanent), `JavaFeeder` (replaceContextModule + routeur plus-longue-racine + rapport honnête), `FileWorkspaceSource` (contrat `<racine>/.forge/workspace-contract.json`, empreinte digest) — 6 tests sur l'environnement vivant RÉEL | **LIVRÉ (05/12/2026)** |
 | **3** | Lanceurs : option `--forge <racine>` — **Java, Kotlin et XML LIVRÉS** (crochets SPI `ForgeBridgeHook` par serveur, découverts par ServiceLoader ; constructeur vivant côté serveur Kotlin = session alimentée, côté serveur XML = `XmlLanguageServer(session, engine)` NEUF ; exclusivité code 2 partout, repli tolérant, 3 tests d'options chacun) | **LIVRÉ (Java 05/12 matin, Kotlin+XML 05/12 suite)** |
-| **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir |
+| **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir — DÉPART SANS Forge possible (fixtures locales : `generatedRoots` + entrées de classpath générées posées à la main), valeur PLEINE avec le chantier 8 (génération réelle KSP/kapt côté Forge) |
 | **2-bis** | Comblement Kotlin : `KotlinFeeder` (agrégation multi-modules — racines frères Java comprises, jars + android.jar, empreintes sha-256 du contenu) poussée À CHAUD sur moteur (index partagé) + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
 | **2-ter** | Comblement XML : `XmlFeeder` (racines sources + `resourceDirs` des facettes, AAR EXPLOSÉS des entrées `aar`, plateforme = parent d'`androidJar`) poussée À CHAUD sur moteur + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
 | **3.5** | Embarquement du pont dans les distributions : `lspjava` (configuration `pontDistribution`, jar dans `lib/`, Class-Path manifeste, fumées `LauncherSmokeTest` 6/6) PUIS `lspkotlin` (`pontDistributionKotlin`) et `lspxml` (`pontDistributionXml`) — mêmes mécaniques, exclusivité code 2 et repli tolérant vérifiés sur les DÉPLOYÉS | **LIVRÉ (05/12/2026, suite)** |
-| **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge) |
-| **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir |
-| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir |
+| **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge — NE DÉPEND PAS du chantier 8 : c'est une PR de mutualisation du compagnon ecj-art) |
+| **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir — la surface moteur (`session.diagnostics` + `rafraichirSources`) existe déjà ; DÉPART SANS Forge possible (tests sur corpus projet réel), valeur pleine avec le K2 autorité du chantier 8 |
+| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir — **BLOQUÉS sur le chantier 8 Forge** : la validation de la double alimentation exige un FOURNISSEUR VIVANT qui produit le contrat (notifications de changement, re-résolution Gradle) ; le lot 7 (topologie mémoire) peut préparer ses mesures sur les corpus locaux |
 
 La publication (tag + Maven `raw.githubusercontent`/branche `maven`,
 comme Forge) n'a lieu qu'une fois TOUS les chantiers terminés — ce
@@ -144,3 +144,38 @@ concerné, sous couverture des suites existantes (690 / 283 tests).
   Convention consignée : les fichiers d'exemple sont la SORTIE CANONIQUE
   de l'écrivain (régénérés par lui, comme des golden). Non-régression :
   `build` (hors tests moteurs) VERT, tests moteurs non touchés.
+
+
+## 6. Reprise des lots 4-8 — dépendances au chantier 8 Forge (vérifiées 05/12 soir)
+
+État du dépôt Forge constaté au 05/12 soir (`git fetch`, `origin/main`
+= `29f7e31`) : **aucun chantier 8** — les branches distantes sont `main`,
+`chantier/0-banc-performances`, `fix/atelier-oom-manifeste-plateforme`,
+`maven` ; le chantier courant côté Forge est le **chantier 0** (banc de
+performances) ; aucune trace du protocole `workspace/open|changed|prepare`
+ni de la production du contrat dans le code. Le chantier 8 (Forge
+producteur du contrat) est donc INCOMMENCÉ côté Forge.
+
+Ce que chaque lot peut faire SANS le chantier 8, et ce qu'il attend :
+
+| Lot | Faisable dès maintenant (côté code-lsp seul) | Attend du chantier 8 Forge |
+|---|---|---|
+| **4** (classes générées) | La POLITIQUE (marquage light au LSP, résolution paresseuse des racines générées) + tests de cohérence sur des CONTRATS FIXTURES (`generatedRoots` + classpathEntrées générées écrits à la main) — le champ `generatedRoots` et la facette `kapt/ksp` existent DÉJÀ dans le contrat v1 (lot 1) | la GÉNÉRATION RÉELLE (KSP/kapt exécutés par Forge, racines peuplées par le moteur d'appareil, empreintes stables) |
+| **6** (diagnostics Kotlin 2 niveaux) | Le CÂBLAGE (diagnostic instantané résolveur déjà servi ; l'autorité au repos = rafraîchissement de passe `rafraichirSources` + re-poussée du contrat) + tests sur le corpus projet réel (`bancs/…`) | l'AUTORITÉ K2 de Forge (diagnostics du compilateur embarqué, protocole de changement) |
+| **7** (topologie mémoire) | Les MESURES (bancs empreinte/latence existants : `:java:bench`, `:kotlin:bench` — comparer régime figé vs vivant sur corpus) | les chiffres du fournisseur RÉEL (taille du contrat, fréquence des rafraîchissements) |
+| **8** (validation double alimentation) | RIEN d'honnête : la « double alimentation » (fournisseur vivant + repli disque) n'a de sens qu'avec un fournisseur VIVANT qui pousse des contrats qui CHANGENT | le fournisseur complet : notifications, re-résolution, changements de classpath en séance |
+| **5** (ECJ unique partagé) | PR indépendante côté Forge (mutualisation du compagnon ecj-art) — ne dépend NI du chantier 8 NI de cette branche | — |
+
+Point d'entrée pour la reprise : ce journal (§3 table des lots, §6
+présent), l'ADR racine `docs/adr/0001-fournisseur-espace-travail.md`,
+les exemples de contrat versionnés
+(`pont/forge-bridge/src/test/resources/contract/`), l'inventaire des API
+vivantes (§4 bis), et le rapport côté download/ du bac à sable
+(RAPPORT-REFONTE-LSP.md — copie de ce journal + tables).
+
+**Protocole côté pont AUJOURD'HUI** (à rappeler à la reprise) : le pont
+consomme la source FICHIER (`FileWorkspaceSource` :
+`<racine>/.forge/workspace-contract.json`) — le chantier 8 remplacera
+cela par la socket de protocole ; l'interface `WorkspaceContractSource`
+(`connect/refresh/refreshModule`) est DÉJÀ prête à porter un autre
+transport (le lot 2 n'a posé que la source fichier).

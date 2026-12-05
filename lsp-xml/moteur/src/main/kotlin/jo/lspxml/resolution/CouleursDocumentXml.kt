@@ -206,8 +206,8 @@ internal object CouleursDocumentXml {
         name: String,
     ): String? {
         val regex = Regex("<color\\s+name=\"$name\"\\s*>\\s*(#[0-9a-fA-F]+)\\s*</color>")
-        val littéral = regex.find(text)?.groupValues?.get(1) ?: return null
-        val hex = littéral.removePrefix("#")
+        val literal = regex.find(text)?.groupValues?.get(1) ?: return null
+        val hex = literal.removePrefix("#")
         return when (hex.length) {
             6 ->
                 "${Integer.parseInt(hex.substring(0, 2), 16)}," +

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir
 
 /**
  * Fiche 045 — SessionLangageKotlinK3Test : le contrat de session K3
- * (LSP_KOTLIN.md §5, K3 « symboles + complétion + survol + définition »)
+ * (LSP_KOTLIN.md §5, K3 « symboles + completion + survol + definition »)
  * — 21 comportements du cahier lsp-kotlin/docs/cahier-specifications-kotlin/.
  *
  * Le montage éprouve le CHEMIN DE PRODUCTION D6 (moteur nourricier par le
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.io.TempDir
  * kotlin-stdlib RÉEL et le jar android AOSP RÉEL du classpath de test
  * servent d'entrées d'appelables et de types (extensions véritables,
  * chaîne TextView→View véritable) ; des racines sources temporaires
- * portent les définitions inter-fichiers.
+ * portent les definitions inter-fichiers.
  *
  * Chaque comportement porte le nom exact du test source (identifiant de
  * traçabilité du cahier).
@@ -33,7 +33,7 @@ import org.junit.jupiter.api.io.TempDir
 @Suppress("LargeClass")
 class Fiche045SessionLanguageKotlinK3Test {
 
-    /** La racine temporaire des sources externes (définitions inter-fichiers). */
+    /** La racine temporaire des sources externes (definitions inter-fichiers). */
     @TempDir
     lateinit var root: Path
 
@@ -83,7 +83,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     // ── Complétion de noms ─────────────────────────────────────────────
 
     @Test
-    fun `complétion-name---locales,-members,-words-keys-per-préfixe`() {
+    fun `completion-name---locales,-members,-words-keys-per-préfixe`() {
         val session = session()
         val source =
             """
@@ -112,7 +112,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `complétion-name---types-of-classpath-with-auto-import`() {
+    fun `completion-name---types-of-classpath-with-auto-import`() {
         val session = session(jars = listOf(jarAndroid(), jarStdlib()))
         val source = "fun main() { val v: TextV }\n"
         val uri = "file:///main.kt"
@@ -132,7 +132,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     // ── Complétion membre ──────────────────────────────────────────────
 
     @Test
-    fun `complétion-member---field-and-méthode-the-long-of-the-chain-of-supertypes`() {
+    fun `completion-member---field-and-méthode-the-long-of-the-chain-of-supertypes`() {
         val session = session(jars = listOf(jarAndroid(), jarStdlib()))
         val source =
             """
@@ -163,7 +163,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `complétion-member---extensions-réelles-of-stdlib-on-String`() {
+    fun `completion-member---extensions-réelles-of-stdlib-on-String`() {
         // stdlib SEULE : java.lang.String n'y vit pas (la vue JVM n'y
         // propose RIEN) — seules les EXTENSIONS DÉCODÉES du stdlib réel
         // s'offrent : la matière de ce comportement.
@@ -180,7 +180,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `complétion-member---récepteur-of-type-project-(déclarations-of-the-class)`() {
+    fun `completion-member---récepteur-of-type-project-(déclarations-of-the-class)`() {
         val session = session()
         val source =
             """
@@ -205,7 +205,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `complétion-member---récepteur-non-résolu,-none-proposal-(D3)`() {
+    fun `completion-member---récepteur-non-résolu,-none-proposal-(D3)`() {
         val session = session()
         val source = "fun demo(x: Inconnu) { x. }\n"
         val uri = "file:///inconnu.kt"
@@ -220,7 +220,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `complétion-import---sub-pkgs-of-pkg-tapé`() {
+    fun `completion-import---sub-pkgs-of-pkg-tapé`() {
         val session = session(jars = listOf(jarAndroid(), jarStdlib()))
         val source = "import android.wid\n"
         val uri = "file:///imports.kt"
@@ -478,7 +478,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     // ── Définition ─────────────────────────────────────────────────────
 
     @Test
-    fun `définition---locale-of-document-current-(range-of-name)`() {
+    fun `definition---locale-of-document-current-(range-of-name)`() {
         val session = session()
         val source = "fun demo() { val titre = 1 }\n"
         val uri = "file:///def.kt"
@@ -492,7 +492,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `définition---déclaration-d'un-other-file-some-roots-sources`() {
+    fun `definition---déclaration-d'un-other-file-some-roots-sources`() {
         Files.createDirectories(root.resolve("demo"))
         val fileOther = root.resolve("demo/Autre.kt")
         Files.writeString(fileOther, "package demo\n\nclass Autre { fun biz() { } }\n")
@@ -512,7 +512,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `définition---target-classpath,-list-vide-(D3-documenté)`() {
+    fun `definition---target-classpath,-list-vide-(D3-documenté)`() {
         val session = session(jars = listOf(jarAndroid(), jarStdlib()))
         val source =
             """
@@ -522,7 +522,7 @@ class Fiche045SessionLanguageKotlinK3Test {
             """.trimIndent()
         val uri = "file:///classpath.kt"
         session.open(uri, source)
-        // `creer` est une fonction du PROJET → définition locale ; la
+        // `creer` est une fonction du PROJET → definition locale ; la
         // cible TYPE (TextView) elle-même rend vide : pas d'URI de
         // bibliothèque (D3 documenté).
         val definitions = session.definition(uri, source.indexOf("creer()") + 1)
@@ -544,7 +544,7 @@ class Fiche045SessionLanguageKotlinK3Test {
     }
 
     @Test
-    fun `après-close---définirClasspath-and-requêtes-are-some-no-ops`() {
+    fun `after-close---définirClasspath-and-requêtes-are-some-no-ops`() {
         val session = session()
         session.close()
         session.definirClasspath(ClasspathKotlin(entries = emptyList(), rootsSources = emptyList()))
