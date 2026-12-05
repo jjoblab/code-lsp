@@ -113,16 +113,37 @@ val ecjArtDistribution: Configuration = configurations.create("ecjArtDistributio
     isCanBeResolved = true
 }
 
+// Lot 3 de la refonte fournisseur d'espace de travail (docs/REFONTE-
+// FOURNISSEUR-ESPACE-TRAVAIL.md) : le PONT est le second compagnon de la
+// distribution. Résolu depuis la sortie du projet :forge-bridge (son jar
+// + le service META-INF/services du crochet SPI ForgeBridgeHook) —
+// MÉCANIQUE IDENTIQUE à ecj-art : le moteur ne dépend PAS du pont à la
+// compilation (ce serait circulaire : le pont dépend de :java), le jar
+// du pont vit À CÔTÉ dans lib/ et le Class-Path du manifeste du jar
+// lanceur le résout — ServiceLoader découvre alors le crochet et
+// `--forge <projet>` fonctionne dans la distribution livrée.
+val pontDistribution: Configuration = configurations.create("pontDistribution") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     "ecjArtDistribution"(project(mapOf("path" to ":ecj-art", "configuration" to "sortieEcjArt")))
+    "pontDistribution"(project(mapOf("path" to ":forge-bridge", "configuration" to "runtimeElements")))
 }
 
 // Noms RELATIFS des jars frères de lib/ (le Class-Path du manifeste) :
 // fournisseur PARESSEUX — résolu uniquement à l'exécution (aucune résolution
 // réseau en phase de configuration, convention du dépôt), et consigné comme
 // ENTRÉE du jar lanceur : changer une dépendance invalide le jar.
+// Le pont forge-bridge rejoint la liste : son jar est dédupliqué par nom
+// (runtimeElements du pont résout AUSSI :java, déjà livré par le jar
+// lanceur — seule sa PREMIÈRE apparition compte dans le Class-Path).
 val nomsJarsLib = provider {
-    (ecjArtDistribution.resolve() + configurations.runtimeClasspath.get().filter { it.isFile })
+    (ecjArtDistribution.resolve() +
+        pontDistribution.resolve().filter { it.name.startsWith("forge-bridge") } +
+        configurations.runtimeClasspath.get().filter { it.isFile })
+        .distinctBy { it.name }
         .joinToString(" ") { it.name }
 }
 
@@ -159,6 +180,12 @@ val preparerDistribution = tasks.register<Sync>("preparerDistribution") {
     into("lib") {
         from(jarLanceur)
         from(ecjArtDistribution)
+        // Le pont forge-bridge : SEUL son propre jar (les autres fichiers
+        // résolus par pontDistribution sont les artefacts :java déjà livrés
+        // par le jar lanceur — les dédupliquer évite les doublons de lib/).
+        from(pontDistribution) {
+            include { it.name.startsWith("forge-bridge") }
+        }
         from(configurations.runtimeClasspath)
     }
     into("bin") {

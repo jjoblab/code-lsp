@@ -91,6 +91,54 @@ class LauncherSmokeTest {
     }
 
     /**
+     * forgeExclusiveUsageError — la distribution EMBARQUE le pont : le
+     * mélange `--forge` + `--jar` est refusé (exclusivité du régime vivant,
+     * code 2) sur le JAR DÉPLOYÉ, preuve que l'analyse d'options du lot 3
+     * vit dans la distribution livrée.
+     */
+    @Test
+    fun forgeExclusiveUsageError() {
+        assumeTrue(jar != null, "distribution lspjava absente — fumée sautée (raison : pas de build de distribution)")
+        val process = ProcessBuilder(java, "-jar", jar!!.absolutePath, "--forge", "/tmp", "--jar", "un.jar")
+            .start()
+        val output = InputStreamReader(process.errorStream, Charsets.UTF_8).readText()
+        val code = process.waitFor()
+        assertEquals(2, code, "code de sortie du mélange --forge + --jar")
+        assertTrue("--forge est EXCLUSIF" in output, "stderr explique l'exclusivité : $output")
+    }
+
+    /**
+     * forgeSessionStartsTolerantly — `--forge` SANS contrat démarre quand
+     * même la session (repli tolérant du pont : le moteur vit sur sa
+     * dérivation disque et le rootUri annoncé) : initialize répond
+     * serverInfo — le pont embarqué ne casse JAMAIS la session.
+     */
+    @Test
+    fun forgeSessionStartsTolerantly() {
+        assumeTrue(jar != null, "distribution lspjava absente — fumée sautée (raison : pas de build de distribution)")
+        val project = Files.createTempDirectory("smoke-forge-sans")
+        val process = ProcessBuilder(java, "-jar", jar!!.absolutePath, "--forge", project.toAbsolutePath().toString())
+            .redirectErrorStream(false)
+            .start()
+        drainStderr(process)
+        try {
+            val reader = JsonRpcReader(process.inputStream)
+            write(process.outputStream, request(1, "initialize", initializeParams(project.toFile())))
+            val initialized = reader.await(1)
+            val result = assertNotNull(initialized?.get("result")?.asJsonObject, "initialize rend un résultat (repli tolérant)")
+            assertEquals("lspjava", result.getAsJsonObject("serverInfo").get("name").asString, "serverInfo.name en repli")
+            write(process.outputStream, request(2, "shutdown", JsonObject()))
+            reader.await(2)
+            write(process.outputStream, notification("exit", JsonObject()))
+            assertTrue(process.waitFor(90, TimeUnit.SECONDS), "exit arrête le processus sous 90 s")
+            assertEquals(0, process.exitValue(), "code de sortie propre")
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            project.toFile().deleteRecursively()
+        }
+    }
+
+    /**
      * completeStdioSession — le parcours d'un éditeur : initialize
      * (serverInfo + capabilities), initialized, didOpen d'une classe réelle,
      * hover QUI RÉSOUT (le moteur ecj a chargé et analysé), shutdown,

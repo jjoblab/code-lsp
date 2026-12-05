@@ -25,6 +25,7 @@ bin/lspjava --racine /chemin/du/projet
 | `--stdio` | transport stdio (défaut) |
 | `--port <N>` | transport TCP sur localhost ; `0` = port libre, affiché sur stderr |
 | `--racine <rép>` | racine du projet analysé (défaut : `rootUri` de `initialize`) |
+| `--forge <rép>` | régime VIVANT : le projet est servi par un fournisseur d'espace de travail (contrat `<rép>/.forge/workspace-contract.json`) — EXCLUSIF avec `--jar`, `--source`, `--android-jar` (le fournisseur apporte le classpath lui-même) |
 | `--source <rép>` | racine source ADDITIONNELLE — répétable (modules frères, générés) |
 | `--jar <fichier>` | jar du classpath du projet — répétable, ordre conservé (les `-sources.jar` du cache Gradle nourrissent la source décompilée) |
 | `--android-jar <f>` | `android.jar` de la plateforme — allume le régime pré-classpath (`android.*`, modèle Android) |
@@ -46,6 +47,8 @@ lib/lspjava.jar                jar du serveur : moteur + lanceur, Main-Class
                                et Class-Path dans le manifeste
 lib/ecj-3.40.0-art.jar         compilateur ecj 3.40.0 patché (compagnon,
                                EPL-2.0 — jamais fusionné dans lspjava.jar)
+lib/forge-bridge-<v>.jar      le pont « espace de travail » (crochet SPI
+                               découvert par ServiceLoader — allume --forge)
 lib/*.jar                      dépendances tierces (lsp4j EPL-2.0, gson,
                                kotlin-stdlib Apache-2.0)
 LICENSE, NOTICE                Apache-2.0 et chaîne de licences
