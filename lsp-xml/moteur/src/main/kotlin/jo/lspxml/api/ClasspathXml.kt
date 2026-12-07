@@ -43,12 +43,19 @@ import java.io.File
  *           provenance `ClasspathEntry.aar` du modèle v8, adaptée par
  *           la façade) ; vide = sans ressources de bibliothèques
  *           (projet + framework seuls, le régime historique).
+ * @property fichiersRTxt les `R.txt` des AAR EXPLOSÉS du fournisseur
+ *           d'espace de travail (lot 4 — le pont les sert quand le
+ *           fournisseur a fait l'explosion) : les R TRANSITIFS des
+ *           bibliothèques SANS re-dézipper. Complément de
+ *           [rootsAar] (les dossiers `res/` explosés peuvent y figurer
+ *           comme racines sources) ; vide = régime historique seul.
  */
 public data class ClasspathXml(
     public val directoryPlateforme: File?,
     public val rootsSources: List<File>,
     public val viewNames: ViewNamesXml?,
     public val rootsAar: List<File> = emptyList(),
+    public val filesRTxt: List<File> = emptyList(),
 )
 
 /**

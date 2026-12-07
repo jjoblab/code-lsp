@@ -99,6 +99,30 @@ public data class AndroidFacet(
     public val resValues: Map<String, String> = emptyMap(),
     public val buildConfigFields: Map<String, String> = emptyMap(),
     public val androidJar: String? = null,
+    public val explodedAars: List<ExplodedAar> = emptyList(),
+)
+
+/**
+ * Un AAR explosé de la facette — miroir volontaire du format d'explosion
+ * v4 du fournisseur Forge (lot 4 : le `R.txt` y est EXTRAIT — les R
+ * TRANSITIFS des bibliothèques pour l'éditeur, sans re-dézipper).
+ *
+ * Les chemins sont ABSOLUS ; chaque champ VIDE = la partie absente de CET
+ * AAR (un AAR sans ressources n'a ni `res/` ni `R.txt` non vide).
+ *
+ * @property coordinate la coordonnée Maven de l'AAR (`g:a:v`).
+ * @property directory le répertoire d'explosion (chemin absolu).
+ * @property manifest le manifeste fusionnable (chemin absolu ; vide sinon).
+ * @property resDirectory le répertoire `res/` (chemin absolu ; vide sinon).
+ * @property rTxt le `R.txt` de l'AAR (chemin absolu ; vide sinon) — la
+ *   SOURCE DES R DES BIBLIOTHÈQUES pour les classes light du moteur.
+ */
+public data class ExplodedAar(
+    public val coordinate: String,
+    public val directory: String,
+    public val manifest: String = "",
+    public val resDirectory: String = "",
+    public val rTxt: String = "",
 )
 
 /**

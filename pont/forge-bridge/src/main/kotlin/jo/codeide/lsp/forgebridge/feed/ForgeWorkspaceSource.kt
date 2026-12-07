@@ -9,6 +9,7 @@ package jo.codeide.lsp.forgebridge.feed
 
 import jo.codeide.lsp.forgebridge.contract.AndroidFacet
 import jo.codeide.lsp.forgebridge.contract.ClasspathEntry
+import jo.codeide.lsp.forgebridge.contract.ExplodedAar
 import jo.codeide.lsp.forgebridge.contract.ImportGap
 import jo.codeide.lsp.forgebridge.contract.KotlinProbe
 import jo.codeide.lsp.forgebridge.contract.WorkspaceContract
@@ -262,6 +263,15 @@ public class ForgeWorkspaceSource(
         resValues = data.resValues().associate { "${it.type()}:${it.name()}" to it.value() },
         buildConfigFields = data.buildConfigFields().associate { it.name() to "${it.type()} ${it.value()}" },
         androidJar = data.androidJar(),
+        explodedAars = data.aars().map { aar ->
+            ExplodedAar(
+                coordinate = aar.coordinate(),
+                directory = aar.directory(),
+                manifest = aar.manifest(),
+                resDirectory = aar.resDirectory(),
+                rTxt = aar.rTxt(),
+            )
+        },
     )
 
     /** Le fichier d'origine des écarts d'import (le descripteur du projet). */

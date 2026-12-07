@@ -62,6 +62,10 @@ public object ContractCodec {
     private const val KEY_RES_VALUES: String = "resValues"
     private const val KEY_BUILD_CONFIG_FIELDS: String = "buildConfigFields"
     private const val KEY_ANDROID_JAR: String = "androidJar"
+    private const val KEY_EXPLODED_AARS: String = "explodedAars"
+    private const val KEY_DIRECTORY: String = "directory"
+    private const val KEY_RES_DIRECTORY: String = "resDirectory"
+    private const val KEY_R_TXT: String = "rTxt"
     private const val KEY_COORDINATE: String = "coordinate"
     private const val KEY_JAR: String = "jar"
     private const val KEY_SHA: String = "sha256"
@@ -256,6 +260,20 @@ public object ContractCodec {
         facet.androidJar?.let {
             out.append(",\n        \"$KEY_ANDROID_JAR\": ${quote(it)}")
         }
+        if (facet.explodedAars.isNotEmpty()) {
+            out.append(",\n        \"$KEY_EXPLODED_AARS\": [")
+            out.append(
+                facet.explodedAars.joinToString(",\n        ") { aar ->
+                    "{\n            \"${KEY_COORDINATE}\": ${quote(aar.coordinate)}" +
+                        ",\n            \"${KEY_DIRECTORY}\": ${quote(aar.directory)}" +
+                        ",\n            \"${KEY_MANIFEST}\": ${quote(aar.manifest)}" +
+                        ",\n            \"${KEY_RES_DIRECTORY}\": ${quote(aar.resDirectory)}" +
+                        ",\n            \"${KEY_R_TXT}\": ${quote(aar.rTxt)}" +
+                        "\n        }"
+                },
+            )
+            out.append("]")
+        }
         out.append("\n      }")
     }
 
@@ -384,7 +402,22 @@ public object ContractCodec {
         resValues = stringMap(KEY_RES_VALUES),
         buildConfigFields = stringMap(KEY_BUILD_CONFIG_FIELDS),
         androidJar = optionalString(KEY_ANDROID_JAR),
+        explodedAars = aarList(KEY_EXPLODED_AARS),
     )
+
+    /** La liste des AAR explosés de la facette (vide par défaut). */
+    private fun ObjectNode.aarList(key: String): List<ExplodedAar> {
+        val node = optionalArray(key) ?: return emptyList()
+        return node.items.filterIsInstance<ObjectNode>().map { aar ->
+            ExplodedAar(
+                coordinate = aar.stringOf(KEY_COORDINATE, "AAR explosé"),
+                directory = aar.stringOf(KEY_DIRECTORY, "AAR explosé"),
+                manifest = aar.optionalString(KEY_MANIFEST) ?: "",
+                resDirectory = aar.optionalString(KEY_RES_DIRECTORY) ?: "",
+                rTxt = aar.optionalString(KEY_R_TXT) ?: "",
+            )
+        }
+    }
 
     /** Traduit un nœud objet en sonde Kotlin. */
     private fun ObjectNode.toProbe(): KotlinProbe = KotlinProbe(

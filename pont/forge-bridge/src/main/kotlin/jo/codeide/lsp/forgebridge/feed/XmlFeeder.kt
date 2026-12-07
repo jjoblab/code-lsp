@@ -74,11 +74,24 @@ public class XmlFeeder(
             ?.parent
             ?.let { it.toFile() }
 
+        // Lot 4 : les R.txt des AAR EXPLOSÉS de la facette — les R
+        // TRANSITIFS des bibliothèques (le fournisseur a déjà extrait le
+        // R.txt de chaque AAR, le moteur ne re-dézippe RIEN).
+        val filesRTxt = contract.modules
+            .flatMap { it.android?.explodedAars ?: emptyList() }
+            .map { it.rTxt }
+            .filter { it.isNotBlank() }
+            .map(Paths::get)
+            .filter { Files.isRegularFile(it) }
+            .map { it.toFile() }
+            .distinct()
+
         val classpath = jo.lspxml.api.ClasspathXml(
             directoryPlateforme = platformDir,
             rootsSources = rootsSources,
             viewNames = null,
             rootsAar = rootsAar,
+            filesRTxt = filesRTxt,
         )
         // LE RÔLE D'HÔTE (contrat ADR 0211) : moteur D'ABORD (sa passe
         // alimente l'index des ressources sur son fil de fond), session

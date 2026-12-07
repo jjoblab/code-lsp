@@ -305,6 +305,74 @@ internal class IndexResources {
         rootsResConnues = emptySet()
     }
 
+    /**
+     * (Re)définit les `R.txt` des AAR EXPLOSÉS du fournisseur d'espace de
+     * travail (lot 4 — le pont `:forge-bridge` les sert) : les R
+     * TRANSITIFS des bibliothèques, SANS re-dézipper l'AAR (le
+     * fournisseur a déjà explosé, le R.txt y est extrait — format
+     * d'explosion v4 de Forge).
+     *
+     * Idempotent par empreinte (chemin + mtime — miroir de
+     * [definirAar]) : un R.txt inchangé n'est JAMAIS relu ; un R.txt
+     * DISPARU de la liste purge ses entrées. Un R.txt illisible est
+     * IGNORÉ silencieusement (X4 : jamais d'ERROR sous doute — la
+     * complétion de bibliothèque dégrade, la session vit).
+     */
+    internal fun definirRTxt(newRTxt: List<File>) {
+        aarsAlimentes = true
+        // Garde du lot 4 : une liste VIDE de R.txt n'est PAS une demande de
+        // purge — c'est le régime SANS fournisseur (les AAR déjà indexés
+        // restent : les DEUX volets vivent leurs vies, seuls les R.txt
+        // listés sont gérés ici).
+        if (newRTxt.isEmpty()) return
+        val live = mutableSetOf<String>()
+        for (rTxt in newRTxt.sortedBy { it.path }) {
+            live.add(rTxt.path)
+            if (!rTxt.isFile) {
+                // Le R.txt a DISPARU du disque alors qu'il est encore
+                // listé : ses entrées partent (l'index ne ment jamais —
+                // miroir de l'AAR disparu de definirAar).
+                removeAar(rTxt.path)
+                fingerprintsAar.remove(rTxt.path)
+                continue
+            }
+            val mtime = rTxt.lastModified()
+            if (fingerprintsAar[rTxt.path] == mtime) continue
+            removeAar(rTxt.path)
+            fingerprintsAar[rTxt.path] = mtime
+            lireRTxt(rTxt)
+        }
+        purgerAar(live)
+    }
+
+    /**
+     * Lit un `R.txt` (une ENTRÉE par ligne : `int <type> <Nom> 0x…`) —
+     * le format du générateur de ressources Android : type en MINUSCULES,
+     * nom TEL QUEL, les champs internes (`int[] styleable …` et leurs
+     * indices `int styleable Nom_index N`) sont ignorés (l'éditeur ne
+     * complète pas les tableaux d'attributs).
+     */
+    @Suppress("SwallowedException")
+    private fun lireRTxt(rTxt: File) {
+        try {
+            for (ligne in rTxt.readLines()) {
+                val parts = ligne.trim().split(' ', '\t')
+                if (parts.size < 3) continue
+                val type = parts[1].lowercase()
+                val name = parts[2]
+                if (type.isEmpty() || name.isEmpty()) continue
+                if (type == "styleable") continue
+                recordLib(type, name, rTxt)
+            }
+            doutesAar.remove(rTxt.path)
+        } catch (t: Throwable) {
+            // R.txt illisible : sans empreinte (la reprise le retentera),
+            // le doute marqué reste le signalement X4.
+            fingerprintsAar.remove(rTxt.path)
+            doutesAar.add(rTxt.path)
+        }
+    }
+
     // ── Scan ───────────────────────────────────────────────────────
 
     /** Parcourt `res/` : chaque sous-dossier est une FAMILLE. */

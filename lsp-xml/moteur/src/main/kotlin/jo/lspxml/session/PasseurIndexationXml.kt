@@ -305,6 +305,11 @@ internal class PasseurIndexationXml(
                         counters,
                     )
                 index.definirAar(aars, observationAar)
+                // Lot 4 : les R.txt des AAR EXPLOSÉS du fournisseur
+                // (R transitifs des bibliothèques — l'explosion a déjà eu
+                // lieu, on ne re-dézippe RIEN) ; sans observation (lecture
+                // unitaire rapide, l'événement de phase couvre la période).
+                index.definirRTxt(classpath.filesRTxt)
                 durationAar = System.currentTimeMillis() - startAar
             }
             if (counters.cancelled) {

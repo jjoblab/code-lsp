@@ -58,6 +58,10 @@ public data class ContractAndroidEngine(
     public val nonFinalResIds: Boolean = false,
     public val resValues: Map<String, String> = emptyMap(),
     public val buildConfigFields: Map<String, String> = emptyMap(),
+    /** Les `R.txt` des AAR EXPLOSÉS du fournisseur d'espace de travail
+     *  (lot 4 — R transitifs des bibliothèques, sans re-dézipper) ;
+     *  vide = régime historique (scan projet seul). */
+    public val filesRTxt: List<Path> = emptyList(),
 ) {
     /** Vrai ssi ce contrat active AU MOINS une classe light (R au minimum). */
     public val active: Boolean get() = namespace.isNotEmpty() && directoriesRes.isNotEmpty()

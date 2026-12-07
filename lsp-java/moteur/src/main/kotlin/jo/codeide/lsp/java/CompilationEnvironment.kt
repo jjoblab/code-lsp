@@ -89,6 +89,12 @@ public class CompilationEnvironment(
         val jars: List<Path>,
         val levelRequest: String?,
         val projectAndroid: jo.codeide.lsp.java.androidproject.ContractAndroidEngine?,
+        /** Lot 4 : vrai ssi le module est ALIMENTÉ par un fournisseur
+         *  d'espace de travail (le pont) — la dérivation disque
+         *  (`build.gradle` relu par `ModelAndroidDerived`) est ÉTEINTE
+         *  pour lui : le fournisseur est la source de vérité, la lecture
+         *  Gradle ne reste qu'en REPLI (module non alimenté). */
+        val fedByWorkspace: Boolean = false,
     )
 
     /**
@@ -486,7 +492,10 @@ public class CompilationEnvironment(
      * @param racines les racines sources (doivent exister).
      * @param jars les jars du classpath du module.
      * @param niveau le niveau Java demandé (null = conserver l'ancien).
-     * @param projetAndroid le contrat Android sync (null = dérivation disque).
+     * @param projetAndroid le contrat Android sync (null = dérivation disque —
+     *   sauf si le module est déjà ALIMENTÉ par le fournisseur d'espace
+     *   de travail : un pont qui confirme « pas de facette Android » a
+     *   raison, la dérivation ne la cherche pas).
      */
     public fun replaceContextModule(
         module: String?,
@@ -498,7 +507,14 @@ public class CompilationEnvironment(
         lock.withLock {
             val key = normalize(module)
             val old = contexts[key]
-            applyReplacement(key, roots, jars, level ?: old?.levelRequest, projectAndroid, old)
+            applyReplacement(
+                key, roots, jars, level ?: old?.levelRequest, projectAndroid, old,
+                // Lot 4 : la pose du contrat Android par le PONT (n'importe
+                // quelle valeur, facette ou null-avéré) marque le module
+                // ALIMENTÉ — la lecture `build.gradle` de la dérivation est
+                // éteinte pour lui (le fournisseur est la source de vérité).
+                fedByWorkspace = true,
+            )
         }
     }
 
@@ -684,9 +700,27 @@ public class CompilationEnvironment(
         projectAndroid: jo.codeide.lsp.java.androidproject.ContractAndroidEngine?,
         old: ContextModule?,
     ) {
+        // Lot 4 : le drapeau d'alimentation est TRANSMIS par le poseur du
+        // contexte (replaceContextModule avec projet Android = le pont) —
+        // un remplacement interne (niveau seul) le CONSERVE (un module
+        // alimenté ne redevient JAMAIS non alimenté par un remplacement
+        // interne ; seul un contextModule SANS drapeau l'éteint).
+        applyReplacement(key, roots, jars, level, projectAndroid, old, old?.fedByWorkspace ?: false)
+    }
+
+    /** Les sémantiques replaceAll avec drapeau d'alimentation (lot 4). */
+    private fun applyReplacement(
+        key: String,
+        roots: List<Path>,
+        jars: List<Path>,
+        level: String?,
+        projectAndroid: jo.codeide.lsp.java.androidproject.ContractAndroidEngine?,
+        old: ContextModule?,
+        fedByWorkspace: Boolean,
+    ) {
         // Garde : les racines doivent exister (fiche 047 — fixtures réelles).
         val rootsValidees = roots.filter { Files.isDirectory(it) }
-        val new = ContextModule(rootsValidees, jars, level, projectAndroid)
+        val new = ContextModule(rootsValidees, jars, level, projectAndroid, fedByWorkspace)
         if (old != null && old == new) {
             return // no-op système : même moteur, zéro notification
         }
@@ -789,7 +823,12 @@ public class CompilationEnvironment(
         compliance = context.levelRequest ?: complianceDefaut,
         levelRequest = context.levelRequest,
         indexNames = indexNames,
-        projectAndroid = context.projectAndroid ?: deriveAndroid(context.roots),
+        // Lot 4 : la dérivation disque (lecture `build.gradle` de
+        // `ModelAndroidDerived`) ne court qu'en REPLI — un module ALIMENTÉ
+        // par le fournisseur d'espace de travail ne relit PAS Gradle : le
+        // fournisseur a déjà répondu (facette complète ou « pas Android »).
+        projectAndroid = context.projectAndroid
+            ?: if (context.fedByWorkspace) null else deriveAndroid(context.roots),
     )
 
     /**

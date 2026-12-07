@@ -43,6 +43,54 @@ import java.util.TreeMap
  */
 public class RepositoryResources(directories: List<Path>) {
 
+    /**
+     * Constructeur du lot 4 : les `R.txt` des AAR EXPLOSÉS du fournisseur
+     * d'espace de travail rejoignent le référentiel — les R TRANSITIFS
+     * des bibliothèques (`R.layout` d'androidx y vit) SANS re-dézipper
+     * l'AAR : le fournisseur a déjà extrait le R.txt (format d'explosion
+     * v4 de Forge), le référentiel ne fait que LIRE.
+     *
+     * Une entrée R.txt y est enregistrée comme ressource du FICHIER R.txt
+     * (la navigation « R.x → déclarant » pointe le R.txt — honnête : la
+     * ressource vient de la bibliothèque, pas d'un XML du projet).
+     *
+     * @param directories les dossiers `res/` du module (scan complet).
+     * @param filesRTxt les `R.txt` des AAR explosés (chemins absolus ;
+     *   un fichier absent ou illisible est IGNORÉ — tolérant).
+     */
+    public constructor(
+        directories: List<Path>,
+        filesRTxt: List<Path>,
+    ) : this(directories) {
+        for (rTxt in filesRTxt) {
+            lireRTxt(rTxt)
+        }
+    }
+
+    /**
+     * Lit un `R.txt` de bibliothèque (une ENTRÉE par ligne :
+     * `int <type> <Nom> 0x…`) — miroir du format R.txt du côté XML. Les
+     * `styleable` (tableaux d'attributs et leurs indices) sont ignorés :
+     * la classe light `R` n'expose pas les tableaux.
+     */
+    @Suppress("SwallowedException")
+    private fun lireRTxt(rTxt: Path) {
+        if (!Files.isRegularFile(rTxt)) return
+        try {
+            for (ligne in Files.readAllLines(rTxt)) {
+                val parts = ligne.trim().split(' ', '\t')
+                if (parts.size < 3) continue
+                val type = parts[1].lowercase()
+                val name = parts[2]
+                if (type.isEmpty() || type == "styleable") continue
+                record(type, name, rTxt, 0)
+            }
+        } catch (error: java.io.IOException) {
+            // R.txt illisible : la ressource de bibliothèque est absente,
+            // le référentiel reste celui du scan projet — jamais d'erreur.
+        }
+    }
+
     /** Une ressource déclarée (une ou plusieurs configurations/fichiers). */
     public data class Resource(
         /** Type R (`layout`, `id`, `string`…). */

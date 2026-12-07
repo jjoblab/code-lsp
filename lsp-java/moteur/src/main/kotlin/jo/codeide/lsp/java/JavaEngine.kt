@@ -151,7 +151,12 @@ public class JavaEngine(
     private val repositoryResources: jo.codeide.lsp.java.androidproject.RepositoryResources? by lazy {
         val contract = projectAndroid ?: return@lazy null
         if (!contract.active) return@lazy null
-        jo.codeide.lsp.java.androidproject.RepositoryResources(contract.directoriesRes)
+        // Lot 4 : les R.txt des AAR explosés du fournisseur rejoignent le
+        // scan (R transitifs des bibliothèques) ; vide au régime historique.
+        jo.codeide.lsp.java.androidproject.RepositoryResources(
+            contract.directoriesRes,
+            contract.filesRTxt,
+        )
     }
 
     /**
@@ -180,7 +185,10 @@ public class JavaEngine(
         }
         jo.codeide.lsp.java.androidproject.ClassesLegereAndroid(
             contract,
-            repositoryResources ?: jo.codeide.lsp.java.androidproject.RepositoryResources(contract.directoriesRes),
+            repositoryResources ?: jo.codeide.lsp.java.androidproject.RepositoryResources(
+                contract.directoriesRes,
+                contract.filesRTxt,
+            ),
             probe,
         )
     }

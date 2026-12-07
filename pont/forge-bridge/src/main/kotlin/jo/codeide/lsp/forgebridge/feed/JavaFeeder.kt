@@ -151,6 +151,13 @@ public class JavaFeeder(
             nonFinalResIds = facet.nonFinalResIds,
             resValues = facet.resValues,
             buildConfigFields = facet.buildConfigFields,
+            // Lot 4 : les R.txt des AAR EXPLOSÉS du fournisseur (R
+            // transitifs des bibliothèques) — existants seuls.
+            filesRTxt = facet.explodedAars
+                .map { it.rTxt }
+                .filter { it.isNotBlank() }
+                .map(Paths::get)
+                .filter { Files.isRegularFile(it) },
         )
 }
 

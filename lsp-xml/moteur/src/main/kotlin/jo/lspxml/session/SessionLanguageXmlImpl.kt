@@ -186,6 +186,10 @@ internal class SessionLanguageXmlImpl(
             // (même loi incrémentale — un conteneur inchangé n'est jamais
             // re-décodé).
             indexResources.definirAar(classpath.rootsAar)
+            // Lot 4 : les R.txt des AAR EXPLOSÉS du fournisseur d'espace
+            // de travail (R transitifs des bibliothèques, sans re-dézipper
+            // — le fournisseur a déjà explosé les AAR).
+            indexResources.definirRTxt(classpath.filesRTxt)
         }
     }
 
@@ -875,6 +879,7 @@ override fun formatter(uri: String, tailleIndentation: Int): List<EditXml> {
         val classpathCurrent = classpath ?: return
         indexResources.definir(classpathCurrent.rootsSources)
         indexResources.definirAar(classpathCurrent.rootsAar)
+        indexResources.definirRTxt(classpathCurrent.filesRTxt)
     }
 
     override fun close() {
