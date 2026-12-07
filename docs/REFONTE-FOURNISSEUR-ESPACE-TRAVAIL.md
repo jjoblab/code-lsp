@@ -360,3 +360,41 @@ complète). Baseline re-signée (`997476f`, `-Dparite.majBase=true
 --rerun-tasks`) ; le tag v2.2.0 a été REPOUSSÉ sur ce commit (le premier
 positionnement avait échoué avant toute publication — GitHub Packages
 n'a rien reçu, la garde 409 n'a jamais eu à jouer).
+
+## 11. Session du 08/12 — Forge v0.4.10 : la revue du propriétaire, l'épingle et le client suivis
+
+La mission de relecture (« voir s'il l'a bien fait et faire les modifications
+nécessaires ») a rejoué l'intégration contre la publication Forge **v0.4.10**
+(08/12/2026 — le chantier 10 de Forge : les plugins compilateur Kotlin
+serialization et parcelize livrés, plus le correctif du rapport appareil
+v0.4.9 : le provisoire du dexage de l'échange dans le cache du module, le
+budget d'abordabilité du tas enfant, l'incrémental Kotlin jamais tenté sur
+ART) :
+
+- **banc d'intégration local** : `ForgeWorkspaceSourceTest` +
+  `DoubleFeedingBancTest` + `HotScenariosTest` joués contre le moteur 0.4.10
+  construit depuis les sources (classpath `engine-0.4.10.jar` +
+  api/json) — **VERTS** (8/8, le kotlin-hilt résolu par le moteur réel, le
+  contrat complet : classpath sha256, facette Android, racines générées).
+  Un premier passage a échoué sur l'environnement du bac à sable local
+  (ANDROID_HOME absent du lancement, puis contention mémoire de deux moteurs
+  successifs à 1 Go dans 4 Go de bac à sable) — rejoués verts seuls puis
+  ensemble : la cause était l'environnement, jamais le pont ni le moteur ;
+- **revue des lots** : les 8 lots du plan sont livrés et conformes (ADR 0001
+  le contrat neutre, ADR 0002 la topologie mesurée, le pont `:forge-bridge`,
+  les lanceurs `--forge`, la politique des classes générées, l'autorité
+  Kotlin deux niveaux, le banc double et les scénarios à chaud), la CI de la
+  2.2.0 est verte, le journal est honnête (la réparation publique du client
+  0.4.9 y est consignée) ;
+- **modifications suivies** (les « nécessaires » de la mission) :
+  l'épingle `FORGE_PIN` du job `forge-integration` passe de `eca4b5d`
+  (chantier 9 étape 1) à **`9e25fee` (v0.4.10)** — mise à jour délibérée,
+  par commit dédié, comme l'exige le commentaire du job ; la dépendance du
+  pont passe à `jo.forge:client:0.4.10` (api/json/client inchangés octet
+  pour octet à la version près — la publication 0.4.10 porte le setup
+  embarquant l'empaquetage des plugins compilateur).
+
+Aucune régression attendue : le protocole espace de travail (15) est
+inchangé, le contrat neutre ne mentionne toujours aucun fournisseur, et le
+champ `kotlinCompilerPlugins` du modèle Forge (chantier 10) ne traverse pas
+le contrat (les sondes Kotlin du contrat restent celles du lot 1).

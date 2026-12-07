@@ -351,7 +351,7 @@ jobs:
     name: Integration Forge (commit épingle, lot 8)
     runs-on: ubuntu-latest
     env:
-      FORGE_PIN: "eca4b5d"  # commit Forge de référence (07/12/2026)
+      FORGE_PIN: "9e25fee"  # commit Forge de référence — v0.4.10 (08/12/2026)
     steps:
       - name: Checkout
         uses: actions/checkout@v4

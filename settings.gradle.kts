@@ -27,7 +27,7 @@ dependencyResolutionManagement {
         mavenLocal()
         // Q-FL5 (arbitré par la mission du 07/12 « termine ce qui reste ») :
         // la branche maven du dépôt Forge sert jo.forge:{api,json,client,setup}
-        // en lecture ANONYME par raw.githubusercontent — le client 0.4.9 du
+        // en lecture ANONYME par raw.githubusercontent — le client 0.4.10 du
         // protocole espace de travail (chantier 8, protocole 15) y est publié.
         // La CI résout jo.forge:client ICI (le runner n'a pas de mavenLocal
         // peuplé) ; mavenLocal reste en tête pour le développement local

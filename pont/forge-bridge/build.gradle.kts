@@ -50,7 +50,7 @@ dependencies {
     // espace de travail (0.4.8 précédait le chantier 8 : build/cancel/tasks
     // seulement, SANS Workspace*). mavenLocal reste prioritaire en tête de
     // settings pour la republication fraîche en développement.
-    implementation("jo.forge:client:0.4.9")
+    implementation("jo.forge:client:0.4.10")
     testImplementation(kotlin("test"))
     // JUnit Jupiter (convention du dépôt — les fumées et harnais du pont
     // utilisent Assumptions/BeforeEach jupiter, miroir des moteurs).
