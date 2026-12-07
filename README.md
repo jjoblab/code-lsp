@@ -27,9 +27,7 @@ licences) ne vivent PAS ici : elles sont attachées aux
 
 ```kotlin
 repositories {
-    maven(url = "https://raw.githubusercontent.com/jjoblab/code-lsp/maven/") {
-        content { includeGroup("jo.codeide.lsp") }
-    }
+    maven(url = "https://raw.githubusercontent.com/jjoblab/code-lsp/maven/")
     mavenCentral()  // transitifs (lsp4j, kotlin-stdlib…)
 }
 dependencies {
@@ -39,6 +37,12 @@ dependencies {
     //      implementation("jo.codeide.lsp.xml:jo-codeide-lsp-xml:2.2.0")
 }
 ```
+
+**Pack Kotlin uniquement** : le transitif `org.jetbrains:syntax-api:0.3.340`
+(grammaire amont, P-K2) vit sur le miroir public
+`https://cache-redirector.jetbrains.com/intellij-dependencies` — ajouter ce
+dépôt pour consommer le pack langue Kotlin (même configuration que le dépôt
+source, `settings.gradle.kts`).
 
 ## Régénérer cette branche
 
