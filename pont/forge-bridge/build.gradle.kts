@@ -44,11 +44,13 @@ dependencies {
     implementation(project(":kotlin"))
     implementation(project(":xml"))
     // Lot « source vivante » — la bibliothèque cliente OFFICIELLE du protocole
-    // espace de travail (protocole 15, chantier 8.2 Forge) : publiée sur
-    // mavenLocal par Forge (publishToMavenLocal). La dépendance est au
-    // module :client (pur Java, dépend de :api seul — « un petit jar sans
-    // dépendance lourde », exigence croisée des deux feuilles de route).
-    implementation("jo.forge:client:0.4.8")
+    // espace de travail (protocole 15, chantier 8.2 Forge). Résolution : la
+    // branche maven du dépôt Forge (raw.githubusercontent, lecture anonyme —
+    // Q-FL5) ; 0.4.9 est la première publication PORTANT le protocole
+    // espace de travail (0.4.8 précédait le chantier 8 : build/cancel/tasks
+    // seulement, SANS Workspace*). mavenLocal reste prioritaire en tête de
+    // settings pour la republication fraîche en développement.
+    implementation("jo.forge:client:0.4.9")
     testImplementation(kotlin("test"))
     // JUnit Jupiter (convention du dépôt — les fumées et harnais du pont
     // utilisent Assumptions/BeforeEach jupiter, miroir des moteurs).

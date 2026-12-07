@@ -71,13 +71,13 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 | **1** | Contrat de données commun : schéma JSON « espace de travail », fichiers d'exemple versionnés, test de (dé)sérialisation | **LIVRÉ (05/12/2026)** — module `:forge-bridge` (contract/), codec JSON maison sans dépendance, 2 exemples versionnés (compose/hilt), 7 tests verts (aller-retour identique, refus version inconnue, refus modules dupliqués, aller-retour depuis le code) |
 | **2** | Pont `:forge-bridge` : `ForgeBridge` (connect/refresh/refreshModule, repli tolérant permanent), `JavaFeeder` (replaceContextModule + routeur plus-longue-racine + rapport honnête), `FileWorkspaceSource` (contrat `<racine>/.forge/workspace-contract.json`, empreinte digest) — 6 tests sur l'environnement vivant RÉEL | **LIVRÉ (05/12/2026)** |
 | **3** | Lanceurs : option `--forge <racine>` — **Java, Kotlin et XML LIVRÉS** (crochets SPI `ForgeBridgeHook` par serveur, découverts par ServiceLoader ; constructeur vivant côté serveur Kotlin = session alimentée, côté serveur XML = `XmlLanguageServer(session, engine)` NEUF ; exclusivité code 2 partout, repli tolérant, 3 tests d'options chacun) | **LIVRÉ (Java 05/12 matin, Kotlin+XML 05/12 suite)** |
-| **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | à venir — DÉPART SANS Forge possible (fixtures locales : `generatedRoots` + entrées de classpath générées posées à la main), valeur PLEINE avec le chantier 8 (génération réelle KSP/kapt côté Forge) |
+| **4** | Classes générées : politique « light au LSP / généré par le fournisseur » + test de cohérence | **LIVRÉ (07/12/2026, commit b84ee91)** — `ExplodedAar` au contrat (miroir explosion v4 Forge), `IndexResources.definirRTxt` moteur XML (R.txt bibliothèques sans re-dézipper), `filesRTxt` champ 17 du `ContractAndroidEngine` + `RepositoryResources` (R transitif nourrit la fabrique light R), extinction de la dérivation Gradle pour un module nourri (`ContextModule.fedByWorkspace`), bancs `IndexResourcesRTxtTest`/`RTxtFeederTest`/`ClassesGenereesCoherenceTest` |
 | **2-bis** | Comblement Kotlin : `KotlinFeeder` (agrégation multi-modules — racines frères Java comprises, jars + android.jar, empreintes sha-256 du contenu) poussée À CHAUD sur moteur (index partagé) + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
 | **2-ter** | Comblement XML : `XmlFeeder` (racines sources + `resourceDirs` des facettes, AAR EXPLOSÉS des entrées `aar`, plateforme = parent d'`androidJar`) poussée À CHAUD sur moteur + session ; 3 tests verts | **LIVRÉ (05/12/2026, suite)** |
 | **3.5** | Embarquement du pont dans les distributions : `lspjava` (configuration `pontDistribution`, jar dans `lib/`, Class-Path manifeste, fumées `LauncherSmokeTest` 6/6) PUIS `lspkotlin` (`pontDistributionKotlin`) et `lspxml` (`pontDistributionXml`) — mêmes mécaniques, exclusivité code 2 et repli tolérant vérifiés sur les DÉPLOYÉS | **LIVRÉ (05/12/2026, suite)** |
 | **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge — NE DÉPEND PAS du chantier 8 : c'est une PR de mutualisation du compagnon ecj-art) |
-| **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir — la surface moteur (`session.diagnostics` + `rafraichirSources`) existe déjà ; DÉPART SANS Forge possible (tests sur corpus projet réel), valeur pleine avec le K2 autorité du chantier 8 |
-| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir — chantier 8 Forge LIVRÉ (06/12, merge 163d245, protocole 15) : déblocage effectif : la validation de la double alimentation exige un FOURNISSEUR VIVANT qui produit le contrat (notifications de changement, re-résolution Gradle) ; le lot 7 (topologie mémoire) peut préparer ses mesures sur les corpus locaux |
+| **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | **LIVRÉ (07/12/2026, commit 8389cfa)** — `KotlinDiagnosticsAuthority` (demande `workspace/analyzeKotlin`, FUSION niveau 1/niveau 2 : K2 remplace sur la même ligne, contradiction retirée, réponse de version dépassée JETÉE, désaccords consignés), 4 tests verts sur harnais session réelle |
+| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | **LIVRÉ (07/12/2026, commits 6105d8d + 6513744)** — banc mémoire 3 options + ADR 0002 (B conservé, budget 190 Mo) ; banc double zéro régression (18 jars + 19 AAR explosés servis par Forge, relecture chaude 0,67 s) + 5 scénarios à chaud + job CI forge-integration (Forge épinglé eca4b5d) |
 
 La publication (tag + Maven `raw.githubusercontent`/branche `maven`,
 comme Forge) n'a lieu qu'une fois TOUS les chantiers terminés — ce
@@ -96,6 +96,7 @@ fait foi) :
 | Q-FL1 | **ajouter `Forge` (projet du propriétaire) à la liste blanche des références externes nommables** — le pont, ses tests et sa documentation citent Forge par son nom (dépôt jjoblab/forge) là où c'est nécessaire ; usage mesuré, pas de spam (le contrat de données reste neutre, Forge n'y apparaît pas) | `AGENTS.md` | arbitrée (mission du 05/12) |
 | Q-FL2 | ajouter le module `:forge-bridge` à `settings.gradle.kts` (répertoire `pont/forge-bridge`) | `settings.gradle.kts` | arbitrée (mission du 05/12) |
 | Q-FL3 | version du dépôt 2.1.0 → **2.2.0** (en-tête de version décrivant le chantier fournisseur d'espace de travail) | `build.gradle.kts` | arbitrée (mission du 05/12) |
+| Q-FL5 | **déclarer le dépôt Maven public de Forge (`raw.githubusercontent.com/jjoblab/forge/maven/`, lecture anonyme) dans `settings.gradle.kts`** — la CI ne possède aucun mavenLocal peuplé : `jo.forge:client:0.4.9` (première publication PORTANT le protocole espace de travail) doit être résoluble depuis un dépôt en ligne ; mavenLocal reste en tête pour le développement local | `settings.gradle.kts` | arbitrée (mission du 07/12 « termine ce qui reste ») |
 
 ## 4 bis. Inventaire des API vivantes des trois moteurs (lot 0.4)
 
@@ -298,3 +299,50 @@ budget d'étapes de la session — reprendre par le journal §8.
 
 La refonte « code-lsp alimenté par un fournisseur d'espace de travail » est
 COMPLETE : les 8 lots du plan sont livrés (0 à 8).
+
+
+## 10. Session du 07/12 (clôture) — CI réparée puis PUBLICATION de la 2.2.0
+
+**Le constat à la reprise** : la tête poussée de la branche (6513744, lots
+7-8) avait une CI ROUGE sur TROIS jobs (« Build et tests », « Moteur
+Kotlin — suite du module », « Integration Forge ») — cause racine UNIQUE :
+`Could not find jo.forge:client:0.4.8` : la bibliothèque cliente du
+fournisseur n'était résoluble QUE depuis mavenLocal (Q-FL4), or le runner
+n'en possède AUCUN ; et la publication publique de Forge (branche maven,
+0.4.8 du 05/12) PRÉCÈDE le chantier 8 — son client ne porte PAS le
+protocole espace de travail (build/cancel/tasks seulement).
+
+**La réparation (faite dans l'ordre, sans contournement)** :
+1. **Forge — publication 0.4.9 sur la branche maven** (commit da79852 du
+   dépôt jjoblab/forge) : `api/json/client/setup` reconstruits au commit
+   épinglé `eca4b5d`, `-PforgeVersion=0.4.9`, poussés sur la branche
+   maven avec les `maven-metadata` mis à jour — le client 0.4.9 porte le
+   protocole espace de travail complet (WorkspaceOpen/Prepare/Classpath/
+   Android/Changed/AnalyzeKotlin — vérifié : 19 types `Workspace*` dans
+   api, `ensureWorkspaceListening` dans le client).
+2. **code-lsp — résolution publique (Q-FL5)** : dépôt
+   `https://raw.githubusercontent.com/jjoblab/forge/maven/` (lecture
+   anonyme, `content { includeGroup("jo.forge") }`) déclaré dans
+   `settings.gradle.kts`, mavenLocal gardé en tête pour le développement ;
+   dépendance du pont passée à `jo.forge:client:0.4.9`.
+3. **Validation SANS mavenLocal** : `~/.m2/repository/jo/forge` supprimé,
+   `:forge-bridge:dependencies` résout 0.4.9 depuis raw SEUL ;
+   `:forge-bridge:build --rerun-tasks` VERT, tests 35/35 (les tests
+   d'intégration moteur Forge se jouent avec le classpath propriété
+   `-Pforge.engine.classpath`, présent en CI).
+
+**La publication (fin de mission, la CI est l'arbitre)** :
+- Q-FL3 appliqué : version du dépôt 2.1.0 → **2.2.0** ;
+- **tag annoté v2.2.0** poussé → `publish.yml` : vérification complète
+  (build + tests), publication Maven GitHub Packages (garde 409) et
+  distributions autonomes attachées à la release (lspjava/lspkotlin/
+  lspxml 2.2.0, téléchargement public sans jeton) ;
+- **branche maven** de code-lsp créée sur le modèle de Forge : les
+  quatre artefacts (moteur Java, compagnon ecj-art, pack Kotlin, pack
+  XML) publiés par publishToMavenLocal puis commités — consommation
+  anonyme par `raw.githubusercontent.com/jjoblab/code-lsp/maven/` sans
+  jeton GitHub Packages, JitPack demeurant l'alternative tag-based.
+
+Le journal des lots ci-dessus est recalé : les statuts « à venir » des
+lots 4, 6 et 7-8 (restés d'une session interrompue) correspondent aux
+livraisons §8-§9 (commits b84ee91, 8389cfa, 6105d8d, 6513744).

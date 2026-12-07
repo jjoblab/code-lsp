@@ -485,11 +485,17 @@ allprojects {
     // publish.yml construiraient tout en version "unspecified".
     version = (findProperty("version") as? String)
         ?.takeIf { it.isNotBlank() && it != "unspecified" }
+        // 2.2.0 (07/12/2026, refonte/forge-bridge — Q-FL3) : le chantier
+        // « fournisseur d'espace de travail » est COMPLET : pont :forge-bridge
+        // (contrat neutre versionné, alimentation vivante des trois moteurs,
+        // source vivante Forge protocole 15, classements générés light/R.txt,
+        // diagnostics Kotlin deux niveaux, topologie mémoire mesurée ADR 0002,
+        // validation double alimentation) + option --forge aux trois lanceurs.
         // 2.1.0 (05/12/2026, refonte/autonomie-serveurs) : distributions
         // autonomes attachées à la release, bancs de projet réel Java/Kotlin/XML,
         // correctifs (nourrissage --jar du lanceur Kotlin, plages des usages
         // chaînés, docs --racine, contexte references toléré, baseline parité).
-        ?: "2.1.0"
+        ?: "2.2.0"
 
     // MIGRATION host (13/11/2026) — résolution LOCALE des packs du DÉPÔT :
     // le module :host référence les packs par leurs coordonnées PUBLIÉES

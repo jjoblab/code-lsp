@@ -25,6 +25,16 @@ dependencyResolutionManagement {
         // (publishToMavenLocal, modules :client/:api/:json) — le pont
         // :forge-bridge en dépend (feuille de route Forge, 8.2).
         mavenLocal()
+        // Q-FL5 (arbitré par la mission du 07/12 « termine ce qui reste ») :
+        // la branche maven du dépôt Forge sert jo.forge:{api,json,client,setup}
+        // en lecture ANONYME par raw.githubusercontent — le client 0.4.9 du
+        // protocole espace de travail (chantier 8, protocole 15) y est publié.
+        // La CI résout jo.forge:client ICI (le runner n'a pas de mavenLocal
+        // peuplé) ; mavenLocal reste en tête pour le développement local
+        // (republication fraîche prioritaire sur ce dépôt).
+        maven(url = "https://raw.githubusercontent.com/jjoblab/forge/maven/") {
+            content { includeGroup("jo.forge") }
+        }
         mavenCentral()
         // ACTIVÉ au domaine Kotlin (vague 0, ADR 0100 accepté) : syntax-api
         // 0.3.340 (intellij-dependencies — épinglé par le tag amont v2.3.0 de
