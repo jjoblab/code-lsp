@@ -1,0 +1,109 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "jo.codeide.lsp.java",
+    "module": "jo-codeide-lsp-java",
+    "version": "2.2.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "jo-codeide-lsp-java-2.2.0.jar",
+          "url": "jo-codeide-lsp-java-2.2.0.jar",
+          "size": 1596315,
+          "sha512": "02a7cdbfec4fb981ac2d084496e9aa4178652021887f3e3dce90bc686b47ffdf0ef8b0e92059613195a6a89d7b022410f919b37180484b6b3eba8c6d15521a58",
+          "sha256": "43b46a035e5025035fec61345b100284885e476af1e141ccbc1d781277adfee8",
+          "sha1": "389c82fcb4dda493349090ea848cf87bf445f4e8",
+          "md5": "2f89d95e456cf07538b531659d5c91e5"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.eclipse.lsp4j",
+          "module": "org.eclipse.lsp4j",
+          "version": {
+            "requires": "0.21.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "jo-codeide-lsp-java-2.2.0.jar",
+          "url": "jo-codeide-lsp-java-2.2.0.jar",
+          "size": 1596315,
+          "sha512": "02a7cdbfec4fb981ac2d084496e9aa4178652021887f3e3dce90bc686b47ffdf0ef8b0e92059613195a6a89d7b022410f919b37180484b6b3eba8c6d15521a58",
+          "sha256": "43b46a035e5025035fec61345b100284885e476af1e141ccbc1d781277adfee8",
+          "sha1": "389c82fcb4dda493349090ea848cf87bf445f4e8",
+          "md5": "2f89d95e456cf07538b531659d5c91e5"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "jo-codeide-lsp-java-2.2.0-sources.jar",
+          "url": "jo-codeide-lsp-java-2.2.0-sources.jar",
+          "size": 585044,
+          "sha512": "2e767130d254d7e0c5609e7c5c739ef42e771306a1208daceedf65ac1c210a8bda0287e5a78821641025677bc85f2e9c9405ea0a7da69a88243a232d236fe953",
+          "sha256": "4734ded524b8da0621e5b53cc46510565b70b81d6a13fd1b3c16484e45eb02f3",
+          "sha1": "4e02c82647cc218277c729aecd5dd03be29705e6",
+          "md5": "50430232d20f3db2d5694102ae977696"
+        }
+      ]
+    }
+  ]
+}

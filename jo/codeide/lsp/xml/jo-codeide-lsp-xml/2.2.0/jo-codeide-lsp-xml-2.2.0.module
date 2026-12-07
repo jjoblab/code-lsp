@@ -1,0 +1,89 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "jo.codeide.lsp.xml",
+    "module": "jo-codeide-lsp-xml",
+    "version": "2.2.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "jo-codeide-lsp-xml-2.2.0.jar",
+          "url": "jo-codeide-lsp-xml-2.2.0.jar",
+          "size": 426373,
+          "sha512": "bcb730f88aa12a2a6ad7375e628c66f265df473e35a558140d0c62b56b209690c5acd00821d4daa2925fc7fae568873eda74828eae06c46a8d64e9999b473c16",
+          "sha256": "aff9856e5779795d530830c382dd105cdf408e1b73bccbde7dc381e8d3ce833b",
+          "sha1": "94c1158fcf0b9de5b9322c8528c9af0727d1311f",
+          "md5": "9f2853d8fd6a6fda874ac73ad6583db1"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.eclipse.lsp4j",
+          "module": "org.eclipse.lsp4j",
+          "version": {
+            "requires": "0.21.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "jo-codeide-lsp-xml-2.2.0.jar",
+          "url": "jo-codeide-lsp-xml-2.2.0.jar",
+          "size": 426373,
+          "sha512": "bcb730f88aa12a2a6ad7375e628c66f265df473e35a558140d0c62b56b209690c5acd00821d4daa2925fc7fae568873eda74828eae06c46a8d64e9999b473c16",
+          "sha256": "aff9856e5779795d530830c382dd105cdf408e1b73bccbde7dc381e8d3ce833b",
+          "sha1": "94c1158fcf0b9de5b9322c8528c9af0727d1311f",
+          "md5": "9f2853d8fd6a6fda874ac73ad6583db1"
+        }
+      ]
+    }
+  ]
+}

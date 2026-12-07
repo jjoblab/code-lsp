@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>jo.codeide.lsp.java</groupId>
+  <artifactId>jo-codeide-lsp-java-ecj-art</artifactId>
+  <version>2.2.0</version>
+  <name>ecj 3.40.0 patché ART — compagnon runtime du moteur Java LSP de CodeIDE</name>
+  <description>Jar ecj 3.40.0 réécrit pour le runtime Android/ART (minSdk 26) : renommages Runtime.Version / StackWalker / readAllBytes vers les shims jo.codeide.lsp.ecjart.compat, signatures retirées, registre des modifications embarqué (META-INF/ECJ-ART-MODIFICATIONS.txt, EPL-2.0). Compagnon runtime du moteur jo-codeide-lsp-java (dépendance compileOnly : l'hôte ajoute ce jar au classpath).</description>
+  <url>https://github.com/jjoblab/code-lsp</url>
+  <licenses>
+    <license>
+      <name>Eclipse Public License 2.0</name>
+      <url>https://www.eclipse.org/legal/epl-2.0/</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>jjoblab</id>
+      <name>jjoblab</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/jjoblab/code-lsp.git</connection>
+    <developerConnection>scm:git:https://github.com/jjoblab/code-lsp.git</developerConnection>
+    <url>https://github.com/jjoblab/code-lsp</url>
+  </scm>
+</project>
