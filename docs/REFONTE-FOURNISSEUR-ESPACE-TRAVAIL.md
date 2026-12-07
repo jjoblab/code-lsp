@@ -346,3 +346,17 @@ protocole espace de travail (build/cancel/tasks seulement).
 Le journal des lots ci-dessus est recalé : les statuts « à venir » des
 lots 4, 6 et 7-8 (restés d'une session interrompue) correspondent aux
 livraisons §8-§9 (commits b84ee91, 8389cfa, 6105d8d, 6513744).
+
+**Complément (reprise de la publication)** : le job de publication du tag
+v2.2.0 avait échoué sur LA MÊME cause que la CI (Fiche010 :
+« digeste structurel du corpus ≠ baseline ») : la baseline parité (621
+fichiers, dernière signature au f7c0b3c du 05/12) avait dérivé avec les
+lots 4-8 — 9 fichiers `.kt` neufs (ForgeWorkspaceSource,
+KotlinDiagnosticsAuthority, 7 bancs/feeders) + 12 digests déplacés par les
+modifications de forme des lots 4-8. AUCUNE re-sync amont de la grammaire
+(les deux tests Fiche010 passent : le dépôt entier se parse SANS marqueur
+d'erreur — la divergence était purement comptable, l'explication est
+complète). Baseline re-signée (`997476f`, `-Dparite.majBase=true
+--rerun-tasks`) ; le tag v2.2.0 a été REPOUSSÉ sur ce commit (le premier
+positionnement avait échoué avant toute publication — GitHub Packages
+n'a rien reçu, la garde 409 n'a jamais eu à jouer).
