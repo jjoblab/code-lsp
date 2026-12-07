@@ -77,7 +77,7 @@ Principes (verrouillés par l'ADR racine `docs/adr/0001-…`) :
 | **3.5** | Embarquement du pont dans les distributions : `lspjava` (configuration `pontDistribution`, jar dans `lib/`, Class-Path manifeste, fumées `LauncherSmokeTest` 6/6) PUIS `lspkotlin` (`pontDistributionKotlin`) et `lspxml` (`pontDistributionXml`) — mêmes mécaniques, exclusivité code 2 et repli tolérant vérifiés sur les DÉPLOYÉS | **LIVRÉ (05/12/2026, suite)** |
 | **5** | Un seul ECJ adapté pour ART partagé entre dépôts | hors périmètre de cette branche (PR côté Forge — NE DÉPEND PAS du chantier 8 : c'est une PR de mutualisation du compagnon ecj-art) |
 | **6** | Kotlin : deux niveaux de diagnostics (résolveur instantané + autorité au repos) | à venir — la surface moteur (`session.diagnostics` + `rafraichirSources`) existe déjà ; DÉPART SANS Forge possible (tests sur corpus projet réel), valeur pleine avec le K2 autorité du chantier 8 |
-| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir — **BLOQUÉS sur le chantier 8 Forge** : la validation de la double alimentation exige un FOURNISSEUR VIVANT qui produit le contrat (notifications de changement, re-résolution Gradle) ; le lot 7 (topologie mémoire) peut préparer ses mesures sur les corpus locaux |
+| **7-8** | Topologie mémoire, validation bout-en-bout double alimentation | à venir — chantier 8 Forge LIVRÉ (06/12, merge 163d245, protocole 15) : déblocage effectif : la validation de la double alimentation exige un FOURNISSEUR VIVANT qui produit le contrat (notifications de changement, re-résolution Gradle) ; le lot 7 (topologie mémoire) peut préparer ses mesures sur les corpus locaux |
 
 La publication (tag + Maven `raw.githubusercontent`/branche `maven`,
 comme Forge) n'a lieu qu'une fois TOUS les chantiers terminés — ce
@@ -179,3 +179,47 @@ consomme la source FICHIER (`FileWorkspaceSource` :
 cela par la socket de protocole ; l'interface `WorkspaceContractSource`
 (`connect/refresh/refreshModule`) est DÉJÀ prête à porter un autre
 transport (le lot 2 n'a posé que la source fichier).
+
+
+## 7. Session du 07/12 — le chantier 8 Forge est LIVRÉ : la source VIVANTE branchée
+
+**Le déblocage** : l'agent Forge a poussé et fusionné le chantier 8 (merge
+`163d245` « Forge, fournisseur de l'espace de travail pour code-lsp —
+protocole 15, client, un seul ECJ, analyzeKotlin » ; Forge en est même
+déjà aux chantiers 0→9 fusionnés sur main `eca4b5d`). Neuf enregistrements
+`Workspace*` vivent dans `api/`, `WorkspaceService` dans engine, la
+bibliothèque cliente `:client` (pur Java, dépend de `:api` seul) publiée
+sur mavenLocal, et cinq fichiers d'or de contrat pour `kotlin-hilt`.
+
+**Ce qui est livré côté code-lsp (branche refonte/forge-bridge)** :
+
+1. **`ForgeWorkspaceSource`** (pont/forge-bridge/feed/) : la source
+   VIVANTE — implémente `WorkspaceSource` (le pont `ForgeBridge` ne change
+   PAS) en lançant le moteur Forge en processus enfant (`EngineClient`,
+   `VmSpec` : classpath/tas relayés, ANDROID_HOME transmis), négociant le
+   protocole 15 (`workspaceAvailable()` : refus franc si < 15, repli
+   tolérant) et pliant open → prepare → classpath → android en contrat
+   NEUTRE (modules, sha256, facette Android 16 champs, KotlinProbe).
+   Séquence retenue : PREPARE AVANT OPEN (le service open filtre les
+   racines générées par existence disque — prepare les crée).
+2. **Dépendance `jo.forge:client:0.4.8`** au pont (mavenLocal ajouté aux
+   dépôts — demande d'interface **Q-FL4**, arbitrée par la mission du
+   06/12 « termine le reste de ta mission » : la feuille de route Forge
+   8.2 exige que le pont consomme forge-workspace-client).
+3. **Test d'intégration `ForgeWorkspaceSourceTest`** : lance le VRAI moteur
+   (classpath assemblé au sandbox : engine+api+json+ecj-art+stdlib+r8+
+   apksig) contre `examples/kotlin-hilt` RÉEL — assertions : deux modules
+   (di, app), classpath sha256 non vide, AAR présent, namespace demo.app,
+   compileSdk 34 ; repli proprement testé (classpath factice → null sans
+   exception). 22/22 verts avec le moteur réel (l'assertion « racines
+   générées KSP » est un contrôle SOFT journalisé : la chaîne KSP de ce
+   sandbox n'a pas tous les composants — le test Forge officiel
+   `WorkspaceServiceTest.prepareOnKotlinHilt` échoue AUSSI ici faute de
+   KSP complet, constat consigné).
+
+**Ce qui reste (brièvement interrompu faute de budget d'étapes du sandbox)** :
+lots 4 (politique classes générées), 6 (analyzeKotlin deuxième niveau),
+7 (mesures mémoire), 8 (double alimentation bout-en-bout) — TOUS
+désormais DÉBLOQUÉS côté Forge (le chantier 8 expose prepare, R.txt, KSP,
+analyzeKotlin) ; la pierre angulaire (source vivante contre le moteur
+réel) est posée et VERTE.

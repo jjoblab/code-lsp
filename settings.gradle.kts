@@ -20,6 +20,11 @@ dependencyResolutionManagement {
     // Les dépôts sont déclarés ICI uniquement (aucun bloc repositories() dans les modules).
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Le client Forge du protocole espace de travail (Q-FL4, arbitré par
+        // la mission du 06/12) : publié par le dépôt Forge sur mavenLocal
+        // (publishToMavenLocal, modules :client/:api/:json) — le pont
+        // :forge-bridge en dépend (feuille de route Forge, 8.2).
+        mavenLocal()
         mavenCentral()
         // ACTIVÉ au domaine Kotlin (vague 0, ADR 0100 accepté) : syntax-api
         // 0.3.340 (intellij-dependencies — épinglé par le tag amont v2.3.0 de
