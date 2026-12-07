@@ -223,3 +223,38 @@ lots 4 (politique classes générées), 6 (analyzeKotlin deuxième niveau),
 désormais DÉBLOQUÉS côté Forge (le chantier 8 expose prepare, R.txt, KSP,
 analyzeKotlin) ; la pierre angulaire (source vivante contre le moteur
 réel) est posée et VERTE.
+
+
+## 8. Session du 07/12 (suite) — lots 4 et 6 LIVRÉS (poussés)
+
+**Lot 4 — classes générées (commit b84ee91)** :
+- contrat : `ExplodedAar` (coordinate/directory/manifest/resDirectory/rTxt —
+  miroir du format d'explosion v4 Forge) dans `AndroidFacet` ; codec JSON
+  lecture/écriture ; la source vivante plie `WorkspaceAar` champ à champ ;
+- moteur XML : `IndexResources.definirRTxt` (entrées de BIBLIOTHÈQUE sans
+  re-dézipper, idempotence mtime, purge au fichier disparu, styleables
+  exclus, garde liste-vide = régime sans fournisseur) ; `ClasspathXml.filesRTxt`
+  branché session + passeur moteur ;
+- moteur Java : `ContractAndroidEngine.filesRTxt` (champ 17) ;
+  `RepositoryResources(directories, filesRTxt)` — le R transitif nourrit la
+  fabrique light R ;
+- extinction de la dérivation Gradle quand le fournisseur est là :
+  `ContextModule.fedByWorkspace` posé par `replaceContextModule` (le pont) —
+  `createEngine` ne relit PAS build.gradle pour un module alimenté ;
+- tests : `IndexResourcesRTxtTest` (3), `RTxtFeederTest`, `ClassesGenereesCoherenceTest`
+  (cohérence R.txt ↔ R.java généré) — suites java/kotlin/xml/pont VERTES.
+
+**Lot 6 — autorité Kotlin au repos (commit 8389cfa)** :
+- `KotlinDiagnosticsAuthority` : demande `workspace/analyzeKotlin` (contenus
+  non enregistrés + VERSION du document), FUSION avec le niveau 1 (résolveur
+  maison, inchangé à la frappe) : K2 remplace sur la même ligne, un
+  `kt.unresolved` contredit (K2 sans erreur sur le document) est RETIRÉ, une
+  réponse de version dépassée est JETÉE, chaque désaccord consigné (parité
+  mesurable) ; fournisseur muet = niveau 1 seul ;
+- tests (4) : contradiction/retrait, remplacement, version dépassée,
+  muet — harnais session réelle + classpath stdlib (patron Fiche022).
+
+**Restent lot 7 (mesures mémoire + ADR topologie) et lot 8 (double
+alimentation + scénarios à chaud + repli + CI épinglée)** : tous deux
+DÉBLOQUÉS (aucune dépendance Forge manquante), non commencés faute de
+budget d'étapes de la session — reprendre par le journal §8.
