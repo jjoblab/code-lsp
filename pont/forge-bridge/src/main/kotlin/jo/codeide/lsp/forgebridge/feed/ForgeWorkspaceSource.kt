@@ -68,6 +68,10 @@ public class ForgeWorkspaceSource(
     /** L'échec d'une tentative de lancement (null = aucune tentative). */
     private var launchIssue: String? = null
 
+    /** Le diagnostic du dernier repli (null = aucun échec) — SONDE de
+     *  banc : le lot 8 l'affiche honnêtement au lieu d'un échec muet. */
+    public fun launchDiagnostic(): String? = launchIssue
+
     /** L'empreinte servie par la dernière lecture (null = jamais). */
     private var lastFingerprint: String? = null
 

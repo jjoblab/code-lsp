@@ -336,3 +336,67 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Banc qualité (:kotlin:benchQualite)
         run: ./gradlew :kotlin:benchQualite --no-daemon --stacktrace
+
+  # Lot 8 (refonte fournisseur) — INTEGRATION FORGE : le banc d'intégration
+  # de la source vivante et le banc DOUBLE « projet réel » joués contre un
+  # FORGE ÉPINGLÉ (commit exact du dépôt jjoblab/forge — mis à jour
+  # délibérément par PR dédiée, jamais par un build qui « passerait » avec
+  # un Forge différent de celui du banc de développement). Le job construit
+  # Forge au commit épinglé, puis exécute les tests d'intégration du pont
+  # avec le classpath du moteur fraîchement construit + ANDROID_HOME + le
+  # projet d'exemple kotlin-hilt de Forge. Un Forge absent (réseau coupé)
+  # reste un ÉCHEC : le job est l'autorité de l'intégration (jamais un
+  # saut silencieux — assomption exclusive au bac à sable local).
+  forge-integration:
+    name: Integration Forge (commit épingle, lot 8)
+    runs-on: ubuntu-latest
+    env:
+      FORGE_PIN: "eca4b5d"  # commit Forge de référence (07/12/2026)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Cloner Forge au commit épingle (${{ env.FORGE_PIN }})
+        run: |
+          git clone https://github.com/jjoblab/forge.git ../forge-clone
+          cd ../forge-clone && git checkout "$FORGE_PIN"
+      - name: Construire Forge (engine + api + json)
+        run: |
+          cd ../forge-clone && ./gradlew :engine:jar :api:jar :json:jar --no-daemon
+          ENGINE_CP="$(pwd)/engine/build/libs/engine-*.jar:$(pwd)/api/build/libs/api-*.jar:$(pwd)/json/build/libs/json-*.jar"
+          echo "engine_cp=$ENGINE_CP" >> "$GITHUB_ENV"
+      - name: SDK Android 34 + local.properties
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android-sdk}}"
+          if [ ! -d "$SDK/platforms/android-34" ]; then
+            SDMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDMGR" ]; then
+              curl -sSLo /tmp/tools.zip \
+                https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              rm -rf /tmp/outils && mkdir -p /tmp/outils
+              unzip -q /tmp/tools.zip -d /tmp/outils
+              rm -rf "$SDK/cmdline-tools/latest"
+              mkdir -p "$SDK/cmdline-tools"
+              mv /tmp/outils/cmdline-tools "$SDK/cmdline-tools/latest"
+              SDMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            yes | "$SDMGR" --sdk_root="$SDK" --licenses >/dev/null || true
+            "$SDMGR" --sdk_root="$SDK" "platforms;android-34" >/dev/null
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > local.properties
+      - name: Banc double + source vivante + scénarios à chaud (forge-bridge)
+        run: |
+          ./gradlew :forge-bridge:test \
+            --tests '*ForgeWorkspaceSourceTest*' \
+            --tests '*DoubleFeedingBancTest*' \
+            --tests '*HotScenariosTest*' \
+            -Pforge.engine.classpath="$engine_cp" \
+            -Pforge.examples.root="$(cd ../forge-clone/examples && pwd)" \
+            --no-daemon --stacktrace

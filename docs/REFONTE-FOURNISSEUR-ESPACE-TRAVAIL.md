@@ -258,3 +258,43 @@ réel) est posée et VERTE.
 alimentation + scénarios à chaud + repli + CI épinglée)** : tous deux
 DÉBLOQUÉS (aucune dépendance Forge manquante), non commencés faute de
 budget d'étapes de la session — reprendre par le journal §8.
+
+
+## 9. Session du 07/12 (fin) — lots 7 et 8 LIVRÉS (la refonte EST COMPLÈTE)
+
+**Lot 7 — topologie mémoire (commit de cette session)** :
+- banc mémoire persisté (`scripts/mesurer-lot7.sh` + `scripts/lot7-edition.py`
+  + `scripts/lot7-option-a.py`, mesures `lot7-mesures-{A,B,C}.jsonl`) : Forge
+  (EngineMain réel, protocole 15) + serveurs LSP réels en processus séparés,
+  session d'édition compressée (didOpen + didChange/s) sur
+  `application-compose`, RSS/proc toutes les 5 s ;
+- mesures : **A** (une JVM deux moteurs) ≈ 104 Mo ; **B** (nominal, un
+  processus par LSP) ≈ 176 Mo ; **C** (sans lspjava) ≈ 169 Mo — lspjava à
+  vide 15 Mo, Forge au repos 15 Mo, couple kotlin+xml ≈ 160 Mo ;
+- **ADR 0002** (`docs/adr/0002-topologie-processus-memoire.md`) : B conservé
+  (isolation des pannes), budget documenté 190 Mo (relais aux seuils V-F3/V-F4
+  existants — `onTrimMemory` par moteur, aucun changement de code requis),
+  option A notée pour vague suivante (72 Mo d'écart), C rejetée.
+
+**Lot 8 — validation de bout en bout** :
+- **banc double** (`DoubleFeedingBancTest`) : le projet réel kotlin-hilt
+  alimenté DEUX FOIS — ligne de commande (racines + stdlib, régime
+  historique) et Forge (contrat vivant, protocole 15, préparation
+  workspacePrepare + open + classpath) : zéro régression (mêmes diagnostics
+  de syntaxe), résolutions gagnées mesurées : **18 jars + 19 AAR explosés
+  servis par Forge seule** (le cache .forge du projet rend la relecture
+  chaude : contrat servi en 0,67 s) ;
+- **scénarios à chaud** (`HotScenariosTest`, 5 verts) : nouveau layout →
+  ViewBinding light sans build (contrat + feeder), reconfiguration ciblée
+  à chaud (version de dépendance changée), retrait d'une dépendance à
+  chaud, perte de Forge → repli propre (l'état nourri reste servi), le
+  drapeau ViewBinding traverse le contrat ;
+- **CI** : job `forge-integration` ajouté au workflow — Forge construit au
+  **commit épinglé eca4b5d**, banc double + source vivante + scénarios à
+  chaud joués avec ANDROID_HOME + SDK 34 ; un Forge absent est un ÉCHEC
+  (le job est l'autorité — l'assomption de saut reste locale au bac à
+  sable uniquement) ;
+- suites : java/kotlin/xml/forge-bridge TOUTES VERTES (35 tests au pont).
+
+La refonte « code-lsp alimenté par un fournisseur d'espace de travail » est
+COMPLETE : les 8 lots du plan sont livrés (0 à 8).
